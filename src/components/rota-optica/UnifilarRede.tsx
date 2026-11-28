@@ -21,7 +21,7 @@ import { CALCULO_PADRAO } from "@/lib/rotaOptica";
 import { potenciaPortasFinais } from "@/lib/potenciaCaixa";
 import { COR_NIVEL, nivelPotencia } from "@/lib/analiseRede";
 import { ligacoesDosClientes, type ClienteRede } from "@/lib/clientesRede";
-import type { PortaCaixa, StatusPorta } from "@/lib/caixasRede";
+import type { PontaFibra, PortaCaixa, StatusPorta } from "@/lib/caixasRede";
 import BuscaCliente from "./BuscaCliente";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
 
@@ -52,6 +52,8 @@ const ROW = 15, HEAD = 30, HEAD_CABO = 26, BW = 158, TOPO = 40, GAP_CAIXA = 120,
 const RC = 19;
 /** Splitter: altura de cada porta e do cabeçalho */
 const RP = 19, SH = 30;
+/** Bandeja de emendas: altura de cada slot (uma fusão por slot) */
+const SLOT = 18;
 const curto = nomeCurto;
 const COR_TIPO: Partial<Record<TipoElementoRota, string>> = { hub: "#ca8a04", cto: "#059669", cdoi: "#ea580c", ceo: "#2563eb", ct: "#525252", dio: "#475569", predio: "#0284c7" };
 const textoSobre = (hex: string) => (["#f4f4f0", "#f2c200", "#ee86b0", "#20bdc9", "#8a949b", "#f08a1c", "#b48ae6"].includes(hex) ? "#0b0d10" : "#fff");
@@ -297,6 +299,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel }[] = [];
   /** Grade do DIO: 12 por linha, cada adaptador numa célula larga (o ponto de ligação fica embaixo dele) */
   const COLS = 12, CEL = 28, CELY = 36;
+  /** Slot de cada fusão na bandeja de cada caixa (ligação → slot) */
+  const slotsDe = new Map<string, Map<string, number>>();
   let xCur = 20;
   let minX = 0, minY = 0, maxX = 900, maxY = 300;
   for (const chave of abertas) {
@@ -417,6 +421,23 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         yMin = yAuto + h + 18;
       }
     }
+    // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
+    let bandeja: Painel | undefined;
+    if (!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) {
+      const fus = m.ligacoes.filter((l) => l.tipo === "fusao");
+      const sl = new Map<string, number>();
+      const tomados = new Set<number>();
+      for (const l of fus) if (l.slot !== undefined && !tomados.has(l.slot)) { sl.set(l.id, l.slot); tomados.add(l.slot); }
+      // as que não têm slot gravado: na ordem da fibra que chega, no primeiro livre
+      const yDe = (l: (typeof fus)[number]) => Math.min(pos.get(`${chave}#${idPonto(l.a)}`)?.[1] ?? 0, pos.get(`${chave}#${idPonto(l.b)}`)?.[1] ?? 0);
+      let k = 0;
+      for (const l of fus.filter((x) => !sl.has(x.id)).sort((p0, q0) => yDe(p0) - yDe(q0))) { while (tomados.has(k)) k++; sl.set(l.id, k); tomados.add(k); }
+      slotsDe.set(chave, sl);
+      const yCabos = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
+      const nSlots = Math.max(fus.length + 2, Math.max(-1, ...sl.values()) + 2, Math.floor((yCabos - T - 52 - 26) / SLOT));
+      bandeja = { x: xE + BW + 10, y: T + 40, w: Math.max(40, xD - xE - BW - 20), h: 26 + nSlots * SLOT + 6 };
+      itens.push(bandeja);
+    }
     // a caixa envolve tudo o que tem dentro (cresce se um item foi arrastado para fora)
     const wAuto = semColD ? 24 + BW + 40 : 24 + BW * 2 + MID - (semColE ? BW + 20 : 0);
     const x0 = Math.min(X0, ...itens.map((q) => q.x - 12));
@@ -424,10 +445,6 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
     const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
     const lay = layoutDe(chave);
-    // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem
-    const bandeja = !temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")
-      ? { x: xE + BW + 10, y: T + 40, w: Math.max(40, xD - xE - BW - 20), h: Math.max(60, y1 - T - 52) }
-      : undefined;
     caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
     maxX = Math.max(maxX, x1 + 20); maxY = Math.max(maxY, y1 + 20);
@@ -450,6 +467,16 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const id = k.slice(k.indexOf("#") + 1);
     const dir = id.startsWith("e:") ? -1 : id.startsWith("p:") || id.startsWith("o:") ? 1 : alvoX < p0[0] ? -1 : 1;
     return { p: p0, dir };
+  };
+  /** Fusão na bandeja: da fibra até o slot, reta pelo slot e do slot até a outra fibra */
+  const curvaSlot = (ka: string, kb: string, xl: number, xr: number, ys: number): string | null => {
+    const ca = centro(ka), cb = centro(kb);
+    if (!ca || !cb) return null;
+    const [ke, kd] = ca[0] <= cb[0] ? [ka, kb] : [kb, ka];
+    const a = encaixe(ke, xl), b = encaixe(kd, xr);
+    if (!a || !b) return null;
+    const ta = Math.max(20, Math.abs(xl - a.p[0]) / 2), tb = Math.max(20, Math.abs(b.p[0] - xr) / 2);
+    return `M${a.p[0]} ${a.p[1]} C ${a.p[0] + a.dir * ta} ${a.p[1]}, ${xl - ta} ${ys}, ${xl} ${ys} L ${xr} ${ys} C ${xr + tb} ${ys}, ${b.p[0] + b.dir * tb} ${b.p[1]}, ${b.p[0]} ${b.p[1]}`;
   };
   /** Curva entre duas pontas, saindo de cada uma para o lado dela */
   const curva = (ka: string, kb: string): string | null => {
@@ -618,6 +645,31 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     if (typeof r === "string") { setErro(r); return; }
     if (mudar(chave, r)) setSel(null);
   }
+  /** Fusão sendo arrastada na bandeja (só para cima e para baixo) */
+  const [arrSlot, setArrSlot] = useState<{ chave: string; id: string; y0: number; dy: number } | null>(null);
+  /** Leva a fusão para outro slot da bandeja; se ele estiver ocupado, as duas trocam de lugar */
+  function moverFusao(chave: string, idLig: string, alvo: number) {
+    const sl = slotsDe.get(chave);
+    const atual = sl?.get(idLig);
+    const cx = caixasDes.find((c) => c.chave === chave);
+    if (!sl || atual === undefined || !cx?.bandeja) return;
+    const n = Math.max(1, Math.floor((cx.bandeja.h - 32) / SLOT));
+    const novo = Math.max(0, Math.min(n - 1, alvo));
+    if (novo === atual) return;
+    const outra = [...sl].find(([, v]) => v === novo)?.[0];
+    const ed = edDe(chave);
+    const mapa = mapas.get(chave);
+    if (!mapa) return;
+    const idDe = (m: { de: PontaFibra; para: PontaFibra }) => { const a = mapa.paraUni(m.de), b = mapa.paraUni(m.para); return a && b ? `fusao|${idPonto(a)}|${idPonto(b)}` : ""; };
+    // todas as fusões gravam o slot de agora (a ordem fica firme); a arrastada e a trocada mudam
+    const emendas = ed.emendas.map((m) => {
+      const id = idDe(m);
+      const v = id === idLig ? novo : id === outra ? atual : sl.get(id);
+      return v !== undefined ? { ...m, slot: v } : m;
+    });
+    mudar(chave, { ...ed, emendas });
+  }
+
   /** DIO: o cordão passa para o adaptador n (a fibra que sai do DIO acompanha). Só o cadastro do DIO muda. */
   function moverPortaDio(chave: string, cordao: string, n: number) {
     // o cordão vai para outro DIO: muda o cordão de DIO (grava na hora, depois de confirmar)
@@ -865,8 +917,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {cx.bandeja && (
                       <g pointerEvents="none">
                         <rect x={cx.bandeja.x} y={cx.bandeja.y} width={cx.bandeja.w} height={cx.bandeja.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} />
-                        {Array.from({ length: Math.max(1, Math.floor((cx.bandeja.h - 26) / 18)) }, (_, k) => (
-                          <line key={k} x1={cx.bandeja!.x + 10} x2={cx.bandeja!.x + cx.bandeja!.w - 10} y1={cx.bandeja!.y + 26 + k * 18} y2={cx.bandeja!.y + 26 + k * 18} stroke="#1f2733" strokeWidth={1} />
+                        {Array.from({ length: Math.max(1, Math.floor((cx.bandeja.h - 32) / SLOT)) }, (_, k) => (
+                          <g key={k}>
+                            <rect x={cx.bandeja!.x + 8} y={cx.bandeja!.y + 26 + k * SLOT + 2} width={cx.bandeja!.w - 16} height={SLOT - 4} rx={4} fill="#161c25" stroke="#1f2733" strokeWidth={0.8} />
+                            <text x={cx.bandeja!.x + 14} y={cx.bandeja!.y + 26 + k * SLOT + SLOT / 2 + 2.5} fontSize={6.5} fontWeight={700} fill="#475569">{k + 1}</text>
+                          </g>
                         ))}
                         <rect x={cx.bandeja.x + cx.bandeja.w / 2 - 44} y={cx.bandeja.y + 5} width={88} height={13} rx={6.5} fill="#1f2937" />
                         <text x={cx.bandeja.x + cx.bandeja.w / 2} y={cx.bandeja.y + 14.5} fontSize={7} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.6}>BANDEJA DE EMENDAS</text>
@@ -876,7 +931,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {m.ligacoes.map((l) => {
                       if (ocultos.has(`${cx.chave}#${idPonto(l.a)}`) || ocultos.has(`${cx.chave}#${idPonto(l.b)}`)) return null;
                       if (l.tipo === "dio" && l.a.k === "adaptador" && !cordaoNoAdaptador(cx.chave, l.a.n)) return null;
-                      const d = curva(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`);
+                      const slot = cx.bandeja && l.tipo === "fusao" ? slotsDe.get(cx.chave)?.get(l.id) : undefined;
+                      const arr = arrSlot && arrSlot.chave === cx.chave && arrSlot.id === l.id ? arrSlot.dy : 0;
+                      const ySlot = slot !== undefined ? cx.bandeja!.y + 26 + slot * SLOT + SLOT / 2 + arr : 0;
+                      const xl = cx.bandeja ? cx.bandeja.x + 26 : 0, xr = cx.bandeja ? cx.bandeja.x + cx.bandeja.w - 12 : 0;
+                      const d = slot !== undefined
+                        ? curvaSlot(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`, xl, xr, ySlot)
+                        : curva(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`);
                       if (!d) return null;
                       const tr = aceso(`${cx.chave}#L:${l.id}`);
                       const sl = selLig?.chave === cx.chave && selLig.id === l.id;
@@ -895,13 +956,19 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                               : <>{acesa && <path d={d} fill="none" stroke={corL} strokeWidth={7} opacity={0.18} strokeLinecap="round" />}<path d={d} fill="none" stroke="#0b0d10" strokeWidth={3.6} /><path d={d} fill="none" stroke={corL} strokeWidth={l.tipo === "cordao" ? 2.6 : 1.9} opacity={l.origem === "regra" ? 0.6 : 1} /></>}
                           {acesa && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />}
                           {l.tipo === "fusao" && !sug && (() => {
-                            const mc = meioCurva(d);
+                            const mc = slot !== undefined ? [(xl + xr) / 2, ySlot] as [number, number] : meioCurva(d);
                             if (!mc) return null;
+                            const podeMover = slot !== undefined && modo === "editar" && l.origem === "cadastro";
                             const ca = l.a.k === "fibra" ? corFibra(l.a.fibra, l.a.cabo).hex : cor;
                             const cb = l.b.k === "fibra" ? corFibra(l.b.fibra, l.b.cabo).hex : cor;
                             return (
-                              <g pointerEvents="none">
-                                <title>{`Fusão${acesa ? " com luz" : ""}`}</title>
+                              <g pointerEvents={podeMover ? undefined : "none"} className={podeMover ? "cursor-ns-resize" : undefined}
+                                onClick={(e) => e.stopPropagation()}
+                                onPointerDown={podeMover ? (e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setArrSlot({ chave: cx.chave, id: l.id, y0: e.clientY, dy: 0 }); } : undefined}
+                                onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot({ ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom }); } : undefined}
+                                onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT)); setArrSlot(null); } } : undefined}>
+                                <title>{`Fusão${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
+                                {podeMover && <rect x={mc[0] - 14} y={mc[1] - 8} width={28} height={16} fill="transparent" />}
                                 {acesa && <rect x={mc[0] - 9} y={mc[1] - 4.5} width={18} height={9} rx={4.5} fill="none" stroke={cor} strokeWidth={1.4} className="fh-anel" />}
                                 <rect x={mc[0] - 8} y={mc[1] - 3.5} width={16} height={7} rx={3.5} fill="#e2e8f0" stroke="#0b0d10" strokeWidth={0.8} />
                                 <rect x={mc[0] - 8} y={mc[1] - 3.5} width={4} height={7} rx={2} fill={ca} />

@@ -122,6 +122,7 @@ export function montarUnifilarRede(mapa: MapaCaixa, cad: CadastroRede, sinal: Si
   for (const m of cad.emendas) {
     const a = u(m.de), b = u(m.para);
     add("fusao", a, b, "cadastro");
+    if (a && b && m.slot !== undefined) { const l = ligacoes.find((x) => x.id === `fusao|${idPonto(a)}|${idPonto(b)}`); if (l) l.slot = m.slot; }
     if (a) avulsas.add(idPonto(a));
     if (b) avulsas.add(idPonto(b));
   }

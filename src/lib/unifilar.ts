@@ -29,6 +29,8 @@ export interface LigacaoUni {
   b: PontoUni;
   /** cadastro = gravado na caixa; regra = "cor com cor"; rota = só a rota diz (sugestão); passa = a fibra segue sem corte */
   origem: "cadastro" | "regra" | "rota";
+  /** Fusão: o slot da bandeja gravado na emenda */
+  slot?: number;
 }
 
 /** Uma ponta de cabo na caixa (o mesmo cabo que passa aparece duas vezes: chega e sai) */

@@ -56,6 +56,8 @@ export interface AdaptadorDio {
 export interface EmendaCaixa {
   de: PontaFibra;
   para: PontaFibra;
+  /** Posição na bandeja de emendas (0 = a de cima); cada slot tem uma fusão só */
+  slot?: number;
 }
 
 /** Regra "cor com cor": fibra N do cabo de entrada emenda na fibra N do cabo de saída */
@@ -339,7 +341,7 @@ export function registroCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">) {
     nome: dados.nome,
     splitters,
     regras_emenda: (dados.regras_emenda ?? []).map((x) => ({ de: x.de, para: x.para })),
-    emendas: (dados.emendas ?? []).map((x) => ({ de: gravarPonta(x.de), para: gravarPonta(x.para) })),
+    emendas: (dados.emendas ?? []).map((x) => ({ de: gravarPonta(x.de), para: gravarPonta(x.para), ...(x.slot !== undefined ? { slot: x.slot } : {}) })),
     atendimento: (dados.atendimento ?? [])
       .filter((p) => p.status !== "livre" || p.descricao?.trim())
       .map((p) => (gravarPorta(p))),

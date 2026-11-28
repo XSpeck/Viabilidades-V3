@@ -56,3 +56,14 @@ describe("Unifilar na rede livre", () => {
     expect(r).toMatchObject({ adaptadores: [{ n: 7, de: { cabo: CORD }, para: { cabo: A, fibra: 7 } }] });
   });
 });
+
+describe("bandeja de emendas", () => {
+  it("a fusão leva o slot gravado na emenda", () => {
+    const { caixas, cabos } = rede();
+    const ceo = { ...caixas[2], tipo: "ceo" as const, splitters: [], emendas: [{ de: { cabo: A, fibra: 3 }, para: { cabo: B, fibra: 3 }, slot: 4 }] };
+    const todas = [caixas[0], caixas[1], ceo, caixas[3]];
+    const s = calcularSinal(todas, cabos);
+    const mod = montarUnifilarRede(mapaDaCaixa("PT:3", cabos, s), cadastroDe(ceo), s, () => "x");
+    expect(mod.ligacoes.find((l) => l.tipo === "fusao")?.slot).toBe(4);
+  });
+});
