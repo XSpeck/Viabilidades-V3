@@ -47,7 +47,9 @@ interface Props {
   inicial?: string | string[];
 }
 
-const ROW = 15, HEAD = 30, HEAD_CABO = 20, BW = 158, TOPO = 40, GAP_CAIXA = 120, LAR = "#f97316";
+const ROW = 15, HEAD = 30, HEAD_CABO = 26, BW = 158, TOPO = 40, GAP_CAIXA = 120, LAR = "#f97316";
+/** Altura de cada fibra no bloco do cabo (mais folgado que as portas do splitter) */
+const RC = 19;
 const curto = nomeCurto;
 const COR_TIPO: Partial<Record<TipoElementoRota, string>> = { hub: "#ca8a04", cto: "#059669", cdoi: "#ea580c", ceo: "#2563eb", ct: "#525252", dio: "#475569", predio: "#0284c7" };
 const textoSobre = (hex: string) => (["#f4f4f0", "#f2c200", "#ee86b0", "#20bdc9", "#8a949b", "#f08a1c", "#b48ae6"].includes(hex) ? "#0b0d10" : "#fff");
@@ -354,7 +356,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
           continue;
         }
         const fibras = vis(c);
-        const h = HEAD_CABO + fibras.length * ROW + (fibras.length < c.capacidade ? ROW : 0) + 6;
+        const h = HEAD_CABO + fibras.length * RC + (fibras.length < c.capacidade ? RC : 0) + 8;
         const id = `c:${c.lado}:${c.chave}`;
         const o = off(chave, id);
         const bx = x + o.dx, by = y + o.dy;
@@ -362,7 +364,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         itens.push({ x: bx, y: by, w: BW, h });
         fibras.forEach((f, k) => {
           const kk = `${chave}#${idPonto({ k: "fibra", lado: c.lado, cabo: c.nome, fibra: f })}`;
-          const yy = by + HEAD_CABO + k * ROW + ROW / 2;
+          const yy = by + HEAD_CABO + k * RC + RC / 2;
           pos.set(kk, [c.lado === "chega" ? bx + BW : bx, yy]);
           lados.set(kk, { l: [bx, yy], r: [bx + BW, yy] });
         });
@@ -806,6 +808,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
               <defs>
                 <linearGradient id="uf-chassi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1e293b" /><stop offset="1" stopColor="#0b1220" /></linearGradient>
                 <linearGradient id="uf-rack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#334155" /><stop offset=".08" stopColor="#1f2937" /><stop offset="1" stopColor="#111827" /></linearGradient>
+                <linearGradient id="uf-cabo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2b3038" /><stop offset="1" stopColor="#1c2026" /></linearGradient>
                 <linearGradient id="uf-sfp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#94a3b8" /><stop offset="1" stopColor="#475569" /></linearGradient>
                 {(["hub", "cto", "verde"] as const).map((k) => (
                   <linearGradient key={k} id={`uf-spl-${k}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={TEMA_SPL[k].fundo} /><stop offset="1" stopColor="#0b0d10" /></linearGradient>
@@ -1119,9 +1122,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                 const aberta = !!c.outraChave && abertas.includes(c.outraChave);
                 return (
                   <g key={`${chave}${c.id}`}>
-                    <rect x={x} y={y} width={BW} height={h} rx={6} fill="#2a2e35" stroke="#3b4048" {...arrastavel(chave, idBloco)} />
-                    <rect x={x} y={y} width={BW} height={HEAD_CABO - 4} rx={6} fill="#0f1115" {...arrastavel(chave, idBloco)}><title>{`${semCodigo(c.nome)} · arraste para mover`}</title></rect>
-                    <text x={x + 6} y={y + 11} fontSize={7.5} className={viz && !aberta ? "cursor-pointer" : undefined}
+                    <rect x={x} y={y} width={BW} height={h} rx={8} fill="url(#uf-cabo)" stroke={c.sinal.size ? (ehE ? "#047857" : "#1d4ed8") : "#3b4048"} strokeWidth={1.1} {...arrastavel(chave, idBloco)} />
+                    <rect x={x} y={y} width={BW} height={HEAD_CABO - 6} rx={8} fill="#0b0d10" {...arrastavel(chave, idBloco)}><title>{`${semCodigo(c.nome)} · arraste para mover`}</title></rect>
+                    <rect x={x} y={y + HEAD_CABO - 9} width={BW} height={3} fill={ehE ? "#10b981" : "#3b82f6"} opacity={0.55} pointerEvents="none" />
+                    <text x={x + 7} y={y + 13} fontSize={7.5} className={viz && !aberta ? "cursor-pointer" : undefined}
                       onClick={(e) => { e.stopPropagation(); abrirVizinha(chave, c); }}>
                       <title>{viz && !aberta ? `Clique para abrir ${viz.nome}` : ehE ? "Cabo que chega nesta caixa" : "Cabo que sai desta caixa"}</title>
                       <tspan fontWeight={800} fill={ehE ? "#6ee7b7" : "#93c5fd"}>{ehE ? "◀ chega" : "sai ▶"}{viz ? (ehE ? " de " : " para ") : ""}</tspan>
@@ -1130,21 +1134,36 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     </text>
                     {fibras.map((f, k) => {
                       const cf = corFibra(f, c.nome);
-                      const yy = y + HEAD_CABO + k * ROW + ROW / 2;
+                      const yy = y + HEAD_CABO + k * RC + RC / 2;
                       const pt: PontoUni = { k: "fibra", lado: c.lado, cabo: c.nome, fibra: f };
                       const sinal = c.sinal.has(f);
+                      // o tubo muda aqui: divisor e o nome do tubo
+                      const tuboAnt = k > 0 ? corFibra(fibras[k - 1], c.nome).tubo : undefined;
+                      const novoTubo = k > 0 && tuboAnt !== cf.tubo;
+                      const v = ehE ? potChega.get(chave)?.get(`${chaveCabo(c.nome)}|${f}`) : undefined;
                       return (
                         <g key={f}>
                           <title>{`${cf.rotulo} ${cf.nome.toLowerCase()}${sinal ? ` · ${c.sinal.get(f)!.join(", ")}` : " · livre"}`}</title>
-                          <rect x={ehE ? x + 4 : x + BW - 9} y={yy - ROW / 2} width={5} height={ROW} fill={cf.corTubo?.hex ?? "#64748b"} />
-                          <rect x={ehE ? x + 13 : x + BW - 44} y={yy - 5} width={31} height={10} rx={2.5} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.6} />
-                          <text x={ehE ? x + 28.5 : x + BW - 28.5} y={yy + 3} fontSize={7} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.hex)}>{`F${String(f).padStart(2, "0")}`}</text>
-                          <text x={ehE ? x + 48 : x + BW - 50} y={yy + 3} fontSize={7} fill="#94a3b8" textAnchor={ehE ? "start" : "end"}>{`T${cf.tubo ?? 1}`}</text>
-                          {sinal && <circle cx={ehE ? x + 66 : x + BW - 66} cy={yy} r={2.6} fill="#facc15" />}
-                          {ehE && potChega.get(chave)?.has(`${chaveCabo(c.nome)}|${f}`) && (() => {
-                            const v = potChega.get(chave)!.get(`${chaveCabo(c.nome)}|${f}`)!;
-                            return <text x={x + 74} y={yy + 2.5} fontSize={6.5} fontWeight={700} fill={COR_NIVEL[nivelPotencia(v)]} pointerEvents="none">{dbm(v)} dBm</text>;
-                          })()}
+                          {/* fundo da linha: alternado; com luz, um brilho na cor da fibra */}
+                          <rect x={x + 3} y={yy - RC / 2 + 1} width={BW - 6} height={RC - 2} rx={4} fill={sinal ? cf.hex : k % 2 ? "#ffffff" : "transparent"} opacity={sinal ? 0.14 : 0.025} pointerEvents="none" />
+                          {novoTubo && (
+                            <g pointerEvents="none">
+                              <line x1={x + 6} x2={x + BW - 6} y1={yy - RC / 2} y2={yy - RC / 2} stroke="#475569" strokeWidth={0.8} strokeDasharray="3 2" />
+                              <rect x={x + BW / 2 - 18} y={yy - RC / 2 - 5} width={36} height={10} rx={5} fill={cf.corTubo?.hex ?? "#64748b"} stroke="#0b0d10" strokeWidth={0.5} />
+                              <text x={x + BW / 2} y={yy - RC / 2 + 2.6} fontSize={6.5} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.corTubo?.hex ?? "#64748b")}>Tubo {cf.tubo}</text>
+                            </g>
+                          )}
+                          <rect x={ehE ? x + 5 : x + BW - 10} y={yy - RC / 2 + 2} width={5} height={RC - 4} rx={2.5} fill={cf.corTubo?.hex ?? "#64748b"} pointerEvents="none" />
+                          <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.6} pointerEvents="none" />
+                          <text x={ehE ? x + 32 : x + BW - 32} y={yy + 3} fontSize={7.5} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.hex)} pointerEvents="none">{`F${String(f).padStart(2, "0")}`}</text>
+                          <text x={ehE ? x + 55 : x + BW - 55} y={yy + 3} fontSize={7} fill="#94a3b8" textAnchor={ehE ? "start" : "end"} pointerEvents="none">{`T${cf.tubo ?? 1}`}</text>
+                          {sinal && <circle cx={ehE ? x + 73 : x + BW - 73} cy={yy} r={3} fill="#facc15" className="fh-led" style={{ animationDelay: `${(k % 5) * 0.2}s` }} pointerEvents="none" />}
+                          {v !== undefined && (
+                            <g pointerEvents="none">
+                              <rect x={x + 80} y={yy - 6} width={42} height={12} rx={6} fill={COR_NIVEL[nivelPotencia(v)]} opacity={0.2} />
+                              <text x={x + 101} y={yy + 2.6} fontSize={7} fontWeight={800} textAnchor="middle" fill={COR_NIVEL[nivelPotencia(v)]}>{dbm(v)} dBm</text>
+                            </g>
+                          )}
                           {ehE && infoDe.get(chave)?.tipo === "ct" && (() => {
                             const at = atdDe(chave).find((q) => q.numero === f);
                             const sel = fibraCt?.chave === chave && fibraCt.fibra === f;
@@ -1161,7 +1180,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       );
                     })}
                     {fibras.length < c.capacidade && (
-                      <text x={x + BW / 2} y={y + HEAD_CABO + fibras.length * ROW + 10} fontSize={8} fill="#60a5fa" textAnchor="middle" className="cursor-pointer"
+                      <text x={x + BW / 2} y={y + HEAD_CABO + fibras.length * RC + 12} fontSize={8} fill="#60a5fa" textAnchor="middle" className="cursor-pointer"
                         onClick={(e) => { e.stopPropagation(); setCabosAbertos((s) => new Set([...s, `${chave}|${c.id}`])); }}>
                         + {c.capacidade - fibras.length} fibras escondidas
                       </text>
