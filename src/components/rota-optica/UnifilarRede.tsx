@@ -7,7 +7,7 @@ import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } f
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
 import { idCaixa, portasPara, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
-import { salvarCabo, type CaboRede } from "@/lib/cabosRede";
+import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
@@ -204,6 +204,9 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const rotasTraco = useMemo(() => (fibraTraco ? rotasDaFibra(rotas, fibraTraco.cabo, fibraTraco.fibra) : []), [rotas, fibraTraco]);
   const [rotaIdx, setRotaIdx] = useState(salvo.rotaIdx ?? 0);
   const [cabosAbertos, setCabosAbertos] = useState<Set<string>>(() => new Set(salvo.cabosAbertos ?? []));
+  /** Fibra escolhida para marcar (defeito, reserva, observação) */
+  const [marcaFibra, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
+  const [obsFibra, setObsFibra] = useState("");
   /** Bandejas de pigtails do DIO abertas ("<caixa>|<grupo>") */
   const [bandejasAbertas, setBandejasAbertas] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(typeof salvo.zoom === "number" ? salvo.zoom : 1);
@@ -681,6 +684,23 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     if (typeof r === "string") { setErro(r); return; }
     if (mudar(chave, r)) setSel(null);
   }
+  /** Marcação gravada de uma fibra do cabo (defeito = rompida, reserva, observação) */
+  const marcaDe = (cabo: string, f: number) => cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo))?.fibras.find((x) => x.numero === f);
+  /** Grava a marcação da fibra no cadastro do cabo (na hora); defeito tira a luz dela */
+  async function marcarFibra(cabo: string, fibra: number, muda: Partial<FibraCabo> | null) {
+    const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo));
+    if (!cb) { setErro("Cabo não encontrado."); return; }
+    const outras = cb.fibras.filter((x) => x.numero !== fibra);
+    const atual: FibraCabo = cb.fibras.find((x) => x.numero === fibra) ?? { numero: fibra, status: "livre" };
+    const nova: FibraCabo | null = muda ? { ...atual, ...muda } : null;
+    const fibras = nova && (nova.status !== "livre" || nova.descricao?.trim()) ? [...outras, nova] : outras;
+    try {
+      onCaboSalvo?.(await salvarCabo({ ...cb, fibras, atualizado_por: usuario }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível marcar a fibra.");
+    }
+  }
+
   /** Fusão sendo arrastada na bandeja (só para cima e para baixo) */
   const [arrSlot, setArrSlot] = useState<{ chave: string; id: string; y0: number; dy: number } | null>(null);
   /** Leva a fusão para outro slot da bandeja; se ele estiver ocupado, as duas trocam de lugar */
@@ -916,6 +936,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
               <defs>
                 <linearGradient id="uf-chassi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1e293b" /><stop offset="1" stopColor="#0b1220" /></linearGradient>
                 <linearGradient id="uf-rack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#334155" /><stop offset=".08" stopColor="#1f2937" /><stop offset="1" stopColor="#111827" /></linearGradient>
+                <pattern id="uf-defeito" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="transparent" /><rect width="2.5" height="6" fill="#dc2626" opacity=".75" /></pattern>
                 <linearGradient id="uf-cabo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2b3038" /><stop offset="1" stopColor="#1c2026" /></linearGradient>
                 <linearGradient id="uf-sfp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#94a3b8" /><stop offset="1" stopColor="#475569" /></linearGradient>
                 {(["hub", "cto", "verde"] as const).map((k) => (
@@ -1348,9 +1369,30 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                             </g>
                           )}
                           <rect x={ehE ? x + 5 : x + BW - 10} y={yy - RC / 2 + 2} width={5} height={RC - 4} rx={2.5} fill={cf.corTubo?.hex ?? "#64748b"} pointerEvents="none" />
-                          <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.6} pointerEvents="none" />
+                          <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill={cf.hex} stroke={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? "#38bdf8" : "#0b0d10"} strokeWidth={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? 1.6 : 0.6}
+                            className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f }); setObsFibra(marcaDe(c.nome, f)?.descricao ?? ""); }}>
+                            <title>Marcar esta fibra: defeito, reserva ou observação</title>
+                          </rect>
+                          {marcaDe(c.nome, f)?.status === "rompida" && <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill="url(#uf-defeito)" pointerEvents="none" />}
                           <text x={ehE ? x + 32 : x + BW - 32} y={yy + 3} fontSize={7.5} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.hex)} pointerEvents="none">{`F${String(f).padStart(2, "0")}`}</text>
                           <text x={ehE ? x + 55 : x + BW - 55} y={yy + 3} fontSize={7} fill="#94a3b8" textAnchor={ehE ? "start" : "end"} pointerEvents="none">{`T${cf.tubo ?? 1}`}</text>
+                          {(() => {
+                            const mk = marcaDe(c.nome, f);
+                            if (!mk) return null;
+                            // selos: no cabo que chega ficam depois da potência; no que sai, à esquerda
+                            const x0 = ehE ? x + 124 : x + 8;
+                            const selos: { k: string; cor: string; txt: string; dica: string }[] = [];
+                            if (mk.status === "rompida") selos.push({ k: "d", cor: "#dc2626", txt: "DEF", dica: "Defeito: a luz não passa" });
+                            if (mk.status === "reservada") selos.push({ k: "r", cor: "#d97706", txt: "RES", dica: "Reserva" });
+                            if (mk.descricao) selos.push({ k: "o", cor: "#0369a1", txt: "OBS", dica: mk.descricao });
+                            return selos.map((sx, i) => (
+                              <g key={sx.k} className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f }); setObsFibra(mk.descricao ?? ""); }}>
+                                <title>{sx.dica}</title>
+                                <rect x={x0 + i * 15} y={yy - 5} width={14} height={10} rx={3} fill={sx.cor} />
+                                <text x={x0 + i * 15 + 7} y={yy + 2} fontSize={5.2} fontWeight={900} fill="#fff" textAnchor="middle">{sx.txt}</text>
+                              </g>
+                            ));
+                          })()}
                           {sinal && <circle cx={ehE ? x + 73 : x + BW - 73} cy={yy} r={3} fill="#facc15" className="fh-led" style={{ animationDelay: `${(k % 5) * 0.2}s` }} pointerEvents="none" />}
                           {v !== undefined && (
                             <g pointerEvents="none">
@@ -1387,8 +1429,39 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         </div>
 
         {/* Painel: rota traçada e a ligação escolhida */}
-        {(caminho || (modo === "editar" && (selLig || splSel)) || (modo === "clientes" && (pernaSel || fibraCt))) && (
+        {(marcaFibra || caminho || (modo === "editar" && (selLig || splSel)) || (modo === "clientes" && (pernaSel || fibraCt))) && (
           <aside className="w-72 shrink-0 overflow-y-auto border-l border-slate-800 bg-[#0f1115] p-3 text-[11px]">
+            {marcaFibra && (() => {
+              const cf = corFibra(marcaFibra.fibra, marcaFibra.cabo);
+              const mk = marcaDe(marcaFibra.cabo, marcaFibra.fibra);
+              const def = mk?.status === "rompida", res = mk?.status === "reservada";
+              return (
+                <div className="mb-3 space-y-2 rounded-xl border border-slate-700 bg-[#15181d] p-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded px-1.5 py-0.5 text-[10px] font-black" style={{ background: cf.hex, color: textoSobre(cf.hex) }}>F{String(marcaFibra.fibra).padStart(2, "0")}</span>
+                    <span className="min-w-0 flex-1 truncate text-slate-300">{semCodigo(marcaFibra.cabo)}</span>
+                    <button type="button" onClick={() => setMarcaFibra(null)} className="text-slate-500 hover:text-slate-200"><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button type="button" onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { status: def ? "livre" : "rompida" })}
+                      className={`rounded-lg px-2 py-1.5 font-bold transition-colors ${def ? "bg-red-600 text-white ring-2 ring-red-300/40" : "border border-red-900 text-red-300 hover:bg-red-950"}`}>
+                      ⚠ Defeito
+                    </button>
+                    <button type="button" onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { status: res ? "livre" : "reservada" })}
+                      className={`rounded-lg px-2 py-1.5 font-bold transition-colors ${res ? "bg-amber-500 text-amber-950 ring-2 ring-amber-200/40" : "border border-amber-900 text-amber-300 hover:bg-amber-950"}`}>
+                      ◆ Reserva
+                    </button>
+                  </div>
+                  {def && <p className="text-[10px] text-red-300">Com defeito a luz não passa por esta fibra (o sinal já foi recalculado).</p>}
+                  <textarea value={obsFibra} onChange={(e) => setObsFibra(e.target.value)} rows={2} placeholder="Observação (ex.: emenda refeita em 12/05)"
+                    className="w-full rounded-lg border border-slate-700 bg-[#0b0d10] px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-sky-600" />
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { descricao: obsFibra.trim() || undefined })} className="rounded-lg bg-sky-700 px-2 py-1 font-semibold text-white hover:bg-sky-600">Gravar observação</button>
+                    {(mk && (mk.status !== "livre" || mk.descricao)) && <button type="button" onClick={() => { setObsFibra(""); void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, null); }} className="rounded-lg border border-slate-700 px-2 py-1 text-slate-300 hover:text-white">Limpar marcações</button>}
+                  </div>
+                </div>
+              );
+            })()}
             {modo === "editar" && splSel && (() => {
               const ed = edDe(splSel.chave);
               const sp = ed.splitters.find((x) => x.id === splSel.id);

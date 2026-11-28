@@ -747,6 +747,19 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 );
               })}
             </ul>
+            {caboSel.fibras.some((x) => x.status === "rompida" || x.status === "reservada" || x.descricao) && (
+              <div className="space-y-0.5 rounded-lg bg-slate-50 p-1.5">
+                {[...caboSel.fibras].sort((a, b) => a.numero - b.numero).filter((x) => x.status === "rompida" || x.status === "reservada" || x.descricao).map((x) => (
+                  <p key={x.numero} className="flex items-center gap-1.5 text-[11px]">
+                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-black/20" style={{ background: corFibra(x.numero, caboSel.nome).hex }} />
+                    <b>F{String(x.numero).padStart(2, "0")}</b>
+                    {x.status === "rompida" && <span className="rounded bg-red-600 px-1 text-[9px] font-black text-white">DEFEITO</span>}
+                    {x.status === "reservada" && <span className="rounded bg-amber-500 px-1 text-[9px] font-black text-white">RESERVA</span>}
+                    {x.descricao && <span className="min-w-0 flex-1 truncate text-slate-600" title={x.descricao}>{x.descricao}</span>}
+                  </p>
+                ))}
+              </div>
+            )}
             <p className="text-[11px] text-slate-500">Traçado: arraste os pontos brancos, clique no “+” para inserir uma curva e use o clique direito num ponto para apagar. Os metros se refazem sozinhos.</p>
             <button type="button" disabled={gravando} onClick={() => void apagarCabo(caboSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar cabo</button>
           </div>

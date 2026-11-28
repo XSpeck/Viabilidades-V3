@@ -136,3 +136,14 @@ describe("rompimento: o que fica antes do corte continua aceso", () => {
     expect(s.trechos.has("CB-000003|2|0")).toBe(false);
   });
 });
+
+describe("fibra com defeito", () => {
+  it("a luz não passa pela fibra marcada como defeito", () => {
+    const { elementos, cabos } = rede();
+    const cb2 = cabos.find((c) => c.chave === "CB-000003")!;
+    cb2.fibras = [{ numero: 2, status: "rompida" }];
+    const s = calcularSinal(elementos, cabos);
+    expect(s.caixas.has("PT:3")).toBe(true);
+    expect(s.caixas.has("PT:4")).toBe(false);
+  });
+});

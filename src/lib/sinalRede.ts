@@ -109,6 +109,9 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
   const elDe = new Map(elementos.map((e) => [e.chave, e]));
   const caboDe = new Map<string, CaboRede>();
   for (const c of cabos) if (c.caminho && c.caminho.length >= 2) caboDe.set(chaveCabo(c.nome), c);
+  /** Fibras com defeito (marcadas como rompidas no cabo): a luz não passa por elas */
+  const defeito = new Set<string>();
+  for (const c of cabos) for (const f of c.fibras ?? []) if (f.status === "rompida") defeito.add(`${chaveCabo(c.nome)}|${f.numero}`);
 
   /** Lado da fibra nesta caixa (na ponta do cabo, o único que existe) */
   const ladoEm = (chave: string, p: PontaFibra): LadoCabo | undefined => {
@@ -276,6 +279,7 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
           const y = elDe.get(c.caminho![j]);
           if (!y) continue;
           if (op.cortes?.has(`${chaveCabo(c.nome)}|${t}`)) continue;
+          if (defeito.has(`${chaveCabo(c.nome)}|${s.q.fibra}`)) continue;
           const nk = `${chaveCabo(c.nome)}|${s.q.fibra}|${t}`;
           const outro = dono.get(nk);
           if (outro && outro !== pon) {
