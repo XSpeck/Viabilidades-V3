@@ -650,6 +650,17 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 </select>
               </label>
             )}
+            {elSel.tipo === "dio" && !estacaoDe.get(elSel.chave) && (() => {
+              // DIO solto: a OLT mais perto (até 500 m) e o botão para pôr o DIO na estação dela
+              const olts = caixas.filter((c) => c.tipo === "olt" && c.lat !== undefined && c.lon !== undefined);
+              const perto = olts.map((o) => ({ o, d: distanciaMetros({ lat: o.lat!, lon: o.lon! }, { lat: elSel.lat ?? 0, lon: elSel.lon ?? 0 }) }))
+                .filter((x) => x.d < 500).sort((x, y) => x.d - y.d)[0];
+              return perto ? (
+                <button type="button" onClick={() => void moverElemento(elSel, { lat: perto.o.lat!, lon: perto.o.lon! })} className="rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white">
+                  Pôr na estação da {perto.o.nome} ({Math.round(perto.d)} m)
+                </button>
+              ) : null;
+            })()}
             {elSel.tipo === "dio" && estacaoDe.get(elSel.chave) && (
               <button type="button" onClick={() => setSel({ k: "el", chave: estacaoDe.get(elSel.chave)! })} className="text-[11px] font-semibold text-indigo-700 hover:underline">← Voltar para a estação ({elDe.get(estacaoDe.get(elSel.chave)!)?.nome})</button>
             )}
