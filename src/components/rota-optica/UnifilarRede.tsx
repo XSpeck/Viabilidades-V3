@@ -204,6 +204,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const rotasTraco = useMemo(() => (fibraTraco ? rotasDaFibra(rotas, fibraTraco.cabo, fibraTraco.fibra) : []), [rotas, fibraTraco]);
   const [rotaIdx, setRotaIdx] = useState(salvo.rotaIdx ?? 0);
   const [cabosAbertos, setCabosAbertos] = useState<Set<string>>(() => new Set(salvo.cabosAbertos ?? []));
+  /** Bandejas de pigtails do DIO abertas ("<caixa>|<grupo>") */
+  const [bandejasAbertas, setBandejasAbertas] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(typeof salvo.zoom === "number" ? salvo.zoom : 1);
   const [cheia, setCheia] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -296,7 +298,9 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const ocultos = new Set<string>();
   /** Fibra escondida do cordão → o ponto visível no lugar dela (porta PON na OLT, adaptador no DIO) */
   const ancoras = new Map<string, PontoUni>();
-  const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel }[] = [];
+  const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel; bandejaEnt?: Painel;
+    /** DIO: a bandeja de pigtails, o meio de cada grupo de 12 e a linha de cada adaptador (grupo aberto) */
+    bandejaDio?: Painel; gruposY?: number[]; linhaY?: Map<number, number> }[] = [];
   /** Grade do DIO: 12 por linha, cada adaptador numa célula larga (o ponto de ligação fica embaixo dele) */
   const COLS = 12, CEL = 28, CELY = 36;
   /** Slot de cada fusão na bandeja de cada caixa (ligação → slot) */
@@ -317,7 +321,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const ehCordaoDio = (c: CaboUni) => m.ligacoes.some((l) => l.tipo === "dio" && l.a.k === "fibra" && l.a.lado === "chega" && chaveCabo(l.a.cabo) === c.chave);
     const semColE = tipoCx === "dio" && !m.cabos.some((c) => c.lado === "chega" && !ehCordaoDio(c));
     const semColD = tipoCx === "olt" && m.cabos.every((c) => c.lado !== "sai" || m.ligacoes.some((l) => l.tipo === "cordao" && l.b.k === "fibra" && chaveCabo(l.b.cabo) === c.chave));
-    const MID = temSpl ? 350 : tipoCx === "dio" ? COLS * CEL + 60 : 130;
+    const MID = temSpl ? 470 : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
     const xE = X0 + 12, xD = X0 + 12 + BW + MID - (semColE ? BW + 20 : 0);
     const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
     const itens: Painel[] = [];
@@ -401,7 +405,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     // splitters: no meio, cada um perto da fibra que o alimenta (sem passar por cima do de cima)
     const spl: (typeof caixasDes)[number]["spl"] = [];
     if (temSpl) {
-      const SW = 136, xS = xE + BW + 24;
+      const SW = 136, xS = xE + BW + 12 + 100 + 22;
       let yMin = T + 44;
       const yEntrada = (sp: SplitterCaixa) =>
         sp.entrada.fibra ? pos.get(`${chave}#${idPonto({ k: "fibra", lado: "chega", ...sp.entrada.fibra })}`)?.[1] ?? 9999 : 9999;
@@ -421,21 +425,52 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         yMin = yAuto + h + 18;
       }
     }
+    /** Slots de uma bandeja: os gravados primeiro; os outros na ordem da fibra, no primeiro livre */
+    const atribuir = (lista: ModeloUnifilar["ligacoes"]) => {
+      const sl = new Map<string, number>();
+      const tomados = new Set<number>();
+      for (const l of lista) if (l.slot !== undefined && !tomados.has(l.slot)) { sl.set(l.id, l.slot); tomados.add(l.slot); }
+      const yDe = (l: (typeof lista)[number]) => Math.min(pos.get(`${chave}#${idPonto(l.a)}`)?.[1] ?? 0, pos.get(`${chave}#${idPonto(l.b)}`)?.[1] ?? 0);
+      let k = 0;
+      for (const l of lista.filter((x) => !sl.has(x.id)).sort((p0, q0) => yDe(p0) - yDe(q0))) { while (tomados.has(k)) k++; sl.set(l.id, k); tomados.add(k); }
+      return sl;
+    };
+    // splitter: a fibra que chega é fundida na entrada dele numa bandeja de entrada (à esquerda)
+    let bandejaEnt: Painel | undefined;
+    if (temSpl) {
+      const ents = m.ligacoes.filter((l) => l.tipo === "entrada");
+      const sl = atribuir(ents);
+      slotsDe.set(`${chave}|ent`, sl);
+      const nSlots = Math.max(ents.length + 2, Math.max(-1, ...sl.values()) + 2, 4);
+      bandejaEnt = { x: xE + BW + 12, y: T + 40, w: 100, h: 26 + nSlots * SLOT + 6 };
+      itens.push(bandejaEnt);
+    }
+    // DIO: cada adaptador tem um pigtail fundido no cabo que sai; bandejas de 12, abre a que quiser
+    let bandejaDio: Painel | undefined;
+    const gruposY: number[] = [];
+    const linhaY = new Map<number, number>();
+    if (tipoCx === "dio" && dio) {
+      let yy = T + 40 + 26;
+      for (let g = 0; g < Math.ceil(capDio / 12); g++) {
+        gruposY.push(yy + 11);
+        yy += 24;
+        if (bandejasAbertas.has(`${chave}|${g}`)) {
+          for (let j = 1; j <= 12 && g * 12 + j <= capDio; j++) { linhaY.set(g * 12 + j, yy + 6.5); yy += 13; }
+          yy += 6;
+        }
+      }
+      bandejaDio = { x: dio.x + dio.w + 26, y: T + 40, w: 118, h: yy - T - 40 + 6 };
+      itens.push(bandejaDio);
+    }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
     let bandeja: Painel | undefined;
     if ((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) {
       const fus = m.ligacoes.filter((l) => l.tipo === "fusao" || (temSpl && l.tipo === "perna"));
-      const sl = new Map<string, number>();
-      const tomados = new Set<number>();
-      for (const l of fus) if (l.slot !== undefined && !tomados.has(l.slot)) { sl.set(l.id, l.slot); tomados.add(l.slot); }
-      // as que não têm slot gravado: na ordem da fibra que chega, no primeiro livre
-      const yDe = (l: (typeof fus)[number]) => Math.min(pos.get(`${chave}#${idPonto(l.a)}`)?.[1] ?? 0, pos.get(`${chave}#${idPonto(l.b)}`)?.[1] ?? 0);
-      let k = 0;
-      for (const l of fus.filter((x) => !sl.has(x.id)).sort((p0, q0) => yDe(p0) - yDe(q0))) { while (tomados.has(k)) k++; sl.set(l.id, k); tomados.add(k); }
+      const sl = atribuir(fus);
       slotsDe.set(chave, sl);
       const yCabos = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
       const nSlots = Math.max(fus.length + 2, Math.max(-1, ...sl.values()) + 2, Math.floor((yCabos - T - 52 - 26) / SLOT));
-      const xB = temSpl ? xE + BW + 24 + 136 + 30 : xE + BW + 10;
+      const xB = temSpl ? xE + BW + 12 + 100 + 22 + 136 + 30 : xE + BW + 10;
       bandeja = { x: xB, y: T + 40, w: Math.max(40, xD - xB - 12), h: 26 + nSlots * SLOT + 6 };
       itens.push(bandeja);
     }
@@ -446,7 +481,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
     const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
     const lay = layoutDe(chave);
-    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja });
+    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
     maxX = Math.max(maxX, x1 + 20); maxY = Math.max(maxY, y1 + 20);
     // a próxima caixa começa depois desta (se um item foi arrastado para a direita, ela abre espaço)
@@ -649,12 +684,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** Fusão sendo arrastada na bandeja (só para cima e para baixo) */
   const [arrSlot, setArrSlot] = useState<{ chave: string; id: string; y0: number; dy: number } | null>(null);
   /** Leva a fusão para outro slot da bandeja; se ele estiver ocupado, as duas trocam de lugar */
-  function moverFusao(chave: string, idLig: string, alvo: number) {
-    const sl = slotsDe.get(chave);
+  function moverFusao(chave: string, idLig: string, alvo: number, entrada = false) {
+    const sl = slotsDe.get(entrada ? `${chave}|ent` : chave);
     const atual = sl?.get(idLig);
     const cx = caixasDes.find((c) => c.chave === chave);
-    if (!sl || atual === undefined || !cx?.bandeja) return;
-    const n = Math.max(1, Math.floor((cx.bandeja.h - 32) / SLOT));
+    const band = entrada ? cx?.bandejaEnt : cx?.bandeja;
+    if (!sl || atual === undefined || !band) return;
+    const n = Math.max(1, Math.floor((band.h - 32) / SLOT));
     const novo = Math.max(0, Math.min(n - 1, alvo));
     if (novo === atual) return;
     const outra = [...sl].find(([, v]) => v === novo)?.[0];
@@ -664,6 +700,15 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const idDe = (m: { de: PontaFibra; para: PontaFibra }) => { const a = mapa.paraUni(m.de), b = mapa.paraUni(m.para); return a && b ? `fusao|${idPonto(a)}|${idPonto(b)}` : ""; };
     // todas gravam o slot de agora (a ordem fica firme); a arrastada e a trocada mudam
     const valor = (id: string) => (id === idLig ? novo : id === outra ? atual : sl.get(id));
+    if (entrada) {
+      const splitters = ed.splitters.map((sp) => {
+        const f = sp.entrada.fibra ? mapa.paraUni(sp.entrada.fibra) : null;
+        const v = f ? valor(`entrada|${idPonto(f)}|${idPonto({ k: "entrada", spl: sp.id })}`) : undefined;
+        return v !== undefined ? { ...sp, slot_entrada: v } : sp;
+      });
+      mudar(chave, { ...ed, splitters });
+      return;
+    }
     const emendas = ed.emendas.map((m) => {
       const v = valor(idDe(m));
       return v !== undefined ? { ...m, slot: v } : m;
@@ -923,28 +968,81 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       <path d={`M${cx.x + cx.w - 18} ${cx.y + 11} l8 8 M${cx.x + cx.w - 10} ${cx.y + 11} l-8 8`} stroke="#fff" strokeWidth={1.6} />
                     </g>
 
-                    {cx.bandeja && (
-                      <g pointerEvents="none">
-                        <rect x={cx.bandeja.x} y={cx.bandeja.y} width={cx.bandeja.w} height={cx.bandeja.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} />
-                        {Array.from({ length: Math.max(1, Math.floor((cx.bandeja.h - 32) / SLOT)) }, (_, k) => (
+                    {([[cx.bandeja, cx.bandejaEnt ? "BANDEJA DE SAÍDA" : "BANDEJA DE EMENDAS"], [cx.bandejaEnt, "BANDEJA DE ENTRADA"]] as const).map(([b, titulo]) => b && (
+                      <g key={titulo} pointerEvents="none">
+                        <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} />
+                        {Array.from({ length: Math.max(1, Math.floor((b.h - 32) / SLOT)) }, (_, k) => (
                           <g key={k}>
-                            <rect x={cx.bandeja!.x + 8} y={cx.bandeja!.y + 26 + k * SLOT + 2} width={cx.bandeja!.w - 16} height={SLOT - 4} rx={4} fill="#161c25" stroke="#1f2733" strokeWidth={0.8} />
-                            <text x={cx.bandeja!.x + 14} y={cx.bandeja!.y + 26 + k * SLOT + SLOT / 2 + 2.5} fontSize={6.5} fontWeight={700} fill="#475569">{k + 1}</text>
+                            <rect x={b.x + 8} y={b.y + 26 + k * SLOT + 2} width={b.w - 16} height={SLOT - 4} rx={4} fill="#161c25" stroke="#1f2733" strokeWidth={0.8} />
+                            <text x={b.x + 14} y={b.y + 26 + k * SLOT + SLOT / 2 + 2.5} fontSize={6.5} fontWeight={700} fill="#475569">{k + 1}</text>
                           </g>
                         ))}
-                        <rect x={cx.bandeja.x + cx.bandeja.w / 2 - 44} y={cx.bandeja.y + 5} width={88} height={13} rx={6.5} fill="#1f2937" />
-                        <text x={cx.bandeja.x + cx.bandeja.w / 2} y={cx.bandeja.y + 14.5} fontSize={7} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.6}>BANDEJA DE EMENDAS</text>
+                        <rect x={b.x + b.w / 2 - 44} y={b.y + 5} width={88} height={13} rx={6.5} fill="#1f2937" />
+                        <text x={b.x + b.w / 2} y={b.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4}>{titulo}</text>
                       </g>
-                    )}
+                    ))}
+                    {cx.bandejaDio && (() => {
+                      const bd = cx.bandejaDio;
+                      const ad = edDe(cx.chave).adaptadores;
+                      return (
+                        <g>
+                          <rect x={bd.x} y={bd.y} width={bd.w} height={bd.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} pointerEvents="none" />
+                          <rect x={bd.x + bd.w / 2 - 48} y={bd.y + 5} width={96} height={13} rx={6.5} fill="#1f2937" pointerEvents="none" />
+                          <text x={bd.x + bd.w / 2} y={bd.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4} pointerEvents="none">PIGTAILS (FUSÕES)</text>
+                          {cx.gruposY!.map((gy, g) => {
+                            const de = g * 12 + 1, ate = Math.min(cx.capDio, g * 12 + 12);
+                            const fundidos = ad.filter((a) => a.para && a.n >= de && a.n <= ate);
+                            const acesos = fundidos.filter((a) => a.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`)).length;
+                            const aberta = bandejasAbertas.has(`${cx.chave}|${g}`);
+                            return (
+                              <g key={g}>
+                                <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setBandejasAbertas((x) => { const n = new Set(x); const k = `${cx.chave}|${g}`; if (n.has(k)) n.delete(k); else n.add(k); return n; }); }}>
+                                  <title>{`Bandeja ${g + 1}: adaptadores ${de} a ${ate} · ${fundidos.length} fundido(s)${acesos ? ` · ${acesos} com luz` : ""} · clique para ${aberta ? "fechar" : "abrir"}`}</title>
+                                  <rect x={bd.x + 8} y={gy - 10} width={bd.w - 16} height={20} rx={5} fill={acesos ? "#0e3a44" : "#161c25"} stroke={acesos ? "#22d3ee" : "#2b3442"} strokeWidth={0.9} />
+                                  <text x={bd.x + 14} y={gy + 3} fontSize={7.5} fontWeight={800} fill="#cbd5e1">{aberta ? "▾" : "▸"} Bandeja {g + 1}</text>
+                                  <text x={bd.x + bd.w - 12} y={gy + 3} fontSize={7} fontWeight={700} fill={fundidos.length === ate - de + 1 ? "#86efac" : "#94a3b8"} textAnchor="end">{fundidos.length}/{ate - de + 1}</text>
+                                </g>
+                                {aberta && Array.from({ length: ate - de + 1 }, (_, j) => {
+                                  const n = de + j;
+                                  const a = ad.find((x) => x.n === n);
+                                  const ly = cx.linhaY!.get(n)!;
+                                  const luz = !!a?.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`);
+                                  const cf = a?.para ? corFibra(a.para.fibra, a.para.cabo) : null;
+                                  return (
+                                    <g key={n} pointerEvents="none">
+                                      <rect x={bd.x + 12} y={ly - 5.5} width={bd.w - 24} height={11} rx={3} fill={luz ? "#155e75" : "#111827"} />
+                                      <text x={bd.x + 17} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#94a3b8">A{n}</text>
+                                      {cf ? (
+                                        <>
+                                          <rect x={bd.x + bd.w / 2 - 8} y={ly - 2} width={16} height={4} rx={2} fill="#e2e8f0" />
+                                          <circle cx={bd.x + bd.w - 34} cy={ly} r={3} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.5} />
+                                          <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#cbd5e1" textAnchor="end">F{String(a!.para!.fibra).padStart(2, "0")}</text>
+                                        </>
+                                      ) : <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fill="#475569" textAnchor="end">sem fusão</text>}
+                                    </g>
+                                  );
+                                })}
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })()}
                     {/* ligações dentro da caixa */}
                     {m.ligacoes.map((l) => {
                       if (ocultos.has(`${cx.chave}#${idPonto(l.a)}`) || ocultos.has(`${cx.chave}#${idPonto(l.b)}`)) return null;
                       if (l.tipo === "dio" && l.a.k === "adaptador" && !cordaoNoAdaptador(cx.chave, l.a.n)) return null;
-                      const slot = cx.bandeja && (l.tipo === "fusao" || l.tipo === "perna") ? slotsDe.get(cx.chave)?.get(l.id) : undefined;
+                      const ehEnt = l.tipo === "entrada";
+                      const bandL = ehEnt ? cx.bandejaEnt : l.tipo === "fusao" || l.tipo === "perna" ? cx.bandeja : undefined;
+                      const slot = bandL ? slotsDe.get(ehEnt ? `${cx.chave}|ent` : cx.chave)?.get(l.id) : undefined;
                       const arr = arrSlot && arrSlot.chave === cx.chave && arrSlot.id === l.id ? arrSlot.dy : 0;
-                      const ySlot = slot !== undefined ? cx.bandeja!.y + 26 + slot * SLOT + SLOT / 2 + arr : 0;
-                      const xl = cx.bandeja ? cx.bandeja.x + 26 : 0, xr = cx.bandeja ? cx.bandeja.x + cx.bandeja.w - 12 : 0;
-                      const d = slot !== undefined
+                      // DIO: o pigtail do adaptador passa pela bandeja do grupo dele (ou pela linha, com o grupo aberto)
+                      const nDio = l.tipo === "dio" && l.a.k === "adaptador" && cx.bandejaDio ? l.a.n : undefined;
+                      const yDio = nDio !== undefined ? cx.linhaY!.get(nDio) ?? cx.gruposY![Math.floor((nDio - 1) / 12)] : 0;
+                      const ySlot = slot !== undefined ? bandL!.y + 26 + slot * SLOT + SLOT / 2 + arr : yDio;
+                      const bx = nDio !== undefined ? cx.bandejaDio : bandL;
+                      const xl = bx ? bx.x + (nDio !== undefined ? 10 : 26) : 0, xr = bx ? bx.x + bx.w - (nDio !== undefined ? 10 : 12) : 0;
+                      const d = slot !== undefined || nDio !== undefined
                         ? curvaSlot(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`, xl, xr, ySlot)
                         : curva(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`);
                       if (!d) return null;
@@ -964,7 +1062,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                             : sug ? <path d={d} fill="none" stroke="#fbbf24" strokeWidth={1.6} strokeDasharray="2 3" />
                               : <>{acesa && <path d={d} fill="none" stroke={corL} strokeWidth={7} opacity={0.18} strokeLinecap="round" />}<path d={d} fill="none" stroke="#0b0d10" strokeWidth={3.6} /><path d={d} fill="none" stroke={corL} strokeWidth={l.tipo === "cordao" ? 2.6 : 1.9} opacity={l.origem === "regra" ? 0.6 : 1} /></>}
                           {acesa && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />}
-                          {(l.tipo === "fusao" || (l.tipo === "perna" && slot !== undefined)) && !sug && (() => {
+                          {(l.tipo === "fusao" || ((l.tipo === "perna" || l.tipo === "entrada") && slot !== undefined)) && !sug && (() => {
                             const mc = slot !== undefined ? [(xl + xr) / 2, ySlot] as [number, number] : meioCurva(d);
                             if (!mc) return null;
                             const podeMover = slot !== undefined && modo === "editar" && l.origem === "cadastro";
@@ -975,8 +1073,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                                 onClick={(e) => e.stopPropagation()}
                                 onPointerDown={podeMover ? (e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setArrSlot({ chave: cx.chave, id: l.id, y0: e.clientY, dy: 0 }); } : undefined}
                                 onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot({ ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom }); } : undefined}
-                                onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT)); setArrSlot(null); } } : undefined}>
-                                <title>{`${l.tipo === "perna" ? "Fusão da perna" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
+                                onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT), ehEnt); setArrSlot(null); } } : undefined}>
+                                <title>{`${l.tipo === "perna" ? "Fusão da perna" : ehEnt ? "Fusão da entrada do splitter" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
                                 {podeMover && <rect x={mc[0] - 14} y={mc[1] - 8} width={28} height={16} fill="transparent" />}
                                 {acesa && <rect x={mc[0] - 9} y={mc[1] - 4.5} width={18} height={9} rx={4.5} fill="none" stroke={cor} strokeWidth={1.4} className="fh-anel" />}
                                 <rect x={mc[0] - 8} y={mc[1] - 3.5} width={16} height={7} rx={3.5} fill="#e2e8f0" stroke="#0b0d10" strokeWidth={0.8} />

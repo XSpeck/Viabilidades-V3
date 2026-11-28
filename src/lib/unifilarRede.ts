@@ -137,7 +137,11 @@ export function montarUnifilarRede(mapa: MapaCaixa, cad: CadastroRede, sinal: Si
     }
   }
   for (const s of cad.splitters) {
-    if (s.entrada.fibra) add("entrada", u(s.entrada.fibra), { k: "entrada", spl: s.id }, "cadastro");
+    if (s.entrada.fibra) {
+      const a = u(s.entrada.fibra);
+      add("entrada", a, { k: "entrada", spl: s.id }, "cadastro");
+      if (a && s.slot_entrada !== undefined) { const l = ligacoes.find((x) => x.id === `entrada|${idPonto(a)}|${idPonto({ k: "entrada", spl: s.id })}`); if (l) l.slot = s.slot_entrada; }
+    }
     if (s.entrada.splitter) add("nivel2", { k: "porta", spl: s.entrada.splitter.id, porta: s.entrada.splitter.porta }, { k: "entrada", spl: s.id }, "cadastro");
     for (const p of s.portas) {
       if (!p.saida) continue;

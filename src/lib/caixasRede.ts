@@ -85,6 +85,8 @@ export interface SplitterCaixa {
   modelo_id?: string;
   entrada: EntradaSplitter;
   portas: PortaCaixa[];
+  /** Posição da fusão da fibra de entrada na bandeja de entrada da caixa */
+  slot_entrada?: number;
 }
 
 export interface CaixaRede {
@@ -338,6 +340,7 @@ export function registroCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">) {
     modelo_id: x.modelo_id ?? "",
     entrada: x.entrada.fibra ? { fibra: gravarPonta(x.entrada.fibra) } : x.entrada.splitter ? { splitter: x.entrada.splitter } : {},
     portas: portasPara(x.relacao, x.portas).map((p) => (gravarPorta(p))),
+    ...(x.entrada.fibra && x.slot_entrada !== undefined ? { slot_entrada: x.slot_entrada } : {}),
   }));
   const registro = {
     chave: dados.chave,
