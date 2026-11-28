@@ -1294,9 +1294,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                           ) : (
                             <>
                               <path d={d} fill="none" stroke="#0b0d10" strokeWidth={b.oculto ? 4.2 : 3.4} />
-                              <path d={d} fill="none" stroke={cf.hex} strokeWidth={8} opacity={0.15} strokeLinecap="round" />
-                              <path d={d} fill="none" stroke={cf.hex} strokeWidth={b.oculto ? 2.6 : 1.9} />
-                              <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />
+                              {/* luz correndo e brilho só onde chega sinal de verdade (ligada sem luz: só a linha) */}
+                              {(b.c.sinal.has(f) || dest.c.sinal.has(f)) && <path d={d} fill="none" stroke={cf.hex} strokeWidth={8} opacity={0.15} strokeLinecap="round" />}
+                              <path d={d} fill="none" stroke={cf.hex} strokeWidth={b.oculto ? 2.6 : 1.9} opacity={b.c.sinal.has(f) || dest.c.sinal.has(f) ? 1 : 0.7} />
+                              {(b.c.sinal.has(f) || dest.c.sinal.has(f)) && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />}
                             </>
                           )}
                         </g>
