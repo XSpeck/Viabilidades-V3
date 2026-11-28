@@ -14,7 +14,7 @@ import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { iconeSvg } from "./IconesRede";
 import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
-import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type CaixaRede } from "@/lib/caixasRede";
+import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede } from "@/lib/caixasRede";
 import type { ClienteRede } from "@/lib/clientesRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
@@ -124,6 +124,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   /** Cabo sendo desenhado: caixas por onde passa, as curvas de cada trecho e as do trecho atual */
   const [desenho, setDesenho] = useState<{ caminho: string[]; trechos: Pt[][]; atual: Pt[] } | null>(null);
   const [tipoCabo, setTipoCabo] = useState("");
+  /** Desenhando cabo e clicou numa estação: escolher de qual DIO o cabo sai (ou em qual chega) */
+  const [escolhaDio, setEscolhaDio] = useState<string | null>(null);
   /** Mostrar o nome de cada elemento embaixo do ícone */
   const [nomes, setNomes] = useState(false);
   const [modoAnim] = useModoAnimacao();
@@ -220,13 +222,30 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     setSel(null);
   }
 
+  /** O cabo em desenho passa a ir até esta caixa (a primeira é de onde ele sai) */
+  function acrescentar(chave: string) {
+    if (!desenho) return;
+    if (desenho.caminho.at(-1) === chave) return;
+    if (desenho.caminho.includes(chave)) { setErro("O cabo já passa por essa caixa."); return; }
+    setEscolhaDio(null);
+    if (!desenho.caminho.length) {
+      setDesenho({ caminho: [chave], trechos: [], atual: [] });
+      // saindo de um DIO: o cabo já vem do tamanho dele (portas do DIO = fibras do cabo)
+      const d = elDe.get(chave);
+      const portas = d?.tipo === "dio" ? catalogo.find((i) => i.id === d.equipamento_id)?.portas : undefined;
+      const igual = portas ? tiposCabo.find((t) => t.capacidade === portas) : undefined;
+      if (igual) setTipoCabo(igual.id);
+      return;
+    }
+    setDesenho({ caminho: [...desenho.caminho, chave], trechos: [...desenho.trechos, desenho.atual], atual: [] });
+  }
+
   function clicarElemento(e: CaixaRede) {
     setErro(null);
     if (ferr === "cabo" && desenho) {
-      if (desenho.caminho.at(-1) === e.chave) return;
-      if (desenho.caminho.includes(e.chave)) { setErro("O cabo já passa por essa caixa."); return; }
-      if (!desenho.caminho.length) { setDesenho({ caminho: [e.chave], trechos: [], atual: [] }); return; }
-      setDesenho({ caminho: [...desenho.caminho, e.chave], trechos: [...desenho.trechos, desenho.atual], atual: [] });
+      // estação: o cabo sai (ou chega) por um dos DIOs dela
+      if (e.tipo === "olt" && diosDa(e.chave).length) { setEscolhaDio(e.chave); return; }
+      acrescentar(e.chave);
       return;
     }
     setSel({ k: "el", chave: e.chave });
@@ -275,10 +294,23 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       const a = elDe.get(desenho.caminho[0])!, b = elDe.get(desenho.caminho.at(-1)!)!;
       const codigo = proximoCodigoCabo(cabos.map((c) => c.nome));
       const nome = comCodigo(`${String(tipo.capacidade).padStart(2, "0")} FO · ${nomeCurto(a.nome, 30)} → ${nomeCurto(b.nome, 30)}`, codigo);
-      const pos = (k: string) => { const e = elDe.get(k); return e?.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined; };
+      const pos = (k: string) => { const e = elDeDesenho.get(k); return e?.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined; };
       const trechos = desenho.trechos.map((pontos, t) => ({ pontos, metros: metrosDoTrecho(pos(desenho.caminho[t]), pontos, pos(desenho.caminho[t + 1])) }));
       const c = await salvarCabo({ chave: codigo, nome, capacidade: tipo.capacidade, tipo_id: tipo.id, fibras: [], caminho: desenho.caminho, trechos, atualizado_por: usuario });
       onCabo(c);
+      // DIO na ponta e sem outro cabo de saída: o cabo sai fundido nos adaptadores (adaptador N → fibra N)
+      for (const k of [desenho.caminho[0], desenho.caminho.at(-1)!]) {
+        const d = elDe.get(k);
+        if (d?.tipo !== "dio") continue;
+        const outro = cabos.some((x) => x.chave !== c.chave && x.caminho?.includes(k) && (x.capacidade ?? 0) > 1);
+        if (outro) continue;
+        const portas = catalogo.find((i) => i.id === d.equipamento_id)?.portas ?? tipo.capacidade ?? 0;
+        const n = Math.min(portas, tipo.capacidade ?? 0);
+        const atuais = new Map((d.adaptadores ?? []).map((a) => [a.n, a]));
+        const adaptadores: AdaptadorDio[] = Array.from({ length: n }, (_, i) => ({ ...(atuais.get(i + 1) ?? { n: i + 1 }), n: i + 1, para: { cabo: nome, fibra: i + 1 } }));
+        for (const a of d.adaptadores ?? []) if (a.n > n) adaptadores.push(a);
+        onCaixa(await salvarCaixa({ ...d, adaptadores, atualizado_por: usuario }));
+      }
       setDesenho({ caminho: [], trechos: [], atual: [] });
       setSel({ k: "cabo", chave: c.chave });
     } catch (e) {
@@ -568,6 +600,24 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           </div>
         )}
 
+        {ferr === "cabo" && escolhaDio && (
+          <div className="space-y-1.5 rounded-xl border border-indigo-200 bg-indigo-50 p-2">
+            <p className="font-semibold text-indigo-900">{desenho?.caminho.length ? "Chega" : "Sai"} por qual DIO da {elDe.get(escolhaDio)?.nome}?</p>
+            <div className="flex flex-wrap gap-1.5">
+              {diosDa(escolhaDio).map((d) => {
+                const eq = catalogo.find((i) => i.id === d.equipamento_id);
+                const temSaida = cabos.some((x) => x.caminho?.includes(d.chave) && (x.capacidade ?? 0) > 1);
+                return (
+                  <button key={d.chave} type="button" onClick={() => acrescentar(d.chave)}
+                    className="rounded-lg bg-white px-2 py-1 font-semibold text-slate-700 shadow-sm ring-1 ring-indigo-200 hover:bg-indigo-600 hover:text-white">
+                    {d.nome}{eq?.portas ? ` · ${eq.portas}p` : ""}{temSaida ? " · já tem cabo" : ""}
+                  </button>
+                );
+              })}
+            </div>
+            <button type="button" onClick={() => setEscolhaDio(null)} className="text-[11px] text-slate-500 hover:underline">cancelar</button>
+          </div>
+        )}
         {ferr === "cabo" && desenho && (
           <div className="space-y-1.5">
             <p className="font-semibold">Desenhar cabo</p>
