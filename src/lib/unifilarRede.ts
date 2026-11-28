@@ -139,7 +139,12 @@ export function montarUnifilarRede(mapa: MapaCaixa, cad: CadastroRede, sinal: Si
   for (const s of cad.splitters) {
     if (s.entrada.fibra) add("entrada", u(s.entrada.fibra), { k: "entrada", spl: s.id }, "cadastro");
     if (s.entrada.splitter) add("nivel2", { k: "porta", spl: s.entrada.splitter.id, porta: s.entrada.splitter.porta }, { k: "entrada", spl: s.id }, "cadastro");
-    for (const p of s.portas) if (p.saida) add("perna", { k: "porta", spl: s.id, porta: p.numero }, u(p.saida), "cadastro");
+    for (const p of s.portas) {
+      if (!p.saida) continue;
+      const b = u(p.saida);
+      add("perna", { k: "porta", spl: s.id, porta: p.numero }, b, "cadastro");
+      if (b && p.slot !== undefined) { const l = ligacoes.find((x) => x.id === `perna|${idPonto({ k: "porta", spl: s.id, porta: p.numero })}|${idPonto(b)}`); if (l) l.slot = p.slot; }
+    }
   }
   for (const c of cad.cordoes) add("cordao", { k: "pon", porta: c.porta }, u(c.para), "cadastro");
   for (const a of cad.adaptadores) {

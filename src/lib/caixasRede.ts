@@ -23,6 +23,8 @@ export interface PortaCaixa {
   cliente_id?: string;
   /** Ramal: a fibra que sai por esta perna (ligada no unifilar) */
   saida?: PontaFibra;
+  /** Ramal: posição da fusão da perna na bandeja da caixa */
+  slot?: number;
 }
 
 /**
@@ -289,6 +291,7 @@ function gravarPorta(p: PortaCaixa): PortaCaixa {
     ...(p.descricao?.trim() ? { descricao: p.descricao.trim() } : {}),
     ...(p.status === "cliente" && p.cliente_id ? { cliente_id: p.cliente_id } : {}),
     ...(p.status === "ramal" && p.saida ? { saida: gravarPonta(p.saida) } : {}),
+    ...(p.status === "ramal" && p.saida && p.slot !== undefined ? { slot: p.slot } : {}),
   };
 }
 

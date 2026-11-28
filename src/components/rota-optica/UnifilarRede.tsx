@@ -317,7 +317,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const ehCordaoDio = (c: CaboUni) => m.ligacoes.some((l) => l.tipo === "dio" && l.a.k === "fibra" && l.a.lado === "chega" && chaveCabo(l.a.cabo) === c.chave);
     const semColE = tipoCx === "dio" && !m.cabos.some((c) => c.lado === "chega" && !ehCordaoDio(c));
     const semColD = tipoCx === "olt" && m.cabos.every((c) => c.lado !== "sai" || m.ligacoes.some((l) => l.tipo === "cordao" && l.b.k === "fibra" && chaveCabo(l.b.cabo) === c.chave));
-    const MID = temSpl ? 270 : tipoCx === "dio" ? COLS * CEL + 60 : 130;
+    const MID = temSpl ? 350 : tipoCx === "dio" ? COLS * CEL + 60 : 130;
     const xE = X0 + 12, xD = X0 + 12 + BW + MID - (semColE ? BW + 20 : 0);
     const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
     const itens: Painel[] = [];
@@ -401,7 +401,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     // splitters: no meio, cada um perto da fibra que o alimenta (sem passar por cima do de cima)
     const spl: (typeof caixasDes)[number]["spl"] = [];
     if (temSpl) {
-      const SW = 136, xS = xE + BW + (MID - SW) / 2;
+      const SW = 136, xS = xE + BW + 24;
       let yMin = T + 44;
       const yEntrada = (sp: SplitterCaixa) =>
         sp.entrada.fibra ? pos.get(`${chave}#${idPonto({ k: "fibra", lado: "chega", ...sp.entrada.fibra })}`)?.[1] ?? 9999 : 9999;
@@ -423,8 +423,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
     let bandeja: Painel | undefined;
-    if (!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) {
-      const fus = m.ligacoes.filter((l) => l.tipo === "fusao");
+    if ((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) {
+      const fus = m.ligacoes.filter((l) => l.tipo === "fusao" || (temSpl && l.tipo === "perna"));
       const sl = new Map<string, number>();
       const tomados = new Set<number>();
       for (const l of fus) if (l.slot !== undefined && !tomados.has(l.slot)) { sl.set(l.id, l.slot); tomados.add(l.slot); }
@@ -435,7 +435,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
       slotsDe.set(chave, sl);
       const yCabos = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
       const nSlots = Math.max(fus.length + 2, Math.max(-1, ...sl.values()) + 2, Math.floor((yCabos - T - 52 - 26) / SLOT));
-      bandeja = { x: xE + BW + 10, y: T + 40, w: Math.max(40, xD - xE - BW - 20), h: 26 + nSlots * SLOT + 6 };
+      const xB = temSpl ? xE + BW + 24 + 136 + 30 : xE + BW + 10;
+      bandeja = { x: xB, y: T + 40, w: Math.max(40, xD - xB - 12), h: 26 + nSlots * SLOT + 6 };
       itens.push(bandeja);
     }
     // a caixa envolve tudo o que tem dentro (cresce se um item foi arrastado para fora)
@@ -661,13 +662,21 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const mapa = mapas.get(chave);
     if (!mapa) return;
     const idDe = (m: { de: PontaFibra; para: PontaFibra }) => { const a = mapa.paraUni(m.de), b = mapa.paraUni(m.para); return a && b ? `fusao|${idPonto(a)}|${idPonto(b)}` : ""; };
-    // todas as fusões gravam o slot de agora (a ordem fica firme); a arrastada e a trocada mudam
+    // todas gravam o slot de agora (a ordem fica firme); a arrastada e a trocada mudam
+    const valor = (id: string) => (id === idLig ? novo : id === outra ? atual : sl.get(id));
     const emendas = ed.emendas.map((m) => {
-      const id = idDe(m);
-      const v = id === idLig ? novo : id === outra ? atual : sl.get(id);
+      const v = valor(idDe(m));
       return v !== undefined ? { ...m, slot: v } : m;
     });
-    mudar(chave, { ...ed, emendas });
+    const splitters = ed.splitters.map((sp) => ({
+      ...sp,
+      portas: sp.portas.map((pt) => {
+        const b = pt.saida ? mapa.paraUni(pt.saida) : null;
+        const v = b ? valor(`perna|${idPonto({ k: "porta", spl: sp.id, porta: pt.numero })}|${idPonto(b)}`) : undefined;
+        return v !== undefined ? { ...pt, slot: v } : pt;
+      }),
+    }));
+    mudar(chave, { ...ed, emendas, splitters });
   }
 
   /** DIO: o cordão passa para o adaptador n (a fibra que sai do DIO acompanha). Só o cadastro do DIO muda. */
@@ -931,7 +940,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {m.ligacoes.map((l) => {
                       if (ocultos.has(`${cx.chave}#${idPonto(l.a)}`) || ocultos.has(`${cx.chave}#${idPonto(l.b)}`)) return null;
                       if (l.tipo === "dio" && l.a.k === "adaptador" && !cordaoNoAdaptador(cx.chave, l.a.n)) return null;
-                      const slot = cx.bandeja && l.tipo === "fusao" ? slotsDe.get(cx.chave)?.get(l.id) : undefined;
+                      const slot = cx.bandeja && (l.tipo === "fusao" || l.tipo === "perna") ? slotsDe.get(cx.chave)?.get(l.id) : undefined;
                       const arr = arrSlot && arrSlot.chave === cx.chave && arrSlot.id === l.id ? arrSlot.dy : 0;
                       const ySlot = slot !== undefined ? cx.bandeja!.y + 26 + slot * SLOT + SLOT / 2 + arr : 0;
                       const xl = cx.bandeja ? cx.bandeja.x + 26 : 0, xr = cx.bandeja ? cx.bandeja.x + cx.bandeja.w - 12 : 0;
@@ -955,7 +964,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                             : sug ? <path d={d} fill="none" stroke="#fbbf24" strokeWidth={1.6} strokeDasharray="2 3" />
                               : <>{acesa && <path d={d} fill="none" stroke={corL} strokeWidth={7} opacity={0.18} strokeLinecap="round" />}<path d={d} fill="none" stroke="#0b0d10" strokeWidth={3.6} /><path d={d} fill="none" stroke={corL} strokeWidth={l.tipo === "cordao" ? 2.6 : 1.9} opacity={l.origem === "regra" ? 0.6 : 1} /></>}
                           {acesa && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />}
-                          {l.tipo === "fusao" && !sug && (() => {
+                          {(l.tipo === "fusao" || (l.tipo === "perna" && slot !== undefined)) && !sug && (() => {
                             const mc = slot !== undefined ? [(xl + xr) / 2, ySlot] as [number, number] : meioCurva(d);
                             if (!mc) return null;
                             const podeMover = slot !== undefined && modo === "editar" && l.origem === "cadastro";
@@ -967,7 +976,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                                 onPointerDown={podeMover ? (e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setArrSlot({ chave: cx.chave, id: l.id, y0: e.clientY, dy: 0 }); } : undefined}
                                 onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot({ ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom }); } : undefined}
                                 onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT)); setArrSlot(null); } } : undefined}>
-                                <title>{`Fusão${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
+                                <title>{`${l.tipo === "perna" ? "Fusão da perna" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
                                 {podeMover && <rect x={mc[0] - 14} y={mc[1] - 8} width={28} height={16} fill="transparent" />}
                                 {acesa && <rect x={mc[0] - 9} y={mc[1] - 4.5} width={18} height={9} rx={4.5} fill="none" stroke={cor} strokeWidth={1.4} className="fh-anel" />}
                                 <rect x={mc[0] - 8} y={mc[1] - 3.5} width={16} height={7} rx={3.5} fill="#e2e8f0" stroke="#0b0d10" strokeWidth={0.8} />
