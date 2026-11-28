@@ -48,8 +48,10 @@ interface Props {
 }
 
 const ROW = 15, HEAD = 30, HEAD_CABO = 26, BW = 158, TOPO = 40, GAP_CAIXA = 120, LAR = "#f97316";
-/** Altura de cada fibra no bloco do cabo (mais folgado que as portas do splitter) */
+/** Altura de cada fibra no bloco do cabo */
 const RC = 19;
+/** Splitter: altura de cada porta e do cabeçalho */
+const RP = 19, SH = 30;
 const curto = nomeCurto;
 const COR_TIPO: Partial<Record<TipoElementoRota, string>> = { hub: "#ca8a04", cto: "#059669", cdoi: "#ea580c", ceo: "#2563eb", ct: "#525252", dio: "#475569", predio: "#0284c7" };
 const textoSobre = (hex: string) => (["#f4f4f0", "#f2c200", "#ee86b0", "#20bdc9", "#8a949b", "#f08a1c", "#b48ae6"].includes(hex) ? "#0b0d10" : "#fff");
@@ -311,7 +313,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const ehCordaoDio = (c: CaboUni) => m.ligacoes.some((l) => l.tipo === "dio" && l.a.k === "fibra" && l.a.lado === "chega" && chaveCabo(l.a.cabo) === c.chave);
     const semColE = tipoCx === "dio" && !m.cabos.some((c) => c.lado === "chega" && !ehCordaoDio(c));
     const semColD = tipoCx === "olt" && m.cabos.every((c) => c.lado !== "sai" || m.ligacoes.some((l) => l.tipo === "cordao" && l.b.k === "fibra" && chaveCabo(l.b.cabo) === c.chave));
-    const MID = temSpl ? 240 : tipoCx === "dio" ? COLS * CEL + 60 : 130;
+    const MID = temSpl ? 270 : tipoCx === "dio" ? COLS * CEL + 60 : 130;
     const xE = X0 + 12, xD = X0 + 12 + BW + MID - (semColE ? BW + 20 : 0);
     const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
     const itens: Painel[] = [];
@@ -395,14 +397,14 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     // splitters: no meio, cada um perto da fibra que o alimenta (sem passar por cima do de cima)
     const spl: (typeof caixasDes)[number]["spl"] = [];
     if (temSpl) {
-      const SW = 112, xS = xE + BW + (MID - SW) / 2;
+      const SW = 136, xS = xE + BW + (MID - SW) / 2;
       let yMin = T + 44;
       const yEntrada = (sp: SplitterCaixa) =>
         sp.entrada.fibra ? pos.get(`${chave}#${idPonto({ k: "fibra", lado: "chega", ...sp.entrada.fibra })}`)?.[1] ?? 9999 : 9999;
       const ord = [...ed.splitters].sort((a, b) => yEntrada(a) - yEntrada(b));
       for (const sp of ord) {
         const portas = portasPara(sp.relacao, sp.portas);
-        const h = 26 + portas.length * ROW + 8;
+        const h = SH + portas.length * RP + 8;
         const alvo = yEntrada(sp) < 9999 ? yEntrada(sp) - h / 2 : yMin;
         const yAuto = Math.max(yMin, alvo);
         const id = `s:${sp.id}`;
@@ -410,8 +412,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         const x = xS + o.dx, y = yAuto + o.dy;
         spl.push({ s: sp, x, y, h, w: SW, portas, id });
         itens.push({ x, y, w: SW, h });
-        pos.set(`${chave}#${idPonto({ k: "entrada", spl: sp.id })}`, [x - 6, y + 26 + (portas.length * ROW) / 2]);
-        portas.forEach((pt, k) => pos.set(`${chave}#${idPonto({ k: "porta", spl: sp.id, porta: pt.numero })}`, [x + SW + 6, y + 26 + k * ROW + ROW / 2]));
+        pos.set(`${chave}#${idPonto({ k: "entrada", spl: sp.id })}`, [x - 6, y + SH + (portas.length * RP) / 2]);
+        portas.forEach((pt, k) => pos.set(`${chave}#${idPonto({ k: "porta", spl: sp.id, porta: pt.numero })}`, [x + SW + 6, y + SH + k * RP + RP / 2]));
         yMin = yAuto + h + 18;
       }
     }
@@ -991,26 +993,27 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       const modelo = catalogo.find((q) => q.id === s.modelo_id);
                       const ent = s.entrada.fibra;
                       const pon = ent ? rotas.find((r) => r.elementos.some((e) => chaveElemento(e) === cx.chave && !!e.cabo_entrada && chaveCabo(e.cabo_entrada) === chaveCabo(ent.cabo) && e.fibra_entrada === ent.fibra)) : undefined;
-                      const yIn = y + 26 + (portas.length * ROW) / 2;
+                      const yIn = y + SH + (portas.length * RP) / 2;
                       const idx = (edDe(cx.chave).splitters.indexOf(s) + 1) || 1;
                       return (
                         <g key={s.id}>
                           {comLuz && <rect x={x - 3} y={y - 3} width={w + 6} height={h + 6} rx={9} fill="none" stroke={tm.borda} strokeWidth={3} opacity={0.25} pointerEvents="none" />}
-                          <rect x={x} y={y} width={w} height={h} rx={6} fill={`url(#uf-spl-${kTema})`} stroke={tm.borda} strokeWidth={1.2} {...arrastavel(cx.chave, idSpl)} />
-                          <rect x={x} y={y} width={w} height={20} rx={6} fill={splSel?.chave === cx.chave && splSel.id === s.id ? "#a16207" : tm.cabeca}
+                          <rect x={x} y={y} width={w} height={h} rx={9} fill={`url(#uf-spl-${kTema})`} stroke={tm.borda} strokeWidth={1.2} {...arrastavel(cx.chave, idSpl)} />
+                          <rect x={x} y={y} width={w} height={SH - 6} rx={9} fill={splSel?.chave === cx.chave && splSel.id === s.id ? "#a16207" : tm.cabeca}
                             {...arrastavel(cx.chave, idSpl)}
                             onClick={(e) => { if (modo !== "editar" || moveu.current) return; e.stopPropagation(); setSplSel({ chave: cx.chave, id: s.id }); setSelLig(null); setSel(null); }}>
                             <title>{modo === "editar" ? "Arraste para mover · clique para ver ou remover este splitter" : "Arraste para mover"}</title>
                           </rect>
-                          <text x={x + 6} y={y + 13} fontSize={9} fontWeight={800} fill={tm.texto} pointerEvents="none">S{idx} · {s.relacao}</text>
-                          <text x={x + w - 6} y={y + 13} fontSize={7.5} fill={tm.suave} textAnchor="end" pointerEvents="none">{pon ? portaPonDaRota(pon).rotulo.replace(/^.*· /, "") : ent ? `F${String(ent.fibra).padStart(2, "0")} · sem rota` : s.entrada.splitter ? "2º nível" : "sem entrada"}</text>
-                          {!pon && ent && <rect x={x} y={y} width={w} height={h} rx={6} fill="none" stroke="#f59e0b" strokeWidth={1.6} strokeDasharray="4 3"><title>Esta fibra não tem rota: confira ou tire o splitter</title></rect>}
-                          <path d={`M${x + 10} ${yIn - 5} L${x + w - 30} ${y + 26} L${x + w - 30} ${y + h - 8} L${x + 10} ${yIn + 5} Z`} fill={`url(#uf-leque-${kTema})`} opacity={comLuz ? 1 : 0.5} pointerEvents="none" />
+                          <text x={x + 8} y={y + 15.5} fontSize={10} fontWeight={800} fill={tm.texto} pointerEvents="none">S{idx} · {s.relacao}</text>
+                          <rect x={x + w - 64} y={y + 5} width={58} height={14} rx={7} fill="#0b0d10" opacity={0.55} pointerEvents="none" />
+                          <text x={x + w - 35} y={y + 14.5} fontSize={7.5} fontWeight={700} fill={tm.suave} textAnchor="middle" pointerEvents="none">{pon ? portaPonDaRota(pon).rotulo.replace(/^.*· /, "") : ent ? `F${String(ent.fibra).padStart(2, "0")} · sem rota` : s.entrada.splitter ? "2º nível" : "sem entrada"}</text>
+                          {!pon && ent && <rect x={x} y={y} width={w} height={h} rx={9} fill="none" stroke="#f59e0b" strokeWidth={1.6} strokeDasharray="4 3"><title>Esta fibra não tem rota: confira ou tire o splitter</title></rect>}
+                          <path d={`M${x + 10} ${yIn - 5} L${x + w - 34} ${y + SH} L${x + w - 34} ${y + h - 8} L${x + 10} ${yIn + 5} Z`} fill={`url(#uf-leque-${kTema})`} opacity={comLuz ? 1 : 0.5} pointerEvents="none" />
                           {/* feixes de luz: da entrada até cada porta */}
                           {portas.map((p, k) => {
-                            const yy = y + 26 + k * ROW + ROW / 2;
+                            const yy = y + SH + k * RP + RP / 2;
                             const viva = pp.has(`${s.id}|${p.numero}`);
-                            const d = `M${x + 10} ${yIn} L${x + w - 28} ${yy}`;
+                            const d = `M${x + 10} ${yIn} L${x + w - 32} ${yy}`;
                             return (
                               <g key={`f${p.numero}`} pointerEvents="none">
                                 <path d={d} stroke={tm.borda} strokeWidth={0.8} opacity={viva ? 0.7 : 0.25} />
@@ -1023,17 +1026,33 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                           <text x={x + 20} y={yIn + 3} fontSize={6.5} fill={tm.suave} pointerEvents="none">{perdaSplitter(s.relacao, modelo?.perda_db).toFixed(1).replace(".", ",")} dB</text>
                           {ponto(cx.chave, { k: "entrada", spl: s.id }, x - 6, yIn, tm.ponto, ocup.has(idPonto({ k: "entrada", spl: s.id })))}
                           {portas.map((p, k) => {
-                            const yy = y + 26 + k * ROW + ROW / 2;
+                            const yy = y + SH + k * RP + RP / 2;
                             const cor = p.status === "cliente" ? "#0284c7" : p.status === "ramal" ? "#d97706" : tm.porta;
+                            const v = pp.get(`${s.id}|${p.numero}`);
+                            const cv = v !== undefined ? COR_NIVEL[nivelPotencia(v)] : undefined;
                             return (
                               <g key={p.numero}>
-                                <title>{`Porta ${p.numero} · ${p.status === "cliente" ? `cliente ${p.descricao ?? ""}` : p.status === "ramal" ? `ramal ${p.descricao ?? ""}` : "livre"}`}</title>
-                                {pp.has(`${s.id}|${p.numero}`) && <rect x={x + w - 28} y={yy - 8} width={24} height={16} rx={3} fill="none" stroke={COR_NIVEL[nivelPotencia(pp.get(`${s.id}|${p.numero}`))]} strokeWidth={1.2} opacity={0.9} pointerEvents="none" />}
-                                <rect x={x + w - 26} y={yy - 6} width={20} height={12} rx={2} fill={cor} stroke="#0b0d10" />
-                                <text x={x + w - 16} y={yy + 3} fontSize={7} fontWeight={800} fill="#fff" textAnchor="middle">{p.numero}</text>
-                                {p.status === "cliente" && <text x={x + w - 32} y={yy + 3} fontSize={7} textAnchor="end">👤</text>}
-                                {pp.has(`${s.id}|${p.numero}`) && <text x={x + w - (p.status === "cliente" ? 44 : 30)} y={yy + 2.5} fontSize={6.5} fontWeight={700} textAnchor="end" fill={COR_NIVEL[nivelPotencia(pp.get(`${s.id}|${p.numero}`))]} pointerEvents="none">{dbm(pp.get(`${s.id}|${p.numero}`))}</text>}
-                                {pernaSel?.chave === cx.chave && pernaSel.spl === s.id && pernaSel.porta === p.numero && <rect x={x + w - 28} y={yy - 8} width={24} height={16} rx={3} fill="none" stroke="#38bdf8" strokeWidth={1.6} />}
+                                <title>{`Porta ${p.numero} · ${p.status === "cliente" ? `cliente ${p.descricao ?? ""}` : p.status === "ramal" ? `ramal ${p.descricao ?? ""}` : "livre"}${v !== undefined ? ` · ${dbm(v)} dBm` : ""}`}</title>
+                                <rect x={x + w - 78} y={yy - RP / 2 + 1.5} width={74} height={RP - 3} rx={4} fill="#ffffff" opacity={k % 2 ? 0.035 : 0} pointerEvents="none" />
+                                {cv && <rect x={x + w - 33} y={yy - 9} width={29} height={18} rx={5} fill="none" stroke={cv} strokeWidth={1.2} opacity={0.9} pointerEvents="none" />}
+                                <rect x={x + w - 31} y={yy - 7} width={25} height={14} rx={4} fill={cor} stroke="#0b0d10" />
+                                <text x={x + w - 18.5} y={yy + 3} fontSize={8} fontWeight={800} fill="#fff" textAnchor="middle">{p.numero}</text>
+                                {v !== undefined && <circle cx={x + w - 9} cy={yy - 4.5} r={1.8} fill="#facc15" className="fh-led" style={{ animationDelay: `${(k % 4) * 0.25}s` }} pointerEvents="none" />}
+                                {p.status === "cliente" && (
+                                  <g pointerEvents="none">
+                                    <circle cx={x + w - 40} cy={yy} r={5.5} fill="#0284c7" />
+                                    <circle cx={x + w - 40} cy={yy - 1.6} r={1.7} fill="#e0f2fe" />
+                                    <path d={`M${x + w - 43.2} ${yy + 3.4} a3.2 2.6 0 0 1 6.4 0 z`} fill="#e0f2fe" />
+                                  </g>
+                                )}
+                                {p.status === "ramal" && <text x={x + w - 40} y={yy + 3} fontSize={8} fontWeight={800} textAnchor="middle" fill="#fbbf24" pointerEvents="none">↗</text>}
+                                {cv && (
+                                  <g pointerEvents="none">
+                                    <rect x={x + w - (p.status === "livre" ? 74 : 86)} y={yy - 6} width={36} height={12} rx={6} fill={cv} opacity={0.2} />
+                                    <text x={x + w - (p.status === "livre" ? 56 : 68)} y={yy + 2.6} fontSize={7} fontWeight={800} textAnchor="middle" fill={cv}>{dbm(v)}</text>
+                                  </g>
+                                )}
+                                {pernaSel?.chave === cx.chave && pernaSel.spl === s.id && pernaSel.porta === p.numero && <rect x={x + w - 34} y={yy - 10} width={31} height={20} rx={5} fill="none" stroke="#38bdf8" strokeWidth={1.6} />}
                                 {ponto(cx.chave, { k: "porta", spl: s.id, porta: p.numero }, x + w + 6, yy, tm.ponto, ocup.has(idPonto({ k: "porta", spl: s.id, porta: p.numero })))}
                               </g>
                             );
