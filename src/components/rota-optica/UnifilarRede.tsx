@@ -291,7 +291,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** Fibra escondida do cordão → o ponto visível no lugar dela (porta PON na OLT, adaptador no DIO) */
   const ancoras = new Map<string, PontoUni>();
   const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel }[] = [];
-  const COLS = 12, CEL = 16;
+  /** Grade do DIO: 12 por linha, cada adaptador numa célula larga (o ponto de ligação fica embaixo dele) */
+  const COLS = 12, CEL = 28, CELY = 36;
   let xCur = 20;
   let minX = 0, minY = 0, maxX = 900, maxY = 300;
   for (const chave of abertas) {
@@ -333,7 +334,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
       if (tipoCx === "dio" && c.lado === "chega") {
         const l = m.ligacoes.find((x) => x.tipo === "dio" && idPonto(x.a) === fid && x.b.k === "adaptador");
         const q = l ? pos.get(`${chave}#${idPonto(l.b)}`) : undefined;
-        return l && q ? { q: [q[0], q[1] + 9], p: l.b } : undefined;
+        return l && q ? { q: [q[0], q[1] + 16], p: l.b } : undefined;
       }
       return undefined;
     };
@@ -380,10 +381,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     let dio: Painel | undefined;
     if (tipoCx === "dio") {
       const o = off(chave, "dio");
-      dio = { x: xE + (semColE ? 0 : BW + 20) + o.dx, y: T + 50 + o.dy, w: COLS * CEL + 20, h: Math.ceil(capDio / COLS) * CEL + 30 };
+      dio = { x: xE + (semColE ? 0 : BW + 20) + o.dx, y: T + 50 + o.dy, w: COLS * CEL + 20, h: Math.ceil(capDio / COLS) * CELY + 26 };
       for (let n = 1; n <= capDio; n++) {
         const k = n - 1;
-        pos.set(`${chave}#${idPonto({ k: "adaptador", n })}`, [dio.x + 10 + (k % COLS) * CEL + CEL / 2, dio.y + 20 + Math.floor(k / COLS) * CEL + CEL / 2]);
+        pos.set(`${chave}#${idPonto({ k: "adaptador", n })}`, [dio.x + 10 + (k % COLS) * CEL + CEL / 2, dio.y + 24 + Math.floor(k / COLS) * CELY + 9]);
       }
       itens.push({ ...dio, h: dio.h + 10 });
     }
@@ -869,6 +870,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {/* ligações dentro da caixa */}
                     {m.ligacoes.map((l) => {
                       if (ocultos.has(`${cx.chave}#${idPonto(l.a)}`) || ocultos.has(`${cx.chave}#${idPonto(l.b)}`)) return null;
+                      if (l.tipo === "dio" && l.a.k === "adaptador" && !cordaoNoAdaptador(cx.chave, l.a.n)) return null;
                       const d = curva(`${cx.chave}#${idPonto(l.a)}`, `${cx.chave}#${idPonto(l.b)}`);
                       if (!d) return null;
                       const tr = aceso(`${cx.chave}#L:${l.id}`);
@@ -947,7 +949,9 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                         {Array.from({ length: cx.capDio }, (_, k) => {
                           const n = k + 1;
                           const pp = pos.get(`${cx.chave}#${idPonto({ k: "adaptador", n })}`)!;
-                          const usado = ocup.has(idPonto({ k: "adaptador", n }));
+                          const usado = !!cordaoNoAdaptador(cx.chave, n);
+                          // a fibra do cabo de saída fundida neste adaptador (o pigtail)
+                          const fundida = m.ligacoes.find((l) => l.tipo === "dio" && l.a.k === "adaptador" && l.a.n === n && l.b.k === "fibra")?.b as { cabo: string; fibra: number } | undefined;
                           return (
                             <g key={n}>
                               <title>{(() => {
@@ -961,14 +965,15 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                                 const luz = !!de && potChega.get(cx.chave)?.has(`${chaveCabo(de.cabo)}|${de.fibra}`);
                                 return (
                                   <g pointerEvents="none">
-                                    {luz && <rect x={pp[0] - 7} y={pp[1] - 7} width={14} height={14} rx={3} fill="none" stroke="#22d3ee" strokeWidth={1.6} className="fh-anel" />}
-                                    <rect x={pp[0] - 7} y={pp[1] - 7} width={14} height={14} rx={2.5} fill={luz ? "#0e7490" : usado ? "#1e3a8a" : "#1f2937"} stroke={luz ? "#67e8f9" : usado ? "#60a5fa" : "#374151"} />
-                                    <circle cx={pp[0]} cy={pp[1] - 0.5} r={3.4} fill={luz ? "#a5f3fc" : usado ? "#3b82f6" : "#111827"} stroke="#0b0d10" strokeWidth={0.6} />
-                                    <text x={pp[0]} y={pp[1] + 1.8} fontSize={5} fill={luz ? "#083344" : usado ? "#dbeafe" : "#6b7280"} textAnchor="middle" fontWeight={800}>{n}</text>
+                                    <text x={pp[0]} y={pp[1] - 12} fontSize={7} fill={luz ? "#a5f3fc" : usado ? "#bfdbfe" : "#64748b"} textAnchor="middle" fontWeight={800}>{n}</text>
+                                    {luz && <rect x={pp[0] - 10} y={pp[1] - 9} width={20} height={18} rx={4} fill="none" stroke="#22d3ee" strokeWidth={1.6} className="fh-anel" />}
+                                    <rect x={pp[0] - 9} y={pp[1] - 8} width={18} height={16} rx={3} fill={luz ? "#0e7490" : usado ? "#1e3a8a" : "#1f2937"} stroke={luz ? "#67e8f9" : usado ? "#60a5fa" : "#374151"} />
+                                    <circle cx={pp[0]} cy={pp[1] - 1} r={4.2} fill={luz ? "#a5f3fc" : usado ? "#3b82f6" : "#0b1220"} stroke="#0b0d10" strokeWidth={0.6} />
+                                    {fundida && <rect x={pp[0] - 6} y={pp[1] + 4.5} width={12} height={2.6} rx={1.3} fill={corFibra(fundida.fibra, fundida.cabo).hex}><title>{`Fundido na fibra ${fundida.fibra} do ${semCodigo(fundida.cabo)}`}</title></rect>}
                                   </g>
                                 );
                               })()}
-                              {(usado || modo === "editar") && ponto(cx.chave, { k: "adaptador", n }, pp[0], pp[1] + 9, "#60a5fa", usado)}
+                              {(usado || modo === "editar") && ponto(cx.chave, { k: "adaptador", n }, pp[0], pp[1] + 16, "#60a5fa", usado)}
                             </g>
                           );
                         })}
