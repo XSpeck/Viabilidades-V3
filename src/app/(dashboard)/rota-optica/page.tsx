@@ -360,6 +360,7 @@ export default function RotaOpticaPage() {
               catalogo={catalogo}
               usuario={user?.nome ?? ""}
               onCaixaSalva={(c) => setCaixas((cs) => [...cs.filter((x) => x.id !== c.id), c])}
+              onCaboSalvo={(c) => setCabos((l) => [...l.filter((x) => x.chave !== c.chave), c])}
             />
           ) : (
             <div className="space-y-2">

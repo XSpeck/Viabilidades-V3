@@ -7,7 +7,7 @@ import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } f
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
 import { idCaixa, portasPara, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
-import type { CaboRede } from "@/lib/cabosRede";
+import { salvarCabo, type CaboRede } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
@@ -37,6 +37,8 @@ interface Props {
   catalogo: ItemCatalogo[];
   usuario: string;
   onCaixaSalva: (c: CaixaRede) => void;
+  /** Cabo gravado daqui (o cordão de uma PON que passou para outro DIO) */
+  onCaboSalvo?: (c: CaboRede) => void;
   /** Clientes do cadastro (modo Clientes nas portas) */
   clientes?: ClienteRede[];
   /** Prédio: a fibra de cada CDOI se edita na janela do prédio */
@@ -112,7 +114,7 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixaSalva, clientes = [], inicial, onEditarPredio }: Props) {
+export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio }: Props) {
   const [salvo] = useState(lerEstado);
   const [modoAnim] = useModoAnimacao();
   const cadDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
@@ -242,11 +244,18 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const comSpl = (chave: string) => ["hub", "cto", "cdoi"].includes(infoDe.get(chave)?.tipo ?? "");
   /** Como cada cabo aparece em cada caixa aberta (lado de antes/depois → chega/sai, pelo sinal) */
   const mapas = useMemo(() => new Map(abertas.map((k) => [k, mapaDaCaixa(k, cabos, sinal)])), [abertas, cabos, sinal]);
-  const edDe = (chave: string): CadastroRede => (eds[chave] ? { ...cadastroDe(cadDe.get(chave)), ...eds[chave] } : cadastroDe(cadDe.get(chave)));
+  /** O cordão (ou cabo) chega mesmo nesta caixa? */
+  const passaAqui = (cabo: string, chave: string) => !!cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo))?.caminho?.includes(chave);
+  /** Cadastro da caixa; no DIO, adaptador com cordão que não chega aqui não conta */
+  const cadastroLimpo = (chave: string): CadastroRede => {
+    const c = cadastroDe(cadDe.get(chave));
+    return { ...c, adaptadores: c.adaptadores.map((a) => (a.de && !passaAqui(a.de.cabo, chave) ? { n: a.n, ...(a.para ? { para: a.para } : {}) } : a)).filter((a) => a.de || a.para) };
+  };
+  const edDe = (chave: string): CadastroRede => (eds[chave] ? { ...cadastroLimpo(chave), ...eds[chave] } : cadastroLimpo(chave));
   const modelos = useMemo(() => {
     const m = new Map<string, ModeloUnifilar>();
     for (const k of abertas) {
-      const e = eds[k] ? { ...cadastroDe(cadDe.get(k)), ...eds[k] } : cadastroDe(cadDe.get(k));
+      const e = edDe(k);
       m.set(k, montarUnifilarRede(mapas.get(k)!, { ...e, splitters: comSpl(k) ? e.splitters : [] }, sinal, (c) => cadDe.get(c)?.nome));
     }
     return m;
@@ -606,6 +615,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   }
   /** DIO: o cordão passa para o adaptador n (a fibra que sai do DIO acompanha). Só o cadastro do DIO muda. */
   function moverPortaDio(chave: string, cordao: string, n: number) {
+    // o cordão vai para outro DIO: muda o cordão de DIO (grava na hora, depois de confirmar)
+    if (!passaAqui(cordao, chave)) { void moverCordaoParaDio(chave, cordao, n); return; }
     const ed = edDe(chave);
     const atual = ed.adaptadores.find((a) => a.de && chaveCabo(a.de.cabo) === chaveCabo(cordao));
     const r = atual ? moverCordao(ed, atual.n, n) : ed.adaptadores.some((a) => a.n === n && a.de)
@@ -613,6 +624,40 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
       : { ...ed, adaptadores: [...ed.adaptadores.filter((a) => a.n !== n), { n, de: { cabo: cordao, fibra: 1 } }] };
     if (typeof r === "string") { setErro(r); return; }
     mudar(chave, r);
+  }
+
+  /** A PON passa a sair por outro DIO da estação: o cordão muda de ponta e entra no adaptador escolhido */
+  async function moverCordaoParaDio(alvo: string, cordao: string, n: number) {
+    const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cordao));
+    const destino = cadDe.get(alvo);
+    if (!cb?.caminho || !destino) { setErro("Cordão ou DIO não encontrado."); return; }
+    if (edDe(alvo).adaptadores.some((a) => a.n === n && a.de)) { setErro(`O adaptador ${n} do ${destino.nome} já tem cordão.`); return; }
+    if (!(await confirmar(`Passar o cordão desta PON para o ${destino.nome}, adaptador ${n}? O adaptador onde ele estava fica livre.`, { ok: "Passar" }))) return;
+    setSalvando(true);
+    setErro(null);
+    try {
+      const k = chaveCabo(cordao);
+      const nomeNovo = cb.nome.replace(/→ .*?( \[CB-\d{6}\])$/, `→ ${curto(destino.nome, 20)}$1`);
+      const novoCb = await salvarCabo({ ...cb, nome: nomeNovo, caminho: [cb.caminho[0], alvo], atualizado_por: usuario });
+      onCaboSalvo?.(novoCb);
+      // sai dos outros DIOs
+      for (const c of caixas.filter((x) => x.tipo === "dio" && x.chave !== alvo && x.adaptadores?.some((a) => a.de && chaveCabo(a.de.cabo) === k))) {
+        onCaixaSalva(await salvarCaixa({ ...c, adaptadores: c.adaptadores!.filter((a) => !(a.de && chaveCabo(a.de.cabo) === k)), atualizado_por: usuario }));
+      }
+      // a OLT continua com a mesma PON, no cordão de nome novo
+      const olt = cadDe.get(cb.caminho[0]);
+      if (olt?.cordoes) onCaixaSalva(await salvarCaixa({ ...olt, cordoes: olt.cordoes.map((c) => (chaveCabo(c.para.cabo) === k ? { ...c, para: { ...c.para, cabo: nomeNovo } } : c)), atualizado_por: usuario }));
+      // entra no DIO escolhido: o adaptador N entrega a fibra N do cabo que sai (quando só há um)
+      const saem = cabos.filter((x) => x.caminho?.includes(alvo) && (x.capacidade ?? 0) > 1);
+      const para = saem.length === 1 ? { cabo: saem[0].nome, fibra: n } : undefined;
+      const resto = (destino.adaptadores ?? []).filter((a) => a.n !== n && !(a.de && chaveCabo(a.de.cabo) === k));
+      onCaixaSalva(await salvarCaixa({ ...destino, adaptadores: [...resto, { n, de: { cabo: nomeNovo, fibra: 1 }, ...(para ? { para } : {}) }], atualizado_por: usuario }));
+      setEds((x) => { const y = { ...x }; delete y[alvo]; return y; });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível mudar o cordão de DIO.");
+    } finally {
+      setSalvando(false);
+    }
   }
 
   /** Grava as caixas editadas (só o cadastro delas: o sinal se recalcula sozinho) */

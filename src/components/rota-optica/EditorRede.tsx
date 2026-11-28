@@ -19,7 +19,7 @@ import type { ClienteRede } from "@/lib/clientesRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento } from "@/lib/redeLivre";
-import { corFibra, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
+import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
 import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
@@ -50,7 +50,7 @@ interface Props {
 
 /** Ícone do elemento: com sinal, um pulso na cor da potência e o selo de dBm; sem sinal, apagado */
 function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: number, nome?: string,
-  extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean } = {}) {
+  extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number } = {}) {
   const tam = ativo ? 40 : 32;
   const corOcup = extra.ocup ? COR_OCUPACAO[faixaOcupacao(extra.ocup.u, extra.ocup.t)] : "#94a3b8";
   const cor = extra.falha ? "#dc2626" : extra.porOcupacao ? corOcup : aceso ? COR_NIVEL[nivelPotencia(pot)] : "#94a3b8";
@@ -64,6 +64,9 @@ function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: num
   const alerta = !extra.falha && aceso && pot !== undefined && nivelPotencia(pot) === "abaixo"
     ? `<span title="Abaixo de −27 dBm" style="position:absolute;left:-6px;top:-6px;width:15px;height:15px;border-radius:9999px;background:#dc2626;color:#fff;border:2px solid #fff;font:900 9px/11px system-ui,sans-serif;text-align:center">!</span>`
     : "";
+  const estacao = extra.dios
+    ? `<span title="Estação: OLT + ${extra.dios} DIO" style="position:absolute;right:-14px;bottom:-6px;padding:0 4px;border-radius:6px;background:#1e293b;color:#e2e8f0;border:1.5px solid #fff;font:800 8.5px/12px system-ui,sans-serif;white-space:nowrap">+${extra.dios} DIO</span>`
+    : "";
   const rotulo = nome
     ? `<span style="position:absolute;left:50%;top:${tam + (extra.ocup ? 15 : 2)}px;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:6px;background:rgba(15,23,42,.82);color:#f8fafc;font:600 10px/14px system-ui,sans-serif">${nome.replace(/</g, "&lt;")}</span>`
     : "";
@@ -73,7 +76,7 @@ function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: num
     className: "",
     iconSize: [tam, tam],
     iconAnchor: [tam / 2, tam / 2],
-    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s">${iconeSvg(tipo, tam)}</div>${selo}${alerta}${barra}${rotulo}</div>`,
+    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s">${iconeSvg(tipo, tam)}</div>${selo}${alerta}${barra}${estacao}${rotulo}</div>`,
   });
 }
 
@@ -129,10 +132,33 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   /** Pintar os elementos pela potência ou pela ocupação das portas */
   const [porOcupacao, setPorOcupacao] = useState(false);
 
-  const elementos = useMemo(() => caixas.filter((c) => c.tipo && c.lat !== undefined && c.lon !== undefined && !c.predio_id), [caixas]);
+  const elementosTodos = useMemo(() => caixas.filter((c) => c.tipo && c.lat !== undefined && c.lon !== undefined && !c.predio_id), [caixas]);
   const elDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
   const tiposCabo = useMemo(() => catalogo.filter((i) => i.categoria === "cabo" && (i.capacidade ?? 0) > 1), [catalogo]);
   const desenhados = useMemo(() => cabos.filter((c) => c.caminho && c.caminho.length >= 2), [cabos]);
+  /** Estação: cada DIO ligado por cordão a uma OLT (ou a até 40 m dela) fica junto dela no mapa. DIO → OLT */
+  const estacaoDe = useMemo(() => {
+    const m = new Map<string, string>();
+    const olts = caixas.filter((c) => c.tipo === "olt");
+    for (const o of olts) {
+      for (const c of cabos) {
+        if (c.caminho?.length === 2 && c.caminho[0] === o.chave && (c.capacidade ?? 0) <= 1 && elDe.get(c.caminho[1])?.tipo === "dio") m.set(c.caminho[1], o.chave);
+      }
+    }
+    for (const d of caixas.filter((c) => c.tipo === "dio" && !m.has(c.chave) && c.lat !== undefined && c.lon !== undefined)) {
+      const o = olts.find((x) => x.lat !== undefined && x.lon !== undefined && distanciaMetros({ lat: x.lat, lon: x.lon }, { lat: d.lat!, lon: d.lon! }) < 40);
+      if (o) m.set(d.chave, o.chave);
+    }
+    return m;
+  }, [caixas, cabos, elDe]);
+  /** Para desenhar: o DIO da estação fica no lugar da OLT (os cabos saem dali) */
+  const elDeDesenho = useMemo(() => {
+    const m = new Map(elDe);
+    for (const [d, o] of estacaoDe) { const x = elDe.get(d), oo = elDe.get(o); if (x && oo) m.set(d, { ...x, lat: oo.lat, lon: oo.lon }); }
+    return m;
+  }, [elDe, estacaoDe]);
+  const diosDa = (olt: string) => caixas.filter((c) => estacaoDe.get(c.chave) === olt);
+  const elementos = useMemo(() => elementosTodos.filter((c) => !estacaoDe.has(c.chave)), [elementosTodos, estacaoDe]);
   const pts = useMemo<[number, number][]>(() => elementos.map((e) => [e.lat!, e.lon!]), [elementos]);
   const elSel = sel?.k === "el" ? elDe.get(sel.chave) : undefined;
   const opSinal = useMemo(() => ({
@@ -267,6 +293,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       const cx = await salvarCaixa({ ...e, lat: p.lat, lon: p.lon, atualizado_por: usuario });
       onCaixa(cx);
       const m = new Map(elDe); m.set(cx.chave, cx);
+      if (e.tipo === "olt") for (const d of diosDa(e.chave)) { const dd = await salvarCaixa({ ...d, lat: p.lat, lon: p.lon, atualizado_por: usuario }); onCaixa(dd); m.set(dd.chave, dd); }
       for (const c of desenhados) {
         const n = caboComCaixaMovida(c, cx.chave, m);
         if (n) onCabo(await salvarCabo({ ...n, atualizado_por: usuario }));
@@ -331,14 +358,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   // ---------- desenho ----------
   const linhasCabo = desenhados.flatMap((c) =>
     c.caminho!.slice(1).map((_, t) => {
-      const linha = tracadoDoTrecho(c, t, elDe).map((p) => [p.lat, p.lon] as [number, number]);
+      const linha = tracadoDoTrecho(c, t, elDeDesenho).map((p) => [p.lat, p.lon] as [number, number]);
       const fs = acesas(c, t);
       // a luz anda do começo para o fim do cabo, a não ser que ela entre na caixa de antes por este trecho
       const k = chaveCabo(c.nome);
       const volta = fs.some((f) => sinal.entradas.has(`${c.caminho![t]}#f:${k}|${f}|seg`));
       return { c, t, linha: volta ? [...linha].reverse() : linha, fs };
     }),
-  ).filter((x) => x.linha.length >= 2 && !x.c.caminho!.some((k) => elDe.get(k)?.predio_id));
+  ).filter((x) => x.linha.length >= 2 && !x.c.caminho!.some((k) => elDe.get(k)?.predio_id)
+    && !(estacaoDe.get(x.c.caminho![x.t + 1]) === x.c.caminho![x.t] || estacaoDe.get(x.c.caminho![x.t]) === x.c.caminho![x.t + 1]));
   const desenhoLinha: [number, number][] = desenho?.caminho.length
     ? [
         ...desenho.caminho.flatMap((k, i) => {
@@ -411,7 +439,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         {ferr === "navegar" && caboSel?.caminho && caboSel.caminho.slice(1).map((_, t) => {
           if (caboSel.caminho!.some((k) => elDe.get(k)?.predio_id)) return null;
           const pts0 = caboSel.trechos?.[t]?.pontos ?? [];
-          const linha = tracadoDoTrecho(caboSel, t, elDe);
+          const linha = tracadoDoTrecho(caboSel, t, elDeDesenho);
           return (
             <Fragment key={`ed${t}`}>
               {pts0.map((q, i) => (
@@ -437,14 +465,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         })}
         {elementos.map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
-              { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao })}
+              { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
             draggable={ferr === "navegar" && sel?.chave === e.chave}
             eventHandlers={{
               click: (ev) => { L.DomEvent.stopPropagation(ev); clicarElemento(e); },
               dragend: (ev) => { const ll = (ev.target as L.Marker).getLatLng(); void moverElemento(e, { lat: ll.lat, lon: ll.lng }); },
             }}>
             <Tooltip direction="top" offset={[0, -14]}>
-              <b>{e.nome}</b> · {TIPO_ELEMENTO_LABEL[e.tipo!]}
+              <b>{e.nome}</b> · {e.tipo === "olt" && diosDa(e.chave).length ? `Estação: OLT + ${diosDa(e.chave).map((d) => d.nome).join(", ")}` : TIPO_ELEMENTO_LABEL[e.tipo!]}
               <br />
               {pons(e.chave).length ? `${pons(e.chave).join(", ")} · ${formatDbm(potDe.get(e.chave))}` : "sem sinal"}
               {ferr === "cabo" ? <><br />clique para o cabo passar aqui</> : null}
@@ -613,7 +641,20 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 </div>
               );
             })()}
-            {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} olt={elSel} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro} />}
+            {(elSel.tipo === "olt" || elSel.tipo === "dio") && (
+              <label className="flex items-center gap-1.5">
+                <span className="text-slate-500">Equipamento</span>
+                <select value={elSel.equipamento_id ?? ""} onChange={(ev) => void salvarCaixa({ ...elSel, equipamento_id: ev.target.value, atualizado_por: usuario }).then(onCaixa)} className="min-w-0 flex-1 rounded border px-1.5 py-1">
+                  <option value="">Escolha…</option>
+                  {catalogo.filter((i) => i.categoria === elSel.tipo).map((i) => <option key={i.id} value={i.id}>{i.nome}{i.categoria === "dio" && i.portas ? ` · ${i.portas} portas` : ""}{i.categoria === "olt" && i.potencia_tx !== undefined ? ` · ${formatDbm(i.potencia_tx)}` : ""}</option>)}
+                </select>
+              </label>
+            )}
+            {elSel.tipo === "dio" && estacaoDe.get(elSel.chave) && (
+              <button type="button" onClick={() => setSel({ k: "el", chave: estacaoDe.get(elSel.chave)! })} className="text-[11px] font-semibold text-indigo-700 hover:underline">← Voltar para a estação ({elDe.get(estacaoDe.get(elSel.chave)!)?.nome})</button>
+            )}
+            {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} olt={elSel} dios={diosDa(elSel.chave)} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro}
+              onAbrirDio={(k) => setSel({ k: "el", chave: k })} />}
             <div className="flex flex-wrap gap-1.5">
               {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
               {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Unifilar</button>}
@@ -655,15 +696,18 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 }
 
 /** OLT: as portas PON e o cordão de cada uma até um adaptador de um DIO da estação (pode ser mais de um DIO) */
-function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onCaboFora, onErro }: {
-  olt: CaixaRede; caixas: CaixaRede[]; cabos: CaboRede[]; catalogo: ItemCatalogo[]; usuario: string;
+function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onCaboFora, onErro, onAbrirDio }: {
+  olt: CaixaRede; dios: CaixaRede[]; caixas: CaixaRede[]; cabos: CaboRede[]; catalogo: ItemCatalogo[]; usuario: string;
   onCaixa: (c: CaixaRede) => void; onCabo: (c: CaboRede) => void; onCaboFora: (chave: string) => void; onErro: (e: string | null) => void;
+  onAbrirDio: (chave: string) => void;
 }) {
-  const dios = caixas.filter((c) => c.tipo === "dio");
+  const dios = diosEstacao.length ? diosEstacao : caixas.filter((c) => c.tipo === "dio");
+  /** O cordão chega mesmo neste DIO? (adaptador com cordão de outro DIO não conta) */
+  const chegaNo = (cabo: string, dio: string) => !!cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo))?.caminho?.includes(dio);
   /** DIO e adaptador de cada PON (pelo cordão) */
   const ligacaoDa = (cabo: string) => {
     for (const d of dios) {
-      const a = d.adaptadores?.find((x) => x.de && chaveCabo(x.de.cabo) === chaveCabo(cabo));
+      const a = d.adaptadores?.find((x) => x.de && chaveCabo(x.de.cabo) === chaveCabo(cabo) && chegaNo(x.de.cabo, d.chave));
       if (a) return { dio: d, n: a.n };
     }
     return null;
@@ -678,7 +722,7 @@ function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onC
   const dioPadrao = (ultima && ligacaoDa(ultima.para.cabo)?.dio.chave) || dios[0]?.chave || "";
   const livre = (chave: string) => {
     const d = caixas.find((c) => c.chave === chave);
-    const usados = new Set((d?.adaptadores ?? []).filter((a) => a.de).map((a) => a.n));
+    const usados = new Set((d?.adaptadores ?? []).filter((a) => a.de && chegaNo(a.de.cabo, chave)).map((a) => a.n));
     let n = 1;
     while (usados.has(n)) n++;
     return n;
@@ -695,7 +739,7 @@ function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onC
     if (!/^\d+\/\d+\/\d+$/.test(porta.trim())) { onErro("Porta PON no formato 0/1/1."); return; }
     if (!d || !num) { onErro("Escolha o DIO e o adaptador."); return; }
     if (pons.some((c) => c.porta === porta.trim())) { onErro(`A PON ${porta} já tem cordão.`); return; }
-    if (d.adaptadores?.some((a) => a.n === num && a.de)) { onErro(`O adaptador ${num} do ${d.nome} já está em uso.`); return; }
+    if (d.adaptadores?.some((a) => a.n === num && a.de && chegaNo(a.de.cabo, d.chave))) { onErro(`O adaptador ${num} do ${d.nome} já está em uso.`); return; }
     setGravando(true);
     try {
       const codigo = proximoCodigoCabo(cabos.map((c) => c.nome));
@@ -706,7 +750,7 @@ function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onC
       // o adaptador N entrega a fibra N do cabo que sai do DIO (quando só há um)
       const saem = cabos.filter((c) => c.caminho?.includes(d.chave) && (c.capacidade ?? 0) > 1);
       const para = saem.length === 1 ? { cabo: saem[0].nome, fibra: num } : undefined;
-      const outros = (d.adaptadores ?? []).filter((a) => a.n !== num);
+      const outros = (d.adaptadores ?? []).filter((a) => a.n !== num && (!a.de || chegaNo(a.de.cabo, d.chave)));
       onCaixa(await salvarCaixa({ ...d, adaptadores: [...outros, { n: num, de: { cabo: nome, fibra: 1 }, ...(para ? { para } : {}) }], atualizado_por: usuario }));
       // a próxima já sai sugerida
       const m = porta.trim().match(/^(\d+)\/(\d+)\/(\d+)$/);
@@ -745,7 +789,7 @@ function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onC
       const equip = catalogo.find((i) => i.categoria === "dio");
       const d = await salvarCaixa({
         chave: `PT:${codigo}`, nome: `DIO ${String(k + 1).padStart(2, "0")}`, tipo: "dio", codigo,
-        lat: (olt.lat ?? 0) - 0.00004 * (k + 1), lon: (olt.lon ?? 0) + 0.00004 * (k + 1),
+        lat: olt.lat, lon: olt.lon,
         ...(equip ? { equipamento_id: equip.id } : {}), portas: [], atualizado_por: usuario,
       });
       onCaixa(d);
@@ -786,7 +830,26 @@ function PonsDaOlt({ olt, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onC
         <input value={n} onChange={(e) => setN(e.target.value)} className="w-12 rounded border px-1.5 py-1" title="Adaptador do DIO" inputMode="numeric" />
         <button type="button" disabled={gravando} onClick={() => void adicionar()} className="rounded-lg bg-indigo-600 px-2 py-1 font-semibold text-white disabled:opacity-60">Ligar PON</button>
       </div>
-      <button type="button" disabled={gravando} onClick={() => void novoDio()} className="text-[11px] font-semibold text-indigo-700 hover:underline">+ Novo DIO na estação</button>
+      <div className="space-y-1 border-t border-slate-200 pt-1.5">
+        <p className="font-semibold">DIOs da estação</p>
+        {dios.map((d) => {
+          const eq = catalogo.find((i) => i.id === d.equipamento_id);
+          const usados = (d.adaptadores ?? []).filter((a) => a.de && chegaNo(a.de.cabo, d.chave)).length;
+          return (
+            <div key={d.chave} className="flex items-center gap-1.5">
+              <input key={d.nome} defaultValue={d.nome} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
+                className="w-24 rounded border px-1.5 py-1 font-semibold" title="Nome do DIO" />
+              <select value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="min-w-0 flex-1 rounded border px-1 py-1" title="Tipo de DIO do cadastro">
+                <option value="">Tipo…</option>
+                {catalogo.filter((i) => i.categoria === "dio").map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+              </select>
+              <span className="shrink-0 text-[10px] text-slate-500">{usados}/{eq?.portas ?? "?"}</span>
+              <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO" className="rounded p-0.5 text-slate-600 hover:bg-slate-100"><Network className="h-3.5 w-3.5" /></button>
+            </div>
+          );
+        })}
+        <button type="button" disabled={gravando} onClick={() => void novoDio()} className="text-[11px] font-semibold text-indigo-700 hover:underline">+ Novo DIO na estação</button>
+      </div>
     </div>
   );
 }
