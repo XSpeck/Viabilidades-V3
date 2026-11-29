@@ -192,6 +192,37 @@ export function findNearestCtos(
 // =====================
 // Rota OSRM (a pé)
 // =====================
+const ROTA_PE = "https://routing.openstreetmap.de/routed-foot";
+const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** GET com nova tentativa quando o servidor pede calma (429: muitos pedidos juntos) */
+async function buscarComCalma(url: string, tentativas = 3): Promise<Response> {
+  for (let k = 0; ; k++) {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (res.status !== 429 || k >= tentativas - 1) return res;
+    await espera(700 * (k + 1));
+  }
+}
+
+/** Rotas já calculadas nesta aba (abrir a mesma viabilidade de novo não pede tudo outra vez) */
+const cacheRotas = new Map<string, RouteResult>();
+const chaveRota = (a: number, b: number, c: number, d: number) => [a, b, c, d].map((v) => v.toFixed(6)).join(",");
+
+/** Distância a pé do cliente até cada CTO, num pedido só (serviço de tabela) */
+export async function distanciasAPe(lat: number, lon: number, alvos: { lat: number; lon: number }[]): Promise<(number | null)[] | null> {
+  if (!alvos.length) return [];
+  const coords = [`${lon},${lat}`, ...alvos.map((a) => `${a.lon},${a.lat}`)].join(";");
+  try {
+    const res = await buscarComCalma(`${ROTA_PE}/table/v1/driving/${coords}?sources=0&annotations=distance`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.code !== "Ok" || !Array.isArray(data.distances?.[0])) return null;
+    return (data.distances[0] as (number | null)[]).slice(1);
+  } catch {
+    return null;
+  }
+}
+
 export async function getWalkingRoute(
   startLat: number,
   startLon: number,
@@ -201,9 +232,12 @@ export async function getWalkingRoute(
 ): Promise<RouteResult> {
   // O servidor de demonstração do OSRM só tem o perfil de CARRO (ignora o "foot": respeita contramão);
   // o routing.openstreetmap.de tem o perfil a pé de verdade. O antigo fica só de reserva.
+  const chave = chaveRota(startLat, startLon, endLat, endLon);
+  const guardada = cacheRotas.get(chave);
+  if (guardada) return guardada;
   const coords = `${startLon},${startLat};${endLon},${endLat}`;
   const servidores = [
-    { nome: "rota a pé (openstreetmap.de)", url: `https://routing.openstreetmap.de/routed-foot/route/v1/driving/${coords}?overview=full&geometries=geojson` },
+    { nome: "rota a pé (openstreetmap.de)", url: `${ROTA_PE}/route/v1/driving/${coords}?overview=full&geometries=geojson` },
     { nome: "OSRM demo (perfil de carro)", url: `https://router.project-osrm.org/route/v1/foot/${coords}?overview=full&geometries=geojson` },
   ];
   const falhas: string[] = [];
@@ -211,7 +245,7 @@ export async function getWalkingRoute(
     let route: { distance: number; duration: number; geometry: { coordinates: [number, number][] } } | undefined;
     for (const sv of servidores) {
       try {
-        const res = await fetch(sv.url, { signal: AbortSignal.timeout(8000) });
+        const res = await buscarComCalma(sv.url);
         if (!res.ok) throw new Error(`retornou ${res.status}`);
         const data = await res.json();
         if (data.code !== "Ok" || !data.routes?.length) throw new Error("sem rota");
@@ -236,13 +270,15 @@ export async function getWalkingRoute(
       ([lon, lat]: [number, number]) => [lat, lon]
     );
 
-    return {
+    const r: RouteResult = {
       distance,
       distanceWithBuffer: distance + 50,
       duration: route.duration,
       geometry,
       isStraightLine: false,
     };
+    cacheRotas.set(chave, r);
+    return r;
   } catch (e) {
     const msg = `⚠️ Rota real indisponível (${e instanceof Error ? e.message : "timeout"}). Distância em linha reta.`;
     return buildStraightLine(startLat, startLon, endLat, endLon, straightLineM, msg);
@@ -274,24 +310,27 @@ export async function calculateRoutes(
   clientLat: number,
   clientLon: number,
   ctos: CtoWithRoute[],
-  maxCtos = 8
+  maxCtos = 8,
+  /** Quantas ganham o desenho da rota pela rua (as outras ficam só ordenadas) */
+  comDesenho = 6,
 ): Promise<CtoWithRoute[]> {
-  const top = ctos.slice(0, maxCtos);
-
-  const results = await Promise.allSettled(
-    top.map((cto) =>
-      getWalkingRoute(clientLat, clientLon, cto.lat, cto.lon, cto.straightDistance)
-    )
-  );
-
+  let top = ctos.slice(0, maxCtos);
+  // 1) um pedido só: a distância pela rua até todas (o servidor público recusa muitos pedidos juntos)
+  const dist = await distanciasAPe(clientLat, clientLon, top);
+  if (dist) {
+    const pela = (i: number) => dist[i] ?? Infinity;
+    top = top.map((c, i) => ({ c, i })).sort((a, b) => pela(a.i) - pela(b.i)).map((x) => x.c);
+  }
+  // 2) o desenho da rota das que vão aparecer, duas por vez
+  const n = Math.min(top.length, comDesenho);
+  const rotas: (RouteResult | undefined)[] = new Array(top.length).fill(undefined);
+  for (let k = 0; k < n; k += 2) {
+    const lote = top.slice(k, Math.min(n, k + 2));
+    const r = await Promise.allSettled(lote.map((cto) => getWalkingRoute(clientLat, clientLon, cto.lat, cto.lon, cto.straightDistance)));
+    r.forEach((x, j) => { if (x.status === "fulfilled") rotas[k + j] = x.value; });
+  }
   return top
-    .map((cto, i) => {
-      const result = results[i];
-      return {
-        ...cto,
-        route: result.status === "fulfilled" ? result.value : undefined,
-      };
-    })
+    .map((cto, i) => ({ ...cto, route: rotas[i] }))
     .sort((a, b) => {
       const da = a.route?.distance ?? a.straightDistance;
       const db = b.route?.distance ?? b.straightDistance;
