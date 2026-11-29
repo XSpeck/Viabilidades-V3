@@ -311,7 +311,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const ancoras = new Map<string, PontoUni>();
   const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel; bandejaEnt?: Painel;
     /** DIO: a bandeja de pigtails, o meio de cada grupo de 12 e a linha de cada adaptador (grupo aberto) */
-    bandejaDio?: Painel; gruposY?: number[]; linhaY?: Map<number, number> }[] = [];
+    bandejaDio?: Painel; gruposY?: number[]; linhaY?: Map<number, number>;
+    /** CTO/CDOI: a ONT de cada cliente, ao lado da porta (xP/yP: a porta; x/y: o cartão) */
+    onts?: { spl: string; porta: number; xP: number; yP: number; x: number; y: number; cliente_id?: string; nome: string }[] }[] = [];
+  /** Cartão da ONT do cliente */
+  const ONT_W = 168, ONT_H = 32;
   /** Grade do DIO: 12 por linha, cada adaptador numa célula larga (o ponto de ligação fica embaixo dele) */
   const COLS = 12, CEL = 28, CELY = 36;
   /** Slot de cada fusão na bandeja de cada caixa (ligação → slot) */
@@ -332,7 +336,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const ehCordaoDio = (c: CaboUni) => m.ligacoes.some((l) => l.tipo === "dio" && l.a.k === "fibra" && l.a.lado === "chega" && chaveCabo(l.a.cabo) === c.chave);
     const semColE = tipoCx === "dio" && !m.cabos.some((c) => c.lado === "chega" && !ehCordaoDio(c));
     const semColD = tipoCx === "olt" && m.cabos.every((c) => c.lado !== "sai" || m.ligacoes.some((l) => l.tipo === "cordao" && l.b.k === "fibra" && chaveCabo(l.b.cabo) === c.chave));
-    const MID = temSpl ? 470 : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
+    const comOnt = temSpl && (tipoCx === "cto" || tipoCx === "cdoi") && ed.splitters.some((sp) => sp.portas.some((pt) => pt.status === "cliente"));
+    const fusCto = temSpl && m.ligacoes.some((l) => l.tipo === "fusao" || l.tipo === "perna");
+    // sem fusão na CTO, a bandeja some (fora do modo editar) e a coluna das ONTs fica no lugar dela
+    const semBandeja = temSpl && (tipoCx === "cto" || tipoCx === "cdoi") && !fusCto && modo !== "editar";
+    const MID = temSpl ? 470 + (comOnt ? (semBandeja ? 30 : ONT_W + 40) : 0) : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
     const xE = X0 + 12, xD = X0 + 12 + BW + MID - (semColE ? BW + 20 : 0);
     const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
     const itens: Painel[] = [];
@@ -436,6 +444,23 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         yMin = yAuto + h + 18;
       }
     }
+    // ONT de cada cliente: em frente à porta, empilhadas sem encavalar
+    const onts: NonNullable<(typeof caixasDes)[number]["onts"]> = [];
+    if (comOnt) {
+      let yLivre = -Infinity;
+      for (const sp of spl) {
+        sp.portas.forEach((pt) => {
+          if (pt.status !== "cliente") return;
+          const q = pos.get(`${chave}#${idPonto({ k: "porta", spl: sp.s.id, porta: pt.numero })}`);
+          if (!q) return;
+          const y = Math.max(q[1] - ONT_H / 2, yLivre);
+          yLivre = y + ONT_H + 5;
+          const cli = pt.cliente_id ? clientes.find((c) => c.id === pt.cliente_id) : undefined;
+          onts.push({ spl: sp.s.id, porta: pt.numero, xP: q[0], yP: q[1], x: sp.x + sp.w + 40, y, cliente_id: pt.cliente_id, nome: cli?.nome ?? pt.descricao ?? "cliente" });
+        });
+      }
+      for (const o of onts) itens.push({ x: o.x, y: o.y, w: ONT_W, h: ONT_H });
+    }
     /** Slots de uma bandeja: os gravados primeiro; os outros na ordem da fibra, no primeiro livre */
     const atribuir = (lista: ModeloUnifilar["ligacoes"]) => {
       const sl = new Map<string, number>();
@@ -475,13 +500,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
     let bandeja: Painel | undefined;
-    if ((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) {
+    if (((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) && !semBandeja) {
       const fus = m.ligacoes.filter((l) => l.tipo === "fusao" || (temSpl && l.tipo === "perna"));
       const sl = atribuir(fus);
       slotsDe.set(chave, sl);
       const yCabos = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
       const nSlots = Math.max(fus.length + 2, Math.max(-1, ...sl.values()) + 2, Math.floor((yCabos - T - 52 - 26) / SLOT));
-      const xB = temSpl ? xE + BW + 12 + 100 + 22 + 136 + 30 : xE + BW + 10;
+      const xB = temSpl ? xE + BW + 12 + 100 + 22 + 136 + 30 + (comOnt ? ONT_W + 40 : 0) : xE + BW + 10;
       bandeja = { x: xB, y: T + 40, w: Math.max(40, xD - xB - 12), h: 26 + nSlots * SLOT + 6 };
       itens.push(bandeja);
     }
@@ -492,7 +517,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
     const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
     const lay = layoutDe(chave);
-    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY });
+    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
     maxX = Math.max(maxX, x1 + 20); maxY = Math.max(maxY, y1 + 20);
     // a próxima caixa começa depois desta (se um item foi arrastado para a direita, ela abre espaço)
@@ -1187,6 +1212,42 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                         })}
                       </g>
                     )}
+                    {/* clientes: da porta sai o drop até a ONT (cor pela potência; ⚠ quando a medida foge da conta) */}
+                    {cx.onts?.map((o) => {
+                      const cc = o.cliente_id ? clientes.find((q) => q.id === o.cliente_id) : undefined;
+                      const sc = cc ? sinalCli.get(cc.id) : undefined;
+                      const ont = sc?.ont;
+                      const cor = COR_FAIXA[faixaOnt(cc?.pot_medida ?? ont)];
+                      const al = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+                      const ym = o.y + ONT_H / 2;
+                      const d = `M${o.xP} ${o.yP} C${o.xP + 20} ${o.yP}, ${o.x - 20} ${ym}, ${o.x} ${ym}`;
+                      const escolhida = pernaSel?.chave === cx.chave && pernaSel.spl === o.spl && pernaSel.porta === o.porta;
+                      return (
+                        <g key={`ont${o.spl}|${o.porta}`} style={{ cursor: "pointer" }}
+                          onClick={(e) => { e.stopPropagation(); setModo("clientes"); setPernaSel({ chave: cx.chave, spl: o.spl, porta: o.porta }); setSel(null); }}>
+                          <title>{`${o.nome}${cc ? ` · ${cc.codigo}` : ""}\nporta ${o.porta}${sc?.porta !== undefined ? ` · ${dbm(sc.porta)} dBm` : ""}\nONT calculada ${ont !== undefined ? `${dbm(ont)} dBm (${TEXTO_FAIXA[faixaOnt(ont)]})` : "sem sinal"} · drop ${cc?.drop_m ?? 0} m${cc?.pot_medida !== undefined ? `\nmedida ${dbm(cc.pot_medida)} dBm${al ? ` · difere ${sc!.diferenca} dB da conta` : ""}` : ""}`}</title>
+                          <path d={d} fill="none" stroke="#0b0d10" strokeWidth={4} strokeLinecap="round" />
+                          <path d={d} fill="none" stroke={ont !== undefined ? cor : "#475569"} strokeWidth={2} strokeLinecap="round" strokeDasharray={ont !== undefined ? undefined : "3 3"} />
+                          {ont !== undefined && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" />}
+                          {cc?.drop_m !== undefined && <text x={(o.xP + o.x) / 2} y={(o.yP + ym) / 2 - 4} fontSize={7} fontWeight={700} fill="#94a3b8" textAnchor="middle">{cc.drop_m} m</text>}
+                          <rect x={o.x} y={o.y} width={ONT_W} height={ONT_H} rx={8} fill="#0f172a" stroke={escolhida ? "#38bdf8" : al ? "#f59e0b" : cor} strokeWidth={escolhida || al ? 1.8 : 1.2} />
+                          <rect x={o.x} y={o.y} width={5} height={ONT_H} rx={2.5} fill={cor} />
+                          <circle cx={o.x + 18} cy={ym} r={9} fill={cor} />
+                          <path d={`M${o.x + 18} ${ym - 5.5} l-5.5 4.6 h1.7 v5.2 h2.6 v-3.2 h2.4 v3.2 h2.6 v-5.2 h1.7 z`} fill="#fff" />
+                          <text x={o.x + 32} y={o.y + 13} fontSize={9} fontWeight={800} fill="#e2e8f0">{curto(o.nome, 20)}</text>
+                          <text x={o.x + 32} y={o.y + 25} fontSize={7.5} fill="#94a3b8">
+                            {cc ? `${cc.codigo} · ` : ""}<tspan fontWeight={800} fill={COR_FAIXA[faixaOnt(ont)]}>{ont !== undefined ? `${dbm(ont)}` : "sem sinal"}</tspan>
+                            {cc?.pot_medida !== undefined && <> · med <tspan fontWeight={800} fill={COR_FAIXA[faixaOnt(cc.pot_medida)]}>{dbm(cc.pot_medida)}</tspan></>}
+                          </text>
+                          {al && (
+                            <g>
+                              <circle cx={o.x + ONT_W - 2} cy={o.y + 2} r={7} fill="#f59e0b" stroke="#0f172a" strokeWidth={1.5} className="fh-led" />
+                              <text x={o.x + ONT_W - 2} y={o.y + 5.5} fontSize={9} fontWeight={900} fill="#0f172a" textAnchor="middle">!</text>
+                            </g>
+                          )}
+                        </g>
+                      );
+                    })}
                     {/* splitters (estilo GeoGrid: entrada à esquerda, leque, portas numeradas à direita) */}
                     {(() => { const pp = potPortas(cx.chave, edDe(cx.chave).splitters); return cx.spl.map(({ s, x, y, h, w, portas, id: idSpl }) => {
                       const kTema = t === "hub" ? "hub" : t === "cto" ? "cto" : "verde";
