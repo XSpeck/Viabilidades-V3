@@ -318,7 +318,7 @@ export default function RotaOpticaPage() {
           corBarra="bg-emerald-800"
           onFechar={() => setJanelaClientes(null)}
         >
-          <ClientesRede rotas={rotas} caixas={caixas} clientes={clientes} usuario={user?.nome ?? ""} onClientes={setClientes} onCaixas={setCaixas} onAbrirNoUnifilar={(k) => { setJanelaClientes(null); abrirNoUnifilar(k); }} sinal={sinal} catalogo={catalogo} onAbrirRota={abrirRota} onVerNoMapa={(id) => { setVista("mapa"); setMapaModo("editar"); setClienteFoco({ id, n: Date.now() }); }} />
+          <ClientesRede rotas={rotas} caixas={caixas} clientes={clientes} usuario={user?.nome ?? ""} onClientes={setClientes} onCaixas={setCaixas} onAbrirNoUnifilar={(k) => { setJanelaClientes(null); abrirNoUnifilar(k); }} sinal={sinal} catalogo={catalogo} onAbrirRota={abrirRota} onVerNoMapa={(id) => { setJanelaClientes(null); setVista("mapa"); setMapaModo("editar"); setClienteFoco({ id, n: Date.now() }); }} />
         </Janela>
       )}
 
