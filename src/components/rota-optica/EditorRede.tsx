@@ -9,7 +9,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Gauge, Hand, Home, Loader2, MapPin, MousePointer2, Network, Scissors, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cable, Crosshair, Filter, Gauge, Hand, Home, Loader2, MapPin, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
@@ -63,6 +63,13 @@ function iconeCasa(cor: string, sel: boolean, alerta: boolean, caiu: boolean) {
   });
 }
 
+/** Localizador: a mira em cima do que foi achado */
+const iconeMira = L.divIcon({
+  className: "", iconSize: [64, 64], iconAnchor: [32, 32],
+  html: `<div class="fh-mira" style="position:relative;width:64px;height:64px;pointer-events:none"><span style="position:absolute;inset:0;border-radius:9999px;border:3px solid #6366f1;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px #6366f1"></span><span style="position:absolute;left:50%;top:-10px;bottom:-10px;width:2px;margin-left:-1px;background:linear-gradient(#6366f1 0 14px,transparent 14px calc(100% - 14px),#6366f1 calc(100% - 14px))"></span><span style="position:absolute;top:50%;left:-10px;right:-10px;height:2px;margin-top:-1px;background:linear-gradient(90deg,#6366f1 0 14px,transparent 14px calc(100% - 14px),#6366f1 calc(100% - 14px))"></span></div>`,
+});
+const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 function IrPara({ p, n }: { p: Pt | null; n: number }) {
   const map = useMap();
   useEffect(() => { if (p) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 18), { duration: 0.6 }); }, [map, p, n]);
@@ -109,7 +116,9 @@ const ESTILO_ANIMACAO = `
 .fh-pulso { animation: fh-pulso 2s ease-out infinite; }
 @keyframes fh-entra { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 .fh-entra { animation: fh-entra .2s ease-out; }
-@media (prefers-reduced-motion: reduce) { .fh-fluxo, .fh-pulso { animation: none; } }
+@keyframes fh-mira { 0% { transform: scale(1.6); opacity: 0; } 30% { transform: scale(1); opacity: 1; } 70% { transform: scale(1); opacity: 1; } 100% { transform: scale(.9); opacity: .85; } }
+.fh-mira { animation: fh-mira 1.4s ease-out; }
+@media (prefers-reduced-motion: reduce) { .fh-fluxo, .fh-pulso, .fh-mira { animation: none; } }
 `;
 /** Curva do cabo (arrasta) e o "+" para inserir uma curva no meio de um segmento */
 const iconeCurva = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7], html: `<div style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid #4f46e5;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:grab"></div>` });
@@ -156,6 +165,13 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [porOcupacao, setPorOcupacao] = useState(false);
   /** Camada dos clientes (casa + drop) */
   const [verClientes, setVerClientes] = useState(true);
+  /** Busca/localizador e filtros (tipos escondidos, só uma PON) */
+  const [busca, setBusca] = useState("");
+  const [buscaAberta, setBuscaAberta] = useState(false);
+  const [mira, setMira] = useState<{ p: Pt; n: number } | null>(null);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [tiposOcultos, setTiposOcultos] = useState<Set<string>>(new Set());
+  const [filtroPon, setFiltroPon] = useState("");
   /** Cliente escolhido no mapa e o que espera o clique para pôr a casa */
   const [cliSel, setCliSel] = useState<string | null>(null);
   const [posicionando, setPosicionando] = useState<string | null>(null);
@@ -291,6 +307,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
   function clicarMapa(p: Pt) {
     setErro(null);
+    setMira(null);
+    setBuscaAberta(false);
+    setFiltrosAbertos(false);
     if (posicionando) { void porCasa(posicionando, p); return; }
     if (ferr === "cabo") {
       if (!desenho?.caminho.length) { setErro("Comece o cabo clicando numa caixa."); return; }
@@ -499,6 +518,62 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     const ch = e.codigo ? `PT:${e.codigo.toUpperCase()}` : "";
     if (ch && v !== undefined && (potDe.get(ch) ?? -99) < v) potDe.set(ch, v);
   });
+  /** PONs da rede (para o filtro) */
+  const ponsTodas = [...new Set([...sinal.caixas.values()].flatMap((s) => [...s]))].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  type Achado = { k: "el" | "cliente" | "cabo"; id: string; nome: string; sub: string; tipo?: string; p: Pt | null };
+  const resultados: Achado[] = (() => {
+    const t = norm(busca.trim());
+    if (t.length < 2) return [];
+    const out: Achado[] = [];
+    for (const c of caixas) {
+      if (!c.tipo || !norm(`${c.nome} ${c.codigo ?? ""}`).includes(t)) continue;
+      const pr = c.predio_id ? elDe.get(c.predio_id) : undefined;
+      out.push({ k: "el", id: c.chave, nome: c.nome, tipo: c.tipo, p: posCaixa(c),
+        sub: `${TIPO_ELEMENTO_LABEL[c.tipo]}${c.codigo ? ` · ${c.codigo}` : ""}${pr ? ` · no ${pr.nome}` : ""}${estacaoDe.has(c.chave) ? ` · estação ${elDe.get(estacaoDe.get(c.chave)!)?.nome ?? ""}` : ""}${pons(c.chave).length ? ` · ${pons(c.chave).join(", ")}` : " · sem sinal"}` });
+    }
+    for (const c of clientes) {
+      if (!norm(`${c.nome} ${c.codigo} ${c.documento ?? ""} ${c.ont_serial ?? ""} ${c.endereco ?? ""}`).includes(t)) continue;
+      const o = sinalCli.get(c.id)?.onde;
+      out.push({ k: "cliente", id: c.id, nome: c.nome, p: c.lat !== undefined && c.lon !== undefined ? { lat: c.lat, lon: c.lon } : o ? posCaixa(o.caixa) : null,
+        sub: `${c.codigo}${o ? ` · ${o.caixa.nome} porta ${o.porta}` : " · sem ligação"}${c.lat === undefined ? " · casa fora do mapa" : ""}` });
+    }
+    for (const c of desenhados) {
+      if (!norm(c.nome).includes(t)) continue;
+      const linha = tracadoDoTrecho(c, 0, elDeDesenho);
+      const meio = linha[Math.floor(linha.length / 2)];
+      out.push({ k: "cabo", id: c.chave, nome: nomeCurto(c.nome, 40), p: meio ?? null,
+        sub: `${c.caminho!.map((k) => elDe.get(k)?.nome ?? "?").join(" → ")}` });
+    }
+    return out.slice(0, 12);
+  })();
+  /** Localizador: voa até o achado, põe a mira e já escolhe ele */
+  function localizar(r: Achado) {
+    setBuscaAberta(false);
+    setFerr("navegar");
+    if (r.p) {
+      const p = r.p;
+      setVoo((v) => ({ p, n: v.n + 1 }));
+      setMira((m) => ({ p, n: (m?.n ?? 0) + 1 }));
+    }
+    // o filtro não pode esconder o que foi procurado
+    if (r.k === "el") {
+      const c = elDe.get(r.id);
+      const alvo = c?.predio_id ?? estacaoDe.get(r.id) ?? r.id;
+      const tAlvo = elDe.get(alvo)?.tipo;
+      if (tAlvo && tiposOcultos.has(tAlvo)) setTiposOcultos((s) => { const x = new Set(s); x.delete(tAlvo); return x; });
+      if (filtroPon && !pons(alvo).includes(filtroPon)) setFiltroPon("");
+      setCliSel(null);
+      setSel({ k: "el", chave: alvo });
+    } else if (r.k === "cliente") {
+      setSel(null);
+      setVerClientes(true);
+      setCliSel(r.id);
+      if (filtroPon && sinalCli.get(r.id)?.pon !== filtroPon) setFiltroPon("");
+    } else {
+      setCliSel(null);
+      setSel({ k: "cabo", chave: r.id });
+    }
+  }
   const km = desenhados.reduce((a, c) => a + (c.trechos ?? []).reduce((b, t) => b + (t.mesmo_poste ? 0 : t.metros ?? 0), 0), 0) / 1000;
   const totalPons = new Set(sinal.rotas.map((r) => r.id.split(">")[0])).size;
   const botao = (f: Ferramenta, rotulo: string, ic: React.ReactNode) => (
@@ -524,6 +599,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           const aceso = fs.length > 0 && !caiu;
           const cor = caiu ? "#dc2626" : aceso ? corFibra(fs[0], c.nome).hex : "#94a3b8";
           const grosso = Math.min(3, (c.capacidade ?? 12) / 24);
+          if (filtroPon && !ativo && !fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon)) {
+            return <Polyline key={`${c.chave}|${t}`} positions={linha} pathOptions={{ color: "#94a3b8", weight: 2, opacity: 0.35, dashArray: "3 6" }}
+              eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }} />;
+          }
           return (
             <Fragment key={`${c.chave}|${t}`}>
               {(aceso || ativo) && <Polyline positions={linha} interactive={false} pathOptions={{ color: ativo ? "#facc15" : cor, weight: 14 + grosso * 2, opacity: ativo ? 0.45 : 0.18, lineCap: "round", lineJoin: "round" }} />}
@@ -586,6 +665,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         {verClientes && clientes.map((c) => {
           if (c.lat === undefined || c.lon === undefined) return null;
           const sc = sinalCli.get(c.id);
+          if (filtroPon && sc?.pon !== filtroPon && cliSel !== c.id) return null;
           const pc = sc?.onde ? posCaixa(sc.onde.caixa) : null;
           const caiu = clientesCaidos.some((x) => x.id === c.id);
           const f = faixaOnt(c.pot_medida ?? sc?.ont);
@@ -612,7 +692,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           );
         })}
         <IrPara p={voo.p} n={voo.n} />
-        {elementos.map((e) => (
+        {mira && <Marker position={[mira.p.lat, mira.p.lon]} icon={iconeMira} interactive={false} zIndexOffset={4000} key={`mira${mira.n}`} />}
+        {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(e.tipo!) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
               { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
             draggable={ferr === "navegar" && sel?.chave === e.chave}
@@ -652,6 +733,65 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${verClientes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Home className="h-3.5 w-3.5" /> Clientes
           </button>
+        </div>
+        <div className="pointer-events-auto relative flex items-start gap-1.5">
+          <div className="relative">
+            <div className="flex items-center gap-1.5 rounded-2xl border border-white/60 bg-white/90 px-2.5 py-1.5 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-md">
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input value={busca} onChange={(e) => { setBusca(e.target.value); setBuscaAberta(true); }} onFocus={() => setBuscaAberta(true)}
+                onKeyDown={(e) => { if (e.key === "Enter" && resultados[0]) localizar(resultados[0]); if (e.key === "Escape") setBuscaAberta(false); }}
+                placeholder="Buscar elemento, cliente, cabo…" className="w-52 bg-transparent text-xs outline-none placeholder:text-slate-400" />
+              {busca && <button type="button" onClick={() => { setBusca(""); setMira(null); }} title="Limpar"><X className="h-3.5 w-3.5 text-slate-400" /></button>}
+            </div>
+            {buscaAberta && busca.trim().length >= 2 && (
+              <ul className="fh-entra absolute left-0 top-full z-[600] mt-1 max-h-72 w-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-2xl">
+                {resultados.length === 0 && <li className="px-2 py-2 text-slate-500">Nada encontrado.</li>}
+                {resultados.map((r) => (
+                  <li key={`${r.k}|${r.id}`}>
+                    <button type="button" onClick={() => localizar(r)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-indigo-50">
+                      {r.k === "cliente" ? <Home className="h-4 w-4 shrink-0 text-sky-600" /> : r.k === "cabo" ? <Cable className="h-4 w-4 shrink-0 text-slate-500" /> : <span className="inline-block h-4 w-4 shrink-0" dangerouslySetInnerHTML={{ __html: iconeSvg((r.tipo ?? "outro") as TipoElementoRota, 16) }} />}
+                      <span className="min-w-0 flex-1"><b className="block truncate text-slate-800">{r.nome}</b><span className="block truncate text-[10px] text-slate-500">{r.sub}</span></span>
+                      {r.p ? <Crosshair className="h-3.5 w-3.5 shrink-0 text-indigo-500" /> : <span className="shrink-0 text-[10px] text-slate-400">sem lugar</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="relative">
+            <button type="button" onClick={() => setFiltrosAbertos((v) => !v)} title="Filtrar o que aparece no mapa"
+              className={`flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs font-semibold shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md ${tiposOcultos.size || filtroPon ? "bg-indigo-600 text-white" : "border border-white/60 bg-white/90 text-slate-700"}`}>
+              <Filter className="h-3.5 w-3.5" /> Filtros{tiposOcultos.size || filtroPon ? ` (${tiposOcultos.size + (filtroPon ? 1 : 0)})` : ""}
+            </button>
+            {filtrosAbertos && (
+              <div className="fh-entra absolute left-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
+                <p className="font-bold text-slate-500">Mostrar no mapa</p>
+                <div className="grid grid-cols-2 gap-1">
+                  {TIPOS.map((t) => {
+                    const n = elementos.filter((e) => e.tipo === t).length;
+                    const on = !tiposOcultos.has(t);
+                    return (
+                      <label key={t} className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 ${on ? "bg-slate-100" : "opacity-50"}`}>
+                        <input type="checkbox" checked={on} onChange={() => setTiposOcultos((s) => { const x = new Set(s); if (x.has(t)) x.delete(t); else x.add(t); return x; })} />
+                        <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />
+                        <span className="flex-1">{t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase()}</span>
+                        <span className="text-[10px] text-slate-400">{n}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <label className="block space-y-0.5">
+                  <span className="font-bold text-slate-500">Só a PON</span>
+                  <select value={filtroPon} onChange={(e) => setFiltroPon(e.target.value)} className="w-full rounded-lg border px-1.5 py-1">
+                    <option value="">Todas as PONs</option>
+                    {ponsTodas.map((pp) => <option key={pp} value={pp}>{pp}</option>)}
+                  </select>
+                </label>
+                <p className="text-[10px] text-slate-400">Com uma PON escolhida, os cabos que não levam a luz dela ficam apagados e os elementos e clientes dela são os únicos no mapa.</p>
+                {(tiposOcultos.size > 0 || filtroPon) && <button type="button" onClick={() => { setTiposOcultos(new Set()); setFiltroPon(""); }} className="font-semibold text-indigo-700 hover:underline">Limpar filtros</button>}
+              </div>
+            )}
+          </div>
         </div>
         <div className="pointer-events-auto ml-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-2">

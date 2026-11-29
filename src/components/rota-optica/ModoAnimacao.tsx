@@ -37,7 +37,8 @@ export function useModoAnimacao(): [ModoAnimacao, (m: ModoAnimacao) => void] {
 /** Regras de CSS do modo (o contêiner leva data-anim={modo}) */
 export const CSS_MODO_ANIMACAO = `
 [data-anim="portas"] .fh-fluxo, [data-anim="nenhuma"] .fh-fluxo { display: none; }
-[data-anim="nenhuma"] .fh-led, [data-anim="nenhuma"] .fh-anel, [data-anim="nenhuma"] .fh-pulso { animation: none !important; }
+[data-anim="nenhuma"] .fh-led, [data-anim="nenhuma"] .fh-anel { animation: none !important; }
+[data-anim="nenhuma"] .fh-pulso { display: none !important; }
 `;
 
 const OPCOES: [ModoAnimacao, string, string][] = [
