@@ -23,6 +23,7 @@ import { COR_NIVEL, nivelPotencia } from "@/lib/analiseRede";
 import { ligacoesDosClientes, type ClienteRede } from "@/lib/clientesRede";
 import type { PontaFibra, PortaCaixa, StatusPorta } from "@/lib/caixasRede";
 import BuscaCliente from "./BuscaCliente";
+import { COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
 
 /**
@@ -193,6 +194,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** O sinal já com as edições pendentes (o desenho mostra como vai ficar) */
   const sinal = useMemo(() => calcularSinal(aplicarEdicoes(caixas, eds), cabos, opSinal), [caixas, cabos, eds, opSinal]);
   const rotas = sinal.rotas;
+  /** Potência na porta e na ONT de cada cliente (já com o que está sendo editado) */
+  const sinalCli = useMemo(() => {
+    const m = new Map<string, SinalCliente>();
+    const cx = aplicarEdicoes(caixas, eds);
+    for (const c of clientes) m.set(c.id, sinalDoCliente(c, cx, sinal, opSinal.perdaModelo));
+    return m;
+  }, [clientes, caixas, eds, sinal, opSinal]);
   /** Potência (dBm) de cada fibra que chega em cada caixa, pelo sinal: chave → "CB|fibra" → dBm */
   const potChega = potenciasQueChegam(sinal);
   const [sel, setSel] = useState<Pt | null>(null);
@@ -1233,13 +1241,20 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                                 <rect x={x + w - 31} y={yy - 7} width={25} height={14} rx={4} fill={cor} stroke="#0b0d10" />
                                 <text x={x + w - 18.5} y={yy + 3} fontSize={8} fontWeight={800} fill="#fff" textAnchor="middle">{p.numero}</text>
                                 {v !== undefined && <circle cx={x + w - 9} cy={yy - 4.5} r={1.8} fill="#facc15" className="fh-led" style={{ animationDelay: `${(k % 4) * 0.25}s` }} pointerEvents="none" />}
-                                {p.status === "cliente" && (
+                                {p.status === "cliente" && (() => {
+                                  const cc = p.cliente_id ? clientes.find((q) => q.id === p.cliente_id) : undefined;
+                                  const sc = cc ? sinalCli.get(cc.id) : undefined;
+                                  const vo = cc?.pot_medida ?? sc?.ont;
+                                  const al = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+                                  return (
                                   <g pointerEvents="none">
-                                    <circle cx={x + w - 40} cy={yy} r={5.5} fill="#0284c7" />
+                                    {al && <circle cx={x + w - 40} cy={yy} r={7.5} fill="none" stroke="#f59e0b" strokeWidth={1.6} className="fh-led" />}
+                                    <circle cx={x + w - 40} cy={yy} r={5.5} fill={vo !== undefined ? COR_FAIXA[faixaOnt(vo)] : "#0284c7"} />
                                     <circle cx={x + w - 40} cy={yy - 1.6} r={1.7} fill="#e0f2fe" />
                                     <path d={`M${x + w - 43.2} ${yy + 3.4} a3.2 2.6 0 0 1 6.4 0 z`} fill="#e0f2fe" />
                                   </g>
-                                )}
+                                  );
+                                })()}
                                 {p.status === "ramal" && <text x={x + w - 40} y={yy + 3} fontSize={8} fontWeight={800} textAnchor="middle" fill="#fbbf24" pointerEvents="none">↗</text>}
                                 {cv && (
                                   <g pointerEvents="none">
@@ -1545,6 +1560,26 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                           />
                         </div>
                       )}
+                      {pt.status === "cliente" && pt.cliente_id && (() => {
+                        const cc = clientes.find((q) => q.id === pt.cliente_id);
+                        if (!cc) return null;
+                        const sc = sinalCli.get(cc.id);
+                        const al = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+                        const f = faixaOnt(sc?.ont);
+                        return (
+                          <div className="space-y-1 rounded-lg border border-slate-700 bg-slate-900/70 p-1.5">
+                            <p className="font-bold text-slate-100">{cc.nome} <span className="font-mono text-[10px] font-normal text-slate-400">{cc.codigo}</span></p>
+                            {(cc.ont_modelo || cc.ont_serial) && <p className="text-[10px] text-slate-400">ONT {cc.ont_modelo}{cc.ont_serial ? ` · ${cc.ont_serial}` : ""}</p>}
+                            <div className="grid grid-cols-3 gap-1 text-center">
+                              <div className="rounded-md bg-slate-800 p-1"><p className="font-black tabular-nums text-slate-100">{sc?.porta !== undefined ? dbm(sc.porta) : "—"}</p><p className="text-[9px] text-slate-400">porta</p></div>
+                              <div className="rounded-md p-1 text-white" style={{ background: COR_FAIXA[f] }}><p className="font-black tabular-nums">{sc?.ont !== undefined ? dbm(sc.ont) : "—"}</p><p className="text-[9px]">ONT · {TEXTO_FAIXA[f]}</p></div>
+                              <div className="rounded-md bg-slate-800 p-1"><p className="font-black tabular-nums" style={{ color: cc.pot_medida !== undefined ? COR_FAIXA[faixaOnt(cc.pot_medida)] : "#94a3b8" }}>{cc.pot_medida !== undefined ? dbm(cc.pot_medida) : "—"}</p><p className="text-[9px] text-slate-400">medida</p></div>
+                            </div>
+                            <p className="text-[10px] text-slate-400">drop {cc.drop_m ?? 0} m + conector da ONT{cc.pot_data ? ` · medida em ${cc.pot_data.split("-").reverse().join("/")}` : ""}</p>
+                            {al && <p className="rounded-md bg-amber-500/15 px-1.5 py-1 text-[10px] font-semibold text-amber-300">⚠ A medida difere {sc!.diferenca! > 0 ? "+" : ""}{sc!.diferenca} dB da conta.</p>}
+                          </div>
+                        );
+                      })()}
                     </>
                   )}
                   <p className="text-slate-500">Só vale depois de clicar em Salvar, no topo.</p>

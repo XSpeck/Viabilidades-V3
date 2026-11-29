@@ -25,6 +25,17 @@ export interface ClienteRede {
   contato?: string;
   email?: string;
   obs?: string;
+  /** ONT: modelo e número de série / MAC */
+  ont_modelo?: string;
+  ont_serial?: string;
+  /** Potência medida na ONT (dBm) e o dia da medida "AAAA-MM-DD" */
+  pot_medida?: number;
+  pot_data?: string;
+  /** Metros do drop (da porta da CTO até a ONT) */
+  drop_m?: number;
+  /** Onde fica a casa do cliente */
+  lat?: number;
+  lon?: number;
   atualizado_por?: string;
   atualizado_em?: string;
 }
@@ -228,10 +239,25 @@ export async function salvarCliente(c: Omit<ClienteRede, "id" | "atualizado_em">
     contato: txt(c.contato),
     email: txt(c.email).toLowerCase(),
     obs: txt(c.obs),
+    ont_modelo: txt(c.ont_modelo),
+    ont_serial: txt(c.ont_serial).toUpperCase(),
+    ...(numero(c.pot_medida) !== undefined ? { pot_medida: numero(c.pot_medida) } : {}),
+    pot_data: txt(c.pot_data),
+    ...(numero(c.drop_m) !== undefined ? { drop_m: Math.max(0, Math.round(numero(c.drop_m)!)) } : {}),
+    ...(numero(c.lat) !== undefined && numero(c.lon) !== undefined ? { lat: numero(c.lat), lon: numero(c.lon) } : {}),
     atualizado_por: usuario,
   };
   await setDoc(ref, { ...registro, atualizado_em: serverTimestamp() });
   return { ...registro, id: ref.id, atualizado_em: new Date().toISOString() };
+}
+
+const numero = (v?: number) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/** Põe a casa do cliente no mapa (e o drop, se vier) sem mexer no resto do cadastro */
+export async function posicionarCliente(id: string, lat: number, lon: number, drop_m: number | undefined, usuario: string): Promise<void> {
+  const { doc, updateDoc, serverTimestamp } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  await updateDoc(doc(db, COLECAO, id), { lat, lon, ...(drop_m !== undefined ? { drop_m: Math.round(drop_m) } : {}), atualizado_por: usuario, atualizado_em: serverTimestamp() });
 }
 
 export async function excluirCliente(id: string): Promise<void> {

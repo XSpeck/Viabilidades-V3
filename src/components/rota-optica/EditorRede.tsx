@@ -9,13 +9,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Gauge, Hand, Loader2, MousePointer2, Network, Scissors, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cable, Gauge, Hand, Home, Loader2, MapPin, MousePointer2, Network, Scissors, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { iconeSvg } from "./IconesRede";
 import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
 import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede } from "@/lib/caixasRede";
-import type { ClienteRede } from "@/lib/clientesRede";
+import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento } from "@/lib/redeLivre";
@@ -46,6 +47,26 @@ interface Props {
   onAbrirPredio?: (chave: string) => void;
   /** Clientes do cadastro (nome de quem está em cada porta) */
   clientes?: ClienteRede[];
+  /** Cliente que mudou (posição da casa, drop) */
+  onClientes?: (c: ClienteRede[]) => void;
+  /** Pedido de outra tela para mostrar um cliente; n muda a cada pedido */
+  clienteFoco?: { id: string; n: number } | null;
+}
+
+/** Casa do cliente: cor pela potência na ONT, aviso quando a medida foge da conta, vermelho quando cai */
+function iconeCasa(cor: string, sel: boolean, alerta: boolean, caiu: boolean) {
+  const t = sel ? 30 : 22;
+  const c = caiu ? "#dc2626" : cor;
+  return L.divIcon({
+    className: "", iconSize: [t, t], iconAnchor: [t / 2, t / 2],
+    html: `<div style="position:relative;width:${t}px;height:${t}px">${caiu || sel ? `<span class="fh-pulso" style="position:absolute;inset:-3px;border-radius:9999px;border:2px solid ${c}"></span>` : ""}<div style="width:${t}px;height:${t}px;border-radius:9999px;background:${c};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center"><svg width="${t * 0.6}" height="${t * 0.6}" viewBox="0 0 24 24" fill="#fff"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg></div>${alerta ? `<span style="position:absolute;right:-5px;top:-5px;width:12px;height:12px;border-radius:9999px;background:#f59e0b;border:1.5px solid #fff;color:#fff;font:900 9px/10px system-ui;text-align:center">!</span>` : ""}</div>`,
+  });
+}
+
+function IrPara({ p, n }: { p: Pt | null; n: number }) {
+  const map = useMap();
+  useEffect(() => { if (p) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 18), { duration: 0.6 }); }, [map, p, n]);
+  return null;
 }
 
 /** Ícone do elemento: com sinal, um pulso na cor da potência e o selo de dBm; sem sinal, apagado */
@@ -113,7 +134,7 @@ function Enquadrar({ pts }: { pts: [number, number][] }) {
   return null;
 }
 
-export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [] }: Props) {
+export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco }: Props) {
   const [camada, setCamada] = useCamada();
   const [ferr, setFerr] = useState<Ferramenta>("navegar");
   const [sel, setSel] = useState<{ k: "el" | "cabo"; chave: string } | null>(null);
@@ -133,6 +154,23 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [rompido, setRompido] = useState<{ chave: string; nome: string; t: number; p: Pt } | null>(null);
   /** Pintar os elementos pela potência ou pela ocupação das portas */
   const [porOcupacao, setPorOcupacao] = useState(false);
+  /** Camada dos clientes (casa + drop) */
+  const [verClientes, setVerClientes] = useState(true);
+  /** Cliente escolhido no mapa e o que espera o clique para pôr a casa */
+  const [cliSel, setCliSel] = useState<string | null>(null);
+  const [posicionando, setPosicionando] = useState<string | null>(null);
+  const [voo, setVoo] = useState<{ p: Pt | null; n: number }>({ p: null, n: 0 });
+  // pedido de outra tela (cadastro de clientes): mostra o cliente; sem casa no mapa, espera o clique
+  const [focoVisto, setFocoVisto] = useState<number | null>(null);
+  if (clienteFoco && clienteFoco.n !== focoVisto) {
+    setFocoVisto(clienteFoco.n);
+    const c = clientes.find((x) => x.id === clienteFoco.id);
+    setCliSel(clienteFoco.id);
+    setFerr("navegar");
+    setSel(null);
+    if (c?.lat !== undefined && c.lon !== undefined) { setPosicionando(null); setVoo((v) => ({ p: { lat: c.lat!, lon: c.lon! }, n: v.n + 1 })); }
+    else setPosicionando(clienteFoco.id);
+  }
 
   const elementosTodos = useMemo(() => caixas.filter((c) => c.tipo && c.lat !== undefined && c.lon !== undefined && !c.predio_id), [caixas]);
   const elDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
@@ -188,6 +226,47 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     return { u: f.filter((x) => x.porta.status !== "livre").length, cli: f.filter((x) => x.porta.status === "cliente").length, t: f.length };
   };
   const nomeCliente = (id?: string) => (id ? clientes.find((x) => x.id === id)?.nome : undefined);
+  const sinalCli = useMemo(() => {
+    const m = new Map<string, SinalCliente>();
+    for (const c of clientes) m.set(c.id, sinalDoCliente(c, caixas, sinal, opSinal.perdaModelo));
+    return m;
+  }, [clientes, caixas, sinal, opSinal]);
+  /** Clientes que ficam sem sinal no rompimento simulado */
+  const clientesCaidos = useMemo(() => {
+    const k = new Set(apagadas.map((x) => x.chave));
+    return clientes.filter((c) => { const o = sinalCli.get(c.id)?.onde; return !!o && k.has(o.caixa.chave); });
+  }, [apagadas, clientes, sinalCli]);
+  /** Onde a CTO do cliente fica no mapa (CDOI de prédio: o prédio) */
+  const posCaixa = (c: CaixaRede): Pt | null => {
+    const x = elDeDesenho.get(c.chave) ?? c;
+    if (x.lat !== undefined && x.lon !== undefined) return { lat: x.lat, lon: x.lon };
+    const pr = x.predio_id ? elDe.get(x.predio_id) : undefined;
+    return pr?.lat !== undefined && pr.lon !== undefined ? { lat: pr.lat, lon: pr.lon } : null;
+  };
+  const cliAtual = cliSel ? clientes.find((c) => c.id === cliSel) : undefined;
+  /** O caminho da luz até o cliente escolhido (destacado no mapa) */
+  const caminhoSel = useMemo(() => {
+    const o = cliSel ? sinalCli.get(cliSel)?.onde : null;
+    return o ? caminhoDoCliente(o, sinal) : null;
+  }, [cliSel, sinalCli, sinal]);
+
+  async function porCasa(id: string, p: Pt) {
+    const c = clientes.find((x) => x.id === id);
+    if (!c) return;
+    const o = ondeEstaCliente(id, caixas);
+    const pc = o ? posCaixa(o.caixa) : null;
+    // drop: se ainda não tem, a distância da CTO até a casa com 20% de folga (o cabo não vai reto)
+    const drop = c.drop_m === undefined && pc ? Math.round(distanciaMetros(pc, p) * 1.2) : undefined;
+    setGravando(true);
+    try {
+      await posicionarCliente(id, p.lat, p.lon, drop, usuario);
+      onClientes?.(clientes.map((x) => (x.id === id ? { ...x, lat: p.lat, lon: p.lon, ...(drop !== undefined ? { drop_m: drop } : {}) } : x)));
+      setPosicionando(null);
+      setCliSel(id);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar a posição do cliente.");
+    } finally { setGravando(false); }
+  }
   const caboSel = sel?.k === "cabo" ? cabos.find((c) => c.chave === sel.chave) : undefined;
 
   /** Fibras acesas num trecho do cabo */
@@ -212,6 +291,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
   function clicarMapa(p: Pt) {
     setErro(null);
+    if (posicionando) { void porCasa(posicionando, p); return; }
     if (ferr === "cabo") {
       if (!desenho?.caminho.length) { setErro("Comece o cabo clicando numa caixa."); return; }
       setDesenho({ ...desenho, atual: [...desenho.atual, p] });
@@ -220,6 +300,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     if (ferr === "romper") return;
     if (ferr !== "navegar") { novoElemento(ferr, p); return; }
     setSel(null);
+    setCliSel(null);
   }
 
   /** O cabo em desenho passa a ir até esta caixa (a primeira é de onde ele sai) */
@@ -249,6 +330,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       return;
     }
     setSel({ k: "el", chave: e.chave });
+    setCliSel(null);
   }
 
   function clicarCabo(c: CaboRede, t: number, p: Pt) {
@@ -495,6 +577,41 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             </Fragment>
           );
         })}
+        {caminhoSel?.trechos.map((t, i) => t.pontos.length >= 2 && (
+          <Fragment key={`cam${i}`}>
+            <Polyline positions={t.pontos.map((q) => [q.lat, q.lon] as [number, number])} interactive={false} pathOptions={{ color: "#facc15", weight: 16, opacity: 0.45, lineCap: "round", lineJoin: "round" }} />
+            <Polyline positions={t.pontos.map((q) => [q.lat, q.lon] as [number, number])} interactive={false} className="fh-fluxo" pathOptions={{ color: "#a16207", weight: 3, opacity: 0.95, lineCap: "round" }} />
+          </Fragment>
+        ))}
+        {verClientes && clientes.map((c) => {
+          if (c.lat === undefined || c.lon === undefined) return null;
+          const sc = sinalCli.get(c.id);
+          const pc = sc?.onde ? posCaixa(sc.onde.caixa) : null;
+          const caiu = clientesCaidos.some((x) => x.id === c.id);
+          const f = faixaOnt(c.pot_medida ?? sc?.ont);
+          const cor = COR_FAIXA[f];
+          const alerta = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+          const ativo = cliSel === c.id;
+          return (
+            <Fragment key={`cli${c.id}`}>
+              {pc && <Polyline positions={[[pc.lat, pc.lon], [c.lat, c.lon]]} interactive={false} className={sc?.ont !== undefined && !caiu ? "fh-fluxo" : undefined}
+                pathOptions={{ color: caiu ? "#dc2626" : cor, weight: ativo ? 3.5 : 2, opacity: 0.9, dashArray: sc?.ont !== undefined && !caiu ? undefined : "4 5" }} />}
+              <Marker position={[c.lat, c.lon]} icon={iconeCasa(cor, ativo, alerta, caiu)} zIndexOffset={ativo ? 2500 : 500}
+                draggable={ativo && ferr === "navegar"}
+                eventHandlers={{
+                  click: (ev) => { L.DomEvent.stopPropagation(ev); if (ferr === "navegar") { setCliSel(c.id); setSel(null); } },
+                  dragend: (ev) => { const ll = (ev.target as L.Marker).getLatLng(); void porCasa(c.id, { lat: ll.lat, lon: ll.lng }); },
+                }}>
+                <Tooltip direction="top" offset={[0, -10]}>
+                  <b>{c.nome}</b> · {c.codigo}<br />
+                  {caiu ? "cai no rompimento" : sc?.onde ? `${sc.onde.caixa.nome} · porta ${sc.onde.porta} · ONT ${sc.ont !== undefined ? `${dbmCurto(sc.ont)} dBm` : "sem sinal"}` : "sem ligação na rede"}
+                  {c.pot_medida !== undefined ? <><br />medida {dbmCurto(c.pot_medida)} dBm{alerta ? ` (difere ${sc!.diferenca} dB)` : ""}</> : null}
+                </Tooltip>
+              </Marker>
+            </Fragment>
+          );
+        })}
+        <IrPara p={voo.p} n={voo.n} />
         {elementos.map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
               { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
@@ -530,6 +647,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <button type="button" onClick={() => setPorOcupacao((v) => !v)} title="Pintar pela ocupação das portas"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${porOcupacao ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Gauge className="h-3.5 w-3.5" /> Ocupação
+          </button>
+          <button type="button" onClick={() => setVerClientes((v) => !v)} title="Casas dos clientes e o drop até a CTO"
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${verClientes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
+            <Home className="h-3.5 w-3.5" /> Clientes
           </button>
         </div>
         <div className="pointer-events-auto ml-auto flex flex-col items-end gap-2">
@@ -575,6 +696,17 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                       {apagadas.map((x) => <li key={x.chave} className="flex items-center gap-1.5"><span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(x.tipo ?? "outro", 16) }} />{x.nome}{ocupDe(x)?.cli ? <span className="text-slate-500"> · {ocupDe(x)!.cli} cliente{ocupDe(x)!.cli > 1 ? "s" : ""}</span> : null}</li>)}
                     </ul>
                   ) : <p className="text-emerald-700">Nada apaga: esse trecho não leva sinal.</p>}
+                  {clientesCaidos.length > 0 && (
+                    <div className="space-y-0.5">
+                      <p className="flex items-center gap-1 font-semibold text-red-800"><Users className="h-3.5 w-3.5" /> Clientes sem sinal ({clientesCaidos.length})</p>
+                      <ul className="max-h-32 space-y-0.5 overflow-y-auto rounded-lg bg-red-50/60 p-1.5">
+                        {[...clientesCaidos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((c) => {
+                          const o = sinalCli.get(c.id)?.onde;
+                          return <li key={c.id} className="flex items-center gap-1.5"><span className="font-mono text-[10px] text-slate-500">{c.codigo}</span><b className="min-w-0 flex-1 truncate">{c.nome}</b><span className="shrink-0 text-[10px] text-slate-500">{o ? `${nomeCurto(o.caixa.nome, 14)} · p${o.porta}` : ""}</span></li>;
+                        })}
+                      </ul>
+                    </div>
+                  )}
                   <button type="button" onClick={() => setRompido(null)} className="rounded-lg border px-2 py-1.5">Limpar</button>
                 </>
               );
@@ -638,7 +770,45 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           </div>
         )}
 
-        {ferr === "navegar" && !sel && (
+        {posicionando && (
+          <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-2 font-semibold text-indigo-900">
+            <MapPin className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1">Clique no mapa onde fica a casa de <b>{nomeCliente(posicionando) ?? "o cliente"}</b>.</span>
+            {gravando ? <Loader2 className="h-4 w-4 animate-spin" /> : <button type="button" onClick={() => setPosicionando(null)} className="text-[11px] font-normal text-slate-500 hover:underline">cancelar</button>}
+          </div>
+        )}
+        {ferr === "navegar" && cliAtual && !posicionando && (() => {
+          const sc = sinalCli.get(cliAtual.id);
+          const alerta = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+          const caiu = clientesCaidos.some((x) => x.id === cliAtual.id);
+          return (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full text-white" style={{ background: COR_FAIXA[faixaOnt(cliAtual.pot_medida ?? sc?.ont)] }}><Home className="h-3.5 w-3.5" /></span>
+                <div className="min-w-0 flex-1"><p className="truncate font-bold">{cliAtual.nome}</p><p className="text-[10px] text-slate-500"><span className="font-mono">{cliAtual.codigo}</span>{cliAtual.endereco ? ` · ${cliAtual.endereco}` : ""}</p></div>
+                <button type="button" onClick={() => setCliSel(null)}><X className="h-4 w-4" /></button>
+              </div>
+              {(cliAtual.ont_modelo || cliAtual.ont_serial) && <p className="text-[11px] text-slate-600">ONT {cliAtual.ont_modelo}{cliAtual.ont_serial ? <> · <span className="font-mono">{cliAtual.ont_serial}</span></> : null}</p>}
+              {sc?.onde ? (
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="rounded-xl bg-slate-100 p-1.5"><p className="text-sm font-black tabular-nums">{sc.porta !== undefined ? dbmCurto(sc.porta) : "—"}</p><p className="text-[10px] text-slate-500">porta {sc.onde.porta}</p></div>
+                  <div className="rounded-xl p-1.5 text-white" style={{ background: COR_FAIXA[faixaOnt(sc.ont)] }}><p className="text-sm font-black tabular-nums">{sc.ont !== undefined ? dbmCurto(sc.ont) : "—"}</p><p className="text-[10px]">ONT calculada · {TEXTO_FAIXA[faixaOnt(sc.ont)]}</p></div>
+                  <div className="rounded-xl bg-slate-100 p-1.5"><p className="text-sm font-black tabular-nums" style={{ color: cliAtual.pot_medida !== undefined ? COR_FAIXA[faixaOnt(cliAtual.pot_medida)] : undefined }}>{cliAtual.pot_medida !== undefined ? dbmCurto(cliAtual.pot_medida) : "—"}</p><p className="text-[10px] text-slate-500">medida{cliAtual.pot_data ? ` ${cliAtual.pot_data.split("-").reverse().slice(0, 2).join("/")}` : ""}</p></div>
+                </div>
+              ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem ligação: ligue o cliente numa porta no Unifilar → Clientes nas portas.</p>}
+              {alerta && <p className="flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-800"><AlertTriangle className="h-3.5 w-3.5" /> Medida difere {sc!.diferenca! > 0 ? "+" : ""}{sc!.diferenca} dB da conta.</p>}
+              {caiu && <p className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 font-semibold text-red-700"><Zap className="h-3.5 w-3.5" /> Fica sem sinal no rompimento simulado.</p>}
+              {caminhoSel && (
+                <p className="text-[11px] text-slate-600"><b>Caminho:</b> {caminhoSel.elementos.map((e, i) => `${e.nome}${i === 0 && e.porta ? ` (PON ${e.porta})` : ""}`).join(" → ")} → porta {sc?.onde?.porta} → ONT · drop {cliAtual.drop_m ?? 0} m</p>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setPosicionando(cliAtual.id)} className="flex items-center gap-1 rounded-lg border px-2 py-1.5"><MapPin className="h-3.5 w-3.5" /> {cliAtual.lat !== undefined ? "Mudar a casa" : "Pôr a casa no mapa"}</button>
+                {sc?.onde && onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(sc.onde!.caixa.chave)} className="rounded-lg border px-2 py-1.5">Abrir {nomeCurto(sc.onde.caixa.nome, 16)} no Unifilar</button>}
+              </div>
+            </div>
+          );
+        })()}
+        {ferr === "navegar" && !sel && !cliAtual && !posicionando && (
           <div className="space-y-1.5">
             <p className="flex items-center gap-1.5 text-slate-600"><Hand className="h-3.5 w-3.5" /> Clique num elemento ou cabo para ver e mudar.</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
@@ -684,7 +854,17 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                   </div>
                   {f.some((x) => x.porta.status === "cliente") && (
                     <ul className="space-y-0.5 text-[11px]">
-                      {f.filter((x) => x.porta.status === "cliente").map(({ spl, porta }) => <li key={`${spl.id}|${porta.numero}`}><b>{porta.numero}</b> · {nomeCliente(porta.cliente_id) ?? porta.descricao ?? "cliente"}</li>)}
+                      {f.filter((x) => x.porta.status === "cliente").map(({ spl, porta }) => {
+                        const c = porta.cliente_id ? clientes.find((x) => x.id === porta.cliente_id) : undefined;
+                        const sc = c ? sinalCli.get(c.id) : undefined;
+                        return (
+                          <li key={`${spl.id}|${porta.numero}`} className="flex items-center gap-1.5">
+                            <b>{porta.numero}</b> · <span className="min-w-0 flex-1 truncate">{c?.nome ?? porta.descricao ?? "cliente"}</span>
+                            {sc?.ont !== undefined && <span className="rounded-full px-1.5 text-[10px] font-bold text-white" style={{ background: COR_FAIXA[faixaOnt(c?.pot_medida ?? sc.ont)] }}>{dbmCurto(c?.pot_medida ?? sc.ont)}</span>}
+                            {c && <button type="button" title={c.lat !== undefined ? "Ver a casa no mapa" : "Pôr a casa no mapa"} onClick={() => { setSel(null); setCliSel(c.id); if (c.lat !== undefined && c.lon !== undefined) setVoo((v) => ({ p: { lat: c.lat!, lon: c.lon! }, n: v.n + 1 })); else setPosicionando(c.id); }} className="text-indigo-700"><MapPin className="h-3.5 w-3.5" /></button>}
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                   {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="text-[11px] font-semibold text-indigo-700 hover:underline">Ligar ou mudar cliente: Unifilar → Clientes nas portas</button>}

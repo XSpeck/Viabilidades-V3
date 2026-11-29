@@ -66,6 +66,8 @@ export default function RotaOpticaPage() {
   /** Janela do cadastro de clientes */
   const [janelaClientes, setJanelaClientes] = useState<{ x: number; y: number } | null>(null);
   const [clientes, setClientes] = useState<ClienteRede[]>([]);
+  /** Cliente que o mapa mostra (vindo do cadastro); n muda a cada pedido */
+  const [clienteFoco, setClienteFoco] = useState<{ id: string; n: number } | null>(null);
   /** Janela do simulador de rompimento (OTDR) */
   const [rompimento, setRompimento] = useState<{ x: number; y: number } | null>(null);
   /** Tela principal: árvore das portas PON ou mapa da rede */
@@ -316,7 +318,7 @@ export default function RotaOpticaPage() {
           corBarra="bg-emerald-800"
           onFechar={() => setJanelaClientes(null)}
         >
-          <ClientesRede rotas={rotas} caixas={caixas} clientes={clientes} usuario={user?.nome ?? ""} onClientes={setClientes} onCaixas={setCaixas} onAbrirNoUnifilar={(k) => { setJanelaClientes(null); abrirNoUnifilar(k); }} />
+          <ClientesRede rotas={rotas} caixas={caixas} clientes={clientes} usuario={user?.nome ?? ""} onClientes={setClientes} onCaixas={setCaixas} onAbrirNoUnifilar={(k) => { setJanelaClientes(null); abrirNoUnifilar(k); }} sinal={sinal} catalogo={catalogo} onAbrirRota={abrirRota} onVerNoMapa={(id) => { setVista("mapa"); setMapaModo("editar"); setClienteFoco({ id, n: Date.now() }); }} />
         </Janela>
       )}
 
@@ -375,6 +377,8 @@ export default function RotaOpticaPage() {
               ) : (
               <EditorRede
                 clientes={clientes}
+                onClientes={setClientes}
+                clienteFoco={clienteFoco}
                 caixas={caixas}
                 cabos={cabos}
                 catalogo={catalogo}

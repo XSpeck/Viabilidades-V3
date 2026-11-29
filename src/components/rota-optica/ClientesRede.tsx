@@ -2,7 +2,11 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useMemo, useState } from "react";
-import { ArrowLeft, Loader2, Plus, Save, Search, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronRight, Loader2, MapPin, Plus, Route, Save, Search, Trash2, UserRound } from "lucide-react";
+import type { SinalRede } from "@/lib/sinalRede";
+import type { ItemCatalogo } from "@/lib/catalogoRede";
+import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
+import { dbmCurto } from "@/lib/textoCompleto";
 import type { RotaOptica } from "@/lib/rotaOptica";
 import type { CaixaRede } from "@/lib/caixasRede";
 import {
@@ -34,6 +38,27 @@ interface Props {
   onCaixas: (c: CaixaRede[]) => void;
   /** Abre a caixa no Unifilar (onde o cliente se liga na perna) */
   onAbrirNoUnifilar?: (chave: string) => void;
+  /** Sinal da rede (potência na porta e na ONT, caminho) */
+  sinal?: SinalRede;
+  catalogo?: ItemCatalogo[];
+  /** Abre o caminho da luz (rota) numa janela */
+  onAbrirRota?: (id: string) => void;
+  /** Mostra o cliente no mapa (e o caminho dele aceso) */
+  onVerNoMapa?: (id: string) => void;
+}
+
+/** Selo da potência na ONT: cor pela faixa e o alerta quando a medida foge da conta */
+export function SeloOnt({ s, medida }: { s: SinalCliente; medida?: number }) {
+  const v = medida ?? s.ont;
+  const f = faixaOnt(v);
+  const alerta = s.diferenca !== undefined && Math.abs(s.diferenca) > DIFERENCA_ALERTA;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white" style={{ background: COR_FAIXA[f] }}
+      title={`ONT ${medida !== undefined ? "medida" : "calculada"}: ${v !== undefined ? `${dbmCurto(v)} dBm` : "sem sinal"} (${TEXTO_FAIXA[f]})${s.ont !== undefined ? ` · calculada ${dbmCurto(s.ont)} dBm` : ""}${alerta ? ` · medida difere ${s.diferenca! > 0 ? "+" : ""}${s.diferenca} dB da conta` : ""}`}>
+      {alerta && <AlertTriangle className="h-3 w-3" />}
+      {v !== undefined ? `${dbmCurto(v)} dBm` : "sem sinal"}
+    </span>
+  );
 }
 
 type Rascunho = Omit<ClienteRede, "id" | "atualizado_em"> & { id?: string };
@@ -44,19 +69,27 @@ const vazio = (codigo: string): Rascunho => ({
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function ClientesRede({ rotas, caixas, clientes, usuario, onClientes, onCaixas, onAbrirNoUnifilar }: Props) {
+export default function ClientesRede({ rotas, caixas, clientes, usuario, onClientes, onCaixas, onAbrirNoUnifilar, sinal, catalogo = [], onAbrirRota, onVerNoMapa }: Props) {
   const [busca, setBusca] = useState("");
   const [form, setForm] = useState<Rascunho | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const ligacoes = useMemo(() => ligacoesDosClientes(rotas, caixas), [rotas, caixas]);
+  /** Potência na porta e na ONT de cada cliente, pelo sinal */
+  const sinais = useMemo(() => {
+    const m = new Map<string, SinalCliente>();
+    if (!sinal) return m;
+    const perda = (id?: string) => (id ? catalogo.find((q) => q.id === id)?.perda_db : undefined);
+    for (const c of clientes) m.set(c.id, sinalDoCliente(c, caixas, sinal, perda));
+    return m;
+  }, [clientes, caixas, sinal, catalogo]);
 
   const t = norm(busca.trim());
   const lista = clientes.filter((c) => {
     if (!t) return true;
     const l = ligacoes.get(c.id);
-    return norm(`${c.nome} ${c.codigo} ${c.documento ?? ""} ${c.endereco ?? ""} ${c.bairro ?? ""} ${c.cidade ?? ""} ${l?.caixa ?? ""}`).includes(t);
+    return norm(`${c.nome} ${c.codigo} ${c.documento ?? ""} ${c.endereco ?? ""} ${c.bairro ?? ""} ${c.cidade ?? ""} ${c.ont_serial ?? ""} ${l?.caixa ?? ""}`).includes(t);
   });
 
   function abrir(c?: ClienteRede) {
@@ -192,6 +225,89 @@ export default function ClientesRede({ rotas, caixas, clientes, usuario, onClien
           </div>
         </div>
 
+        {/* ONT, drop e a potência (calculada pelo sinal x medida no local) */}
+        {(() => {
+          const num = (v: string) => (v.trim() === "" || v.trim() === "-" ? undefined : Number(v.replace(",", ".")));
+          const sc = sinal ? sinalDoCliente({ ...form, id: form.id ?? "" } as ClienteRede, caixas, sinal, (id) => (id ? catalogo.find((q) => q.id === id)?.perda_db : undefined)) : null;
+          const alerta = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
+          const rota = sc && sinal ? caminhoDoCliente(sc.onde, sinal) : null;
+          return (
+            <div className="space-y-2 rounded-xl border border-slate-200 p-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">ONT e drop</p>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={rot}>Modelo da ONT</label>
+                  <input className={campo} value={form.ont_modelo ?? ""} onChange={(e) => set({ ont_modelo: e.target.value })} placeholder="ex.: ONT GPON Wi-Fi" />
+                </div>
+                <div>
+                  <label className={rot}>Serial / MAC</label>
+                  <input className={`${campo} font-mono uppercase`} value={form.ont_serial ?? ""} onChange={(e) => set({ ont_serial: e.target.value })} />
+                </div>
+                <div>
+                  <label className={rot}>Drop (metros)</label>
+                  <input className={`${campo} tabular-nums`} inputMode="numeric" value={form.drop_m ?? ""} onChange={(e) => set({ drop_m: num(e.target.value) })} placeholder="da porta até a ONT" />
+                </div>
+                <div>
+                  <label className={rot}>Potência medida (dBm)</label>
+                  <input className={`${campo} tabular-nums`} key={form.id ?? "novo"} inputMode="decimal" defaultValue={form.pot_medida ?? ""} onChange={(e) => set({ pot_medida: num(e.target.value) })} placeholder="ex.: -19,5" />
+                </div>
+                <div>
+                  <label className={rot}>Dia da medida</label>
+                  <input type="date" className={campo} value={form.pot_data ?? ""} onChange={(e) => set({ pot_data: e.target.value })} />
+                </div>
+                <div className="flex items-end">
+                  {form.id && onVerNoMapa && (
+                    <button type="button" onClick={() => onVerNoMapa(form.id!)} className="flex w-full items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">
+                      <MapPin className="h-3.5 w-3.5" /> {form.lat !== undefined ? "Ver no mapa" : "Pôr a casa no mapa"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {sc?.onde && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-2 py-1.5 text-[11px] text-slate-600">
+                  <span>Porta: <b className="tabular-nums">{sc.porta !== undefined ? `${dbmCurto(sc.porta)} dBm` : "sem sinal"}</b></span>
+                  <span>ONT calculada: <b className="tabular-nums" style={{ color: COR_FAIXA[faixaOnt(sc.ont)] }}>{sc.ont !== undefined ? `${dbmCurto(sc.ont)} dBm` : "—"}</b> <span className="text-slate-400">(drop {form.drop_m ?? 0} m + conector)</span></span>
+                  {form.pot_medida !== undefined && <span>Medida: <b className="tabular-nums" style={{ color: COR_FAIXA[faixaOnt(form.pot_medida)] }}>{dbmCurto(form.pot_medida)} dBm</b></span>}
+                  {alerta && (
+                    <span className="flex w-full items-center gap-1 rounded-md bg-amber-50 px-1.5 py-1 font-semibold text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5" /> A medida difere {sc.diferenca! > 0 ? "+" : ""}{sc.diferenca} dB da conta: confira conector, emenda ou o drop.
+                    </span>
+                  )}
+                </div>
+              )}
+              {rota && sc?.onde && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Caminho da luz</p>
+                    {onAbrirRota && <button type="button" onClick={() => onAbrirRota(rota.id)} className="ml-auto flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline"><Route className="h-3.5 w-3.5" /> Abrir o caminho</button>}
+                  </div>
+                  <ol className="flex flex-wrap items-center gap-1 text-[10px]">
+                    {rota.elementos.map((e, i) => (
+                      <li key={i} className="flex items-center gap-1">
+                        {i > 0 && <ChevronRight className="h-3 w-3 text-slate-300" />}
+                        <span className="flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5" title={e.cabo_entrada ? `chega pelo ${e.cabo_entrada}, fibra ${e.fibra_entrada}` : undefined}>
+                          <IconeElemento tipo={e.tipo} tamanho={13} />
+                          <b className="text-slate-700">{e.nome}</b>
+                          {i === 0 && e.porta && <span className="text-slate-500">PON {e.porta}</span>}
+                          {e.potencia_entrada !== undefined && i > 0 && <span className="tabular-nums text-slate-500">{dbmCurto(e.potencia_entrada)}</span>}
+                        </span>
+                      </li>
+                    ))}
+                    <li className="flex items-center gap-1">
+                      <ChevronRight className="h-3 w-3 text-slate-300" />
+                      <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5">porta {sc.onde.porta} <b className="tabular-nums">{sc.porta !== undefined ? dbmCurto(sc.porta) : "—"}</b></span>
+                    </li>
+                    <li className="flex items-center gap-1">
+                      <ChevronRight className="h-3 w-3 text-slate-300" />
+                      <span className="rounded-md px-1.5 py-0.5 font-bold text-white" style={{ background: COR_FAIXA[faixaOnt(sc.ont)] }}>ONT {sc.ont !== undefined ? dbmCurto(sc.ont) : "—"}</span>
+                    </li>
+                  </ol>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {/* Onde está ligado (a ligação é feita na perna do splitter, na aba CTO/CDOI) */}
         {(() => {
           const l = form.id ? ligacoes.get(form.id) : undefined;
@@ -263,6 +379,7 @@ export default function ClientesRede({ rotas, caixas, clientes, usuario, onClien
                       {c.bairro || c.cidade ? ` · ${[c.bairro, c.cidade && c.estado ? `${c.cidade}/${c.estado}` : c.cidade].filter(Boolean).join(", ")}` : ""}
                     </p>
                   </div>
+                  {l && sinais.get(c.id)?.onde && <SeloOnt s={sinais.get(c.id)!} medida={c.pot_medida} />}
                   {l ? (
                     <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${l.tipo === "cdoi" ? "bg-orange-50 text-orange-700" : "bg-emerald-50 text-emerald-700"}`} title={`${l.caixa} · perna ${l.rotulo}`}>
                       <IconeElemento tipo={l.tipo} tamanho={14} /> {l.caixa.split(" / ")[0].slice(0, 18)} · {l.rotulo}
