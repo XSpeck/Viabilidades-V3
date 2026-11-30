@@ -19,7 +19,7 @@ import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, ty
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
-import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento } from "@/lib/redeLivre";
+import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo } from "@/lib/redeLivre";
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
@@ -479,6 +479,26 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setSel({ k: "el", chave: olt.chave });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível passar o cabo para o DIO.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  /** O cabo só passa perto da caixa (não entra nela): sai do caminho e as ligações dele nela saem junto */
+  async function desgrudar(c: CaboRede, chave: string) {
+    const x = elDe.get(chave);
+    if (!x) return;
+    const limpa = caixaSemCabo(x, chaveCabo(c.nome));
+    const aviso = limpa ? ` As ligações desse cabo dentro da ${x.nome} (emendas, splitter, pernas) saem também.` : "";
+    if (!(await confirmar(`Desgrudar o cabo da ${x.nome}? O cabo continua no mesmo traçado, só deixa de entrar na caixa.${aviso}`, { ok: "Desgrudar", perigo: !!limpa }))) return;
+    const novo = tirarCaixaDoCabo(c, chave, elDeDesenho);
+    if (!novo) return;
+    setGravando(true);
+    try {
+      onCabo(await salvarCabo({ ...novo, atualizado_por: usuario }));
+      if (limpa) onCaixa(await salvarCaixa({ ...limpa, atualizado_por: usuario }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível desgrudar o cabo.");
     } finally {
       setGravando(false);
     }
@@ -1159,6 +1179,22 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                     {x.descricao && <span className="min-w-0 flex-1 truncate text-slate-600" title={x.descricao}>{x.descricao}</span>}
                   </p>
                 ))}
+              </div>
+            )}
+            {caboSel.caminho!.length > 2 && (
+              <div className="space-y-1 rounded-lg border border-slate-200 p-1.5">
+                <p className="text-[11px] font-semibold text-slate-500">Passa por dentro de</p>
+                {caboSel.caminho!.slice(1, -1).map((k) => {
+                  const x = elDe.get(k);
+                  return (
+                    <div key={k} className="flex items-center gap-1.5">
+                      <span className="inline-block h-4 w-4 shrink-0" dangerouslySetInnerHTML={{ __html: iconeSvg((x?.tipo ?? "outro") as TipoElementoRota, 16) }} />
+                      <span className="min-w-0 flex-1 truncate">{x?.nome ?? k}</span>
+                      <button type="button" disabled={gravando} onClick={() => void desgrudar(caboSel, k)} title="O cabo só passa perto: tira a caixa do caminho dele"
+                        className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Desgrudar</button>
+                    </div>
+                  );
+                })}
               </div>
             )}
             <p className="text-[11px] text-slate-500">Traçado: arraste os pontos brancos, clique no “+” para inserir uma curva e use o clique direito num ponto para apagar. Os metros se refazem sozinhos.</p>

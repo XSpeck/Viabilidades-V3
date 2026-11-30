@@ -101,6 +101,23 @@ export function cortarTrechoNaCaixa(c: CaboRede, t: number, nova: CaixaRede & Pt
   return { ...c, caminho, trechos };
 }
 
+/**
+ * Tira uma caixa do meio do cabo (ele só passava perto, não entra nela): os dois trechos viram um só,
+ * o lugar da caixa vira uma curva (o traçado fica igual) e os metros se refazem. null se a caixa não é do meio.
+ */
+export function tirarCaixaDoCabo(c: CaboRede, chave: string, elDe: Map<string, CaixaRede>): CaboRede | null {
+  const caminho = [...(c.caminho ?? [])];
+  const i = caminho.indexOf(chave);
+  if (i <= 0 || i >= caminho.length - 1) return null;
+  const trechos: TrechoCaboRede[] = [...(c.trechos ?? caminho.slice(1).map(() => ({ pontos: [] })))];
+  const pos = (k: string) => { const e = elDe.get(k); return e?.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined; };
+  const meio = pos(chave);
+  const pontos = [...(trechos[i - 1]?.pontos ?? []), ...(meio ? [meio] : []), ...(trechos[i]?.pontos ?? [])];
+  caminho.splice(i, 1);
+  trechos.splice(i - 1, 2, { pontos, metros: metrosDoTrecho(pos(caminho[i - 1]), pontos, pos(caminho[i])) });
+  return { ...c, caminho, trechos };
+}
+
 /** Recalcula os metros dos trechos do cabo que encostam na caixa (ela foi arrastada) */
 export function caboComCaixaMovida(c: CaboRede, chave: string, elDe: Map<string, CaixaRede>): CaboRede | null {
   const i = c.caminho?.indexOf(chave) ?? -1;
