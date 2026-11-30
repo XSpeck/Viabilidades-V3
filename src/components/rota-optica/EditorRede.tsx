@@ -9,7 +9,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Crosshair, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cable, Crosshair, Download, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
@@ -18,6 +18,7 @@ import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type 
 import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede } from "@/lib/caixasRede";
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import { excluirPredio } from "@/lib/prediosRede";
+import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo } from "@/lib/redeLivre";
@@ -666,6 +667,18 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     const ch = e.codigo ? `PT:${e.codigo.toUpperCase()}` : "";
     if (ch && v !== undefined && (potDe.get(ch) ?? -99) < v) potDe.set(ch, v);
   });
+  /** Baixa a rede (ou só a PON do filtro) em KML */
+  function baixarKml() {
+    const texto = gerarKmlRede({ caixas, cabos, sinal, pon: filtroPon || undefined });
+    const url = URL.createObjectURL(new Blob([texto], { type: "application/vnd.google-earth.kml+xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nomeArquivoKml(filtroPon || undefined);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   /** PONs da rede (para o filtro) */
   const ponsTodas = [...new Set([...sinal.caixas.values()].flatMap((s) => [...s]))].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   type Achado = { k: "el" | "cliente" | "cabo"; id: string; nome: string; sub: string; tipo?: string; p: Pt | null };
@@ -942,6 +955,13 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 </label>
                 <p className="text-[10px] text-slate-400">Com uma PON escolhida, os cabos que não levam a luz dela ficam apagados e os elementos e clientes dela são os únicos no mapa.</p>
                 {(tiposOcultos.size > 0 || filtroPon) && <button type="button" onClick={() => { setTiposOcultos(new Set()); setFiltroPon(""); }} className="font-semibold text-indigo-700 hover:underline">Limpar filtros</button>}
+                <div className="space-y-1 border-t border-slate-100 pt-2">
+                  <button type="button" onClick={baixarKml} title="Elementos e cabos em KML (Google Earth, My Maps, outros sistemas de mapa). Clientes não entram."
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white hover:bg-slate-700">
+                    <Download className="h-3.5 w-3.5" /> Baixar KML · {filtroPon ? `só a ${filtroPon.replace(/^.*· /, "")}` : "rede toda"}
+                  </button>
+                  <p className="text-[10px] text-slate-400">Pastas por tipo de elemento e os cabos pelo traçado, com PON, potência e portas. Clientes não entram.</p>
+                </div>
               </div>
             )}
           </div>
