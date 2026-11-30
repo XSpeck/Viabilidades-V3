@@ -301,6 +301,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   }
 
   function novoElemento(tipo: TipoElementoRota, p: Pt, noCabo?: { chave: string; t: number }) {
+    if (tipo === "olt" && noCabo) { setErro("A OLT não fica no meio de um cabo de rede: coloque-a fora do cabo e ligue pelo DIO."); return; }
     const n = caixas.filter((c) => c.tipo === tipo).length + 1;
     setNovo({ tipo, p, nome: `${tipo === "cdoi" ? "CDOI" : tipo === "predio" ? "Ed." : tipo.toUpperCase()} ${n}`, codigo: proximoCodigoElemento(caixas.map((c) => c.codigo)), equip: "", noCabo });
   }
@@ -344,7 +345,11 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     setErro(null);
     if (ferr === "cabo" && desenho) {
       // estação: o cabo sai (ou chega) por um dos DIOs dela
-      if (e.tipo === "olt" && diosDa(e.chave).length) { setEscolhaDio(e.chave); return; }
+      if (e.tipo === "olt") {
+        if (diosDa(e.chave).length) setEscolhaDio(e.chave);
+        else setErro('O cabo de rede sai do DIO, não da OLT (na OLT só entra o cordão de cada PON). Crie o DIO da estação no painel da OLT ("+ Novo DIO na estação") e passe o cabo por ele.');
+        return;
+      }
       acrescentar(e.chave);
       return;
     }
@@ -390,6 +395,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     if (!desenho || desenho.caminho.length < 2) return;
     const tipo = tiposCabo.find((t) => t.id === tipoCabo);
     if (!tipo) { setErro("Escolha o tipo de cabo."); return; }
+    if (desenho.caminho.some((k) => elDe.get(k)?.tipo === "olt")) { setErro('O cabo de rede sai do DIO, não da OLT (na OLT só entra o cordão de cada PON). Crie o DIO da estação no painel da OLT ("+ Novo DIO na estação") e passe o cabo por ele.'); return; }
     setGravando(true);
     try {
       const a = elDe.get(desenho.caminho[0])!, b = elDe.get(desenho.caminho.at(-1)!)!;
@@ -402,20 +408,77 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       // DIO na ponta e sem outro cabo de saída: o cabo sai fundido nos adaptadores (adaptador N → fibra N)
       for (const k of [desenho.caminho[0], desenho.caminho.at(-1)!]) {
         const d = elDe.get(k);
-        if (d?.tipo !== "dio") continue;
-        const outro = cabos.some((x) => x.chave !== c.chave && x.caminho?.includes(k) && (x.capacidade ?? 0) > 1);
-        if (outro) continue;
-        const portas = catalogo.find((i) => i.id === d.equipamento_id)?.portas ?? tipo.capacidade ?? 0;
-        const n = Math.min(portas, tipo.capacidade ?? 0);
-        const atuais = new Map((d.adaptadores ?? []).map((a) => [a.n, a]));
-        const adaptadores: AdaptadorDio[] = Array.from({ length: n }, (_, i) => ({ ...(atuais.get(i + 1) ?? { n: i + 1 }), n: i + 1, para: { cabo: nome, fibra: i + 1 } }));
-        for (const a of d.adaptadores ?? []) if (a.n > n) adaptadores.push(a);
-        onCaixa(await salvarCaixa({ ...d, adaptadores, atualizado_por: usuario }));
+        if (d?.tipo === "dio") await fundirNoDio(d, c);
       }
       setDesenho({ caminho: [], trechos: [], atual: [] });
       setSel({ k: "cabo", chave: c.chave });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível gravar o cabo.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  /** DIO na ponta do cabo e sem outro cabo de saída: o cabo sai fundido nos adaptadores (adaptador N → fibra N) */
+  async function fundirNoDio(d: CaixaRede, c: CaboRede): Promise<CaixaRede> {
+    const outro = cabos.some((x) => x.chave !== c.chave && x.caminho?.includes(d.chave) && (x.capacidade ?? 0) > 1);
+    if (outro) return d;
+    const portas = catalogo.find((i) => i.id === d.equipamento_id)?.portas ?? c.capacidade ?? 0;
+    const n = Math.min(portas, c.capacidade ?? 0);
+    const atuais = new Map((d.adaptadores ?? []).map((a) => [a.n, a]));
+    const adaptadores: AdaptadorDio[] = Array.from({ length: n }, (_, i) => ({ ...(atuais.get(i + 1) ?? { n: i + 1 }), n: i + 1, para: { cabo: c.nome, fibra: i + 1 } }));
+    for (const a of d.adaptadores ?? []) if (a.n > n) adaptadores.push(a);
+    const salvo = await salvarCaixa({ ...d, adaptadores, atualizado_por: usuario });
+    onCaixa(salvo);
+    return salvo;
+  }
+
+  /** Cabo de rede que ficou ligado direto na OLT: passa para o DIO da estação (cria um, se não houver) */
+  async function passarCaboParaDio(c: CaboRede, olt: CaixaRede, dioChave: string | "novo") {
+    setGravando(true);
+    setErro(null);
+    try {
+      let d = dioChave === "novo" ? undefined : elDe.get(dioChave);
+      if (!d) {
+        const codigo = proximoCodigoElemento(caixas.map((x) => x.codigo));
+        const equip = catalogo.find((i) => i.categoria === "dio" && i.portas === c.capacidade) ?? catalogo.find((i) => i.categoria === "dio");
+        d = await salvarCaixa({
+          chave: `PT:${codigo}`, nome: `DIO ${String(diosDa(olt.chave).length + 1).padStart(2, "0")}`, tipo: "dio", codigo,
+          lat: olt.lat, lon: olt.lon, ...(equip ? { equipamento_id: equip.id } : {}), portas: [], atualizado_por: usuario,
+        });
+        onCaixa(d);
+      }
+      if (c.caminho?.includes(d.chave)) { setErro(`O ${c.nome} já passa pelo ${d.nome}.`); return; }
+      const nome = c.nome.includes(olt.nome) ? c.nome.replace(olt.nome, d.nome) : c.nome;
+      const novo = await salvarCabo({ ...c, nome, caminho: c.caminho!.map((k) => (k === olt.chave ? d!.chave : k)), atualizado_por: usuario });
+      onCabo(novo);
+      let dio = await fundirNoDio(d, novo);
+      // PON que estava ligada direto numa fibra desse cabo: ganha o cordão OLT → DIO e entra no adaptador da mesma fibra
+      const doCabo = (x: { cabo: string }) => chaveCabo(x.cabo) === chaveCabo(c.nome);
+      const cordoes = [...(olt.cordoes ?? [])];
+      let nomes = cabos.map((x) => x.nome);
+      for (let i = 0; i < cordoes.length; i++) {
+        const cd = cordoes[i];
+        if (!doCabo(cd.para)) continue;
+        const f = cd.para.fibra;
+        const codigo = proximoCodigoCabo(nomes);
+        const nomeCord = comCodigo(`Cordão ${cd.porta} ${nomeCurto(olt.nome, 20)} → ${nomeCurto(dio.nome, 20)}`, codigo);
+        nomes = [...nomes, nomeCord];
+        onCabo(await salvarCabo({ chave: codigo, nome: nomeCord, capacidade: 1, fibras: [], caminho: [olt.chave, dio.chave], trechos: [{ pontos: [], metros: 3, mesmo_poste: true }], atualizado_por: usuario }));
+        cordoes[i] = { ...cd, para: { cabo: nomeCord, fibra: 1 } };
+        const ads = (dio.adaptadores ?? []).filter((a) => a.n !== f);
+        const atual = (dio.adaptadores ?? []).find((a) => a.n === f);
+        dio = await salvarCaixa({ ...dio, adaptadores: [...ads, { ...(atual ?? {}), n: f, de: { cabo: nomeCord, fibra: 1 }, para: { cabo: novo.nome, fibra: f } }], atualizado_por: usuario });
+        onCaixa(dio);
+      }
+      // a OLT não guarda emenda desse cabo
+      const emendas = (olt.emendas ?? []).filter((m) => !doCabo(m.de) && !doCabo(m.para));
+      if (emendas.length !== (olt.emendas ?? []).length || cordoes.some((x, i) => x !== (olt.cordoes ?? [])[i])) {
+        onCaixa(await salvarCaixa({ ...olt, emendas, cordoes, atualizado_por: usuario }));
+      }
+      setSel({ k: "el", chave: olt.chave });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível passar o cabo para o DIO.");
     } finally {
       setGravando(false);
     }
@@ -1034,6 +1097,24 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             {elSel.tipo === "dio" && estacaoDe.get(elSel.chave) && (
               <button type="button" onClick={() => setSel({ k: "el", chave: estacaoDe.get(elSel.chave)! })} className="text-[11px] font-semibold text-indigo-700 hover:underline">← Voltar para a estação ({elDe.get(estacaoDe.get(elSel.chave)!)?.nome})</button>
             )}
+            {elSel.tipo === "olt" && (() => {
+              const errados = cabos.filter((c) => (c.capacidade ?? 0) > 1 && c.caminho?.includes(elSel.chave));
+              if (!errados.length) return null;
+              const ds = diosDa(elSel.chave);
+              return (
+                <div className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50 p-2 text-amber-900">
+                  <p className="flex items-center gap-1 font-semibold"><AlertTriangle className="h-3.5 w-3.5" /> Cabo de rede ligado direto na OLT</p>
+                  <p className="text-[11px]">O cabo de rede sai do DIO; na OLT só entra o cordão de cada PON. Passe {errados.length > 1 ? "cada cabo" : "o cabo"} para um DIO da estação: o traçado fica igual e as fibras saem fundidas 1:1 nos adaptadores.</p>
+                  {errados.map((c) => (
+                    <div key={c.chave} className="flex flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{nomeCurto(c.nome, 34)}</span>
+                      {ds.map((d) => <button key={d.chave} type="button" disabled={gravando} onClick={() => void passarCaboParaDio(c, elSel, d.chave)} className="rounded-lg bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-60">Passar para o {d.nome}</button>)}
+                      <button type="button" disabled={gravando} onClick={() => void passarCaboParaDio(c, elSel, "novo")} className="rounded-lg border border-amber-500 bg-white px-2 py-1 text-[11px] font-semibold text-amber-800 disabled:opacity-60">{ds.length ? "Novo DIO" : "Criar DIO e passar"}</button>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} olt={elSel} dios={diosDa(elSel.chave)} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro}
               onAbrirDio={(k) => setSel({ k: "el", chave: k })} />}
             <div className="flex flex-wrap gap-1.5">
