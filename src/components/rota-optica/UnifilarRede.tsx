@@ -555,6 +555,16 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const ta = Math.max(20, Math.abs(xl - a.p[0]) / 2), tb = Math.max(20, Math.abs(b.p[0] - xr) / 2);
     return `M${a.p[0]} ${a.p[1]} C ${a.p[0] + a.dir * ta} ${a.p[1]}, ${xl - ta} ${ys}, ${xl} ${ys} L ${xr} ${ys} C ${xr + tb} ${ys}, ${b.p[0] + b.dir * tb} ${b.p[1]}, ${b.p[0]} ${b.p[1]}`;
   };
+  /** Cabo entre duas caixas: sai sempre pela direita da fibra que sai e entra pela esquerda da que chega
+   *  (não troca de lado quando a caixa é arrastada para baixo ou para trás; a curva vira um "S") */
+  const curvaEntre = (ka: string, kb: string): string | null => {
+    const lado = (k: string, d: 1 | -1) => { const l = lados.get(k); return l ? { p: d > 0 ? l.r : l.l, dir: d } : encaixe(k, d > 0 ? Infinity : -Infinity); };
+    const a = lado(ka, 1), b = lado(kb, -1);
+    if (!a || !b) return null;
+    const dx = b.p[0] - a.p[0], dy = Math.abs(b.p[1] - a.p[1]);
+    const t = dx > 60 ? Math.max(30, dx / 2) : Math.max(60, Math.abs(dx) / 2 + 40, dy / 3);
+    return `M${a.p[0]} ${a.p[1]} C ${a.p[0] + t} ${a.p[1]}, ${b.p[0] - t} ${b.p[1]}, ${b.p[0]} ${b.p[1]}`;
+  };
   /** Curva entre duas pontas, saindo de cada uma para o lado dela */
   const curva = (ka: string, kb: string): string | null => {
     const ca = centro(ka), cb = centro(kb);
@@ -1369,7 +1379,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                 const trR = ia >= 0 && ib >= 0 && Math.abs(ia - ib) === 1 ? caboR?.trechos?.[Math.min(ia, ib)] : undefined;
                 const usadas = b.fibras.filter((f) => dest.fibras.includes(f) && emUso(f));
                 const fMeio = usadas[0];
-                const dMeio = fMeio !== undefined ? curva(`${b.chave}#${idPonto({ k: "fibra", lado: "sai", cabo: b.c.nome, fibra: fMeio })}`, `${dest.chave}#${idPonto({ k: "fibra", lado: "chega", cabo: dest.c.nome, fibra: fMeio })}`) : null;
+                const dMeio = fMeio !== undefined ? curvaEntre(`${b.chave}#${idPonto({ k: "fibra", lado: "sai", cabo: b.c.nome, fibra: fMeio })}`, `${dest.chave}#${idPonto({ k: "fibra", lado: "chega", cabo: dest.c.nome, fibra: fMeio })}`) : null;
                 const pMeio = dMeio ? meioCurva(dMeio) : null;
                 return (
                   <g key={`cab${b.chave}${b.c.id}`}>
@@ -1382,7 +1392,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {b.fibras.filter((f) => dest.fibras.includes(f) && emUso(f)).map((f) => {
                       const ka = `${b.chave}#${idPonto({ k: "fibra", lado: "sai", cabo: b.c.nome, fibra: f })}`;
                       const kb = `${dest.chave}#${idPonto({ k: "fibra", lado: "chega", cabo: dest.c.nome, fibra: f })}`;
-                      const d = curva(ka, kb);
+                      const d = curvaEntre(ka, kb);
                       if (!d) return null;
                       const cf = corFibra(f, b.c.nome);
                       const tr = aceso(ka) && aceso(kb);
