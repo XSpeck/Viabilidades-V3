@@ -17,6 +17,7 @@ import { iconeSvg } from "./IconesRede";
 import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
 import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede } from "@/lib/caixasRede";
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
+import { excluirPredio } from "@/lib/prediosRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo } from "@/lib/redeLivre";
@@ -555,12 +556,41 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   }
 
   async function apagarElemento(e: CaixaRede) {
-    const usado = desenhados.filter((c) => c.caminho!.includes(e.chave));
+    // o que só existe por causa dele vai junto (senão fica lixo no banco): no prédio, as CDOIs, os cabos internos e
+    // os blocos/andares; na estação, o cordão OLT ↔ DIO (e as pontas dele na outra caixa)
+    const cdois = e.tipo === "predio" ? caixas.filter((c) => c.predio_id === e.chave) : [];
+    const doPredio = new Set([e.chave, ...cdois.map((c) => c.chave)]);
+    const internos = e.tipo === "predio" ? cabos.filter((c) => c.caminho?.[0] === e.chave && c.caminho.every((k) => doPredio.has(k))) : [];
+    const daEstacao = (k?: string) => { const t = k ? elDe.get(k)?.tipo : undefined; return t === "olt" || t === "dio"; };
+    const cordoes = cabos.filter((c) => (c.capacidade ?? 0) <= 1 && c.caminho?.length === 2 && c.caminho.includes(e.chave) && daEstacao(c.caminho[0]) && daEstacao(c.caminho[1]));
+    const junto = new Set([...internos, ...cordoes].map((c) => c.chave));
+    const usado = cabos.filter((c) => c.caminho?.includes(e.chave) && !junto.has(c.chave));
     if (usado.length) { setErro(`Antes, apague ou mude os cabos que passam por ela: ${usado.map((c) => nomeCurto(c.nome, 30)).join(", ")}.`); return; }
-    if (!(await confirmar(`Apagar ${e.nome}? Splitters, emendas e clientes dela somem junto.`, { ok: "Apagar", perigo: true }))) return;
-    await excluirCaixa(idCaixa(e.chave));
-    onCaixaFora(e.chave);
-    setSel(null);
+    const extra = [
+      cdois.length ? `${cdois.length} CDOI(s) com os clientes delas` : "",
+      internos.length ? `${internos.length} cabo(s) interno(s)` : "",
+      e.tipo === "predio" ? "os blocos e andares" : "",
+      cordoes.length ? `${cordoes.length} cordão(ões) da estação` : "",
+    ].filter(Boolean);
+    if (!(await confirmar(`Apagar ${e.nome}? Splitters, emendas e clientes dela somem junto${extra.length ? `, e também: ${extra.join(", ")}` : ""}. Não dá para desfazer.`, { ok: "Apagar", perigo: true }))) return;
+    setGravando(true);
+    try {
+      for (const c of cordoes) {
+        const outra = elDe.get(c.caminho!.find((k) => k !== e.chave)!);
+        const limpa = outra ? caixaSemCabo(outra, chaveCabo(c.nome)) : null;
+        if (limpa) onCaixa(await salvarCaixa({ ...limpa, atualizado_por: usuario }));
+      }
+      for (const c of [...internos, ...cordoes]) { await excluirCabo(c.id); onCaboFora(c.chave); }
+      for (const c of cdois) { await excluirCaixa(idCaixa(c.chave)); onCaixaFora(c.chave); }
+      if (e.tipo === "predio") await excluirPredio(idCaixa(e.chave)).catch(() => { /* prédio sem blocos gravados */ });
+      await excluirCaixa(idCaixa(e.chave));
+      onCaixaFora(e.chave);
+      setSel(null);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Não foi possível apagar.");
+    } finally {
+      setGravando(false);
+    }
   }
 
   async function apagarCabo(c: CaboRede) {

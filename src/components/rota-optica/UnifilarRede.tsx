@@ -606,6 +606,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** Grava a arrumação da caixa (só o desenho; não mexe em ligações) */
   function gravarLayout(chave: string, layout: LayoutUnifilar) {
     const cad = cadDe.get(chave);
+    // caixa que não existe mais (apagada em outra tela): não cria registro solto só com a arrumação
+    if (!cad) return;
     const nome = infoDe.get(chave)?.nome ?? cad?.nome ?? chave;
     onCaixaSalva({ ...(cad ?? { id: idCaixa(chave), chave, nome, portas: [] }), layout_unifilar: Object.keys(layout).length ? layout : undefined });
     salvarLayoutUnifilar(chave, nome, layout).catch((e) => setErro(e instanceof Error ? `Arrumação não gravada: ${e.message}` : "Arrumação não gravada."));
