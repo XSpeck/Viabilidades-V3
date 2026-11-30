@@ -11,7 +11,12 @@ import type { ModoAnimacao } from "./ModoAnimacao";
 
 export interface InfoCdoi {
   nome: string;
+  /** Cor do nível do sinal (prumada e selo de dBm) */
   cor: string;
+  /** Cor da fibra que alimenta o splitter da CDOI (o cabo do DG até ela) */
+  corFibra?: string;
+  /** "F01", "F02"… */
+  rotuloFibra?: string;
   aceso: boolean;
   pot?: number;
   existe: boolean;
@@ -28,11 +33,13 @@ interface Props {
   dbm: (v?: number) => string;
   /** tudo: luz correndo; portas: só o pulso das CDOIs; nenhuma: parado */
   anim?: ModoAnimacao;
+  /** Fibras do cabo da rua que chegam no prédio, cada uma na cor dela (aceso: com sinal) */
+  fibrasRua?: { hex: string; rotulo: string; aceso: boolean }[];
 }
 
 const FH = 24, JAN = 22, POCO = 30, LADO = 30, GAP = 46, ESQ = 92, TOPO = 74;
 
-export default function DesenhoPredio({ predio, info, selecionada, onSelecionar, onAndar, dbm, anim = "tudo" }: Props) {
+export default function DesenhoPredio({ predio, info, selecionada, onSelecionar, onAndar, dbm, anim = "tudo", fibrasRua }: Props) {
   const corre = anim === "tudo", mexe = anim !== "nenhuma";
   const blocos = predio.blocos;
   const aptosDe = (b: BlocoPredio) => Math.max(1, Math.min(b.aptos, 8));
@@ -196,16 +203,26 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
       {/* cabo da rua até o DG */}
       {blocos.length > 0 && (() => {
         const alguma = predio.pontos.map(info).find((i) => i.aceso);
-        const d = `M0 ${chao - 5} H${ESQ - 12} V${yDg} H${xDg - 11}`;
+        // um fio por fibra que chega da rua, lado a lado, cada um na cor dele
+        const fios = fibrasRua?.length ? fibrasRua : [{ hex: alguma ? alguma.cor : "#94a3b8", rotulo: "", aceso: !!alguma }];
+        const n = fios.length, passo = 2.6;
+        const caminho = (o: number) => `M0 ${chao - 5 + o} H${ESQ - 12 - o} V${yDg + o} H${xDg - 11}`;
+        const d = caminho(0);
         return (
           <g>
-            <path d={d} fill="none" stroke="#0f172a" strokeWidth={6} strokeLinejoin="round" strokeLinecap="round" />
-            <path d={d} fill="none" stroke={alguma ? alguma.cor : "#94a3b8"} strokeWidth={2.4} strokeLinejoin="round" strokeDasharray={alguma ? undefined : "4 3"} />
+            <path d={d} fill="none" stroke="#0f172a" strokeWidth={4 + n * passo} strokeLinejoin="round" strokeLinecap="round" />
+            {fios.map((f, k) => {
+              const o = (k - (n - 1) / 2) * passo;
+              return <path key={k} d={caminho(o)} fill="none" stroke={f.hex} strokeWidth={n > 1 ? 2 : 2.4} strokeLinejoin="round" strokeDasharray={f.aceso ? undefined : "4 3"} opacity={f.aceso ? 1 : 0.6}><title>{f.rotulo ? `${f.rotulo}${f.aceso ? " com sinal" : " sem sinal"}` : ""}</title></path>;
+            })}
             {alguma && corre && [0, 1, 2].map((k) => (
               <circle key={k} r={2.4} fill="#fff">
                 <animateMotion dur="2.6s" begin={`${k * 0.85}s`} repeatCount="indefinite" path={d} />
               </circle>
             ))}
+            {fibrasRua && fibrasRua.length > 0 && (
+              <text x={6} y={chao - 11 - (n * passo) / 2} fontSize={7} fontWeight={800} fill="#334155">{fibrasRua.map((f) => f.rotulo).join(" · ")}</text>
+            )}
           </g>
         );
       })()}
@@ -225,7 +242,9 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
           <g key={`pr${o.id}`} opacity={selecionada && !sel ? 0.45 : 1}>
             {/* cabo interno do DG até a CDOI */}
             <path d={subida} fill="none" stroke="#0f172a" strokeWidth={3.6} strokeLinejoin="round" />
-            <path d={subida} fill="none" stroke={io.cor} strokeWidth={1.6} strokeLinejoin="round" strokeDasharray={io.aceso ? undefined : "3 2"} />
+            <path d={subida} fill="none" stroke={io.corFibra ?? io.cor} strokeWidth={1.8} strokeLinejoin="round" strokeDasharray={io.aceso ? undefined : "3 2"}>
+              {io.rotuloFibra && <title>{`${io.nome}: ${io.rotuloFibra}`}</title>}
+            </path>
             {io.aceso && corre && (
               <circle r={2} fill="#fff">
                 <animateMotion dur="2.2s" repeatCount="indefinite" path={subida} />

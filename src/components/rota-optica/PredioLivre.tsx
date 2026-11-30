@@ -19,6 +19,7 @@ import { proximoCodigoElemento } from "@/lib/redeLivre";
 import { RELACOES_SPLITTER } from "@/lib/catalogoRede";
 import { COR_NIVEL, nivelPotencia } from "@/lib/analiseRede";
 import type { SinalRede } from "@/lib/sinalRede";
+import { corFibra } from "@/lib/rotaOptica";
 
 interface Props {
   predio: CaixaRede;
@@ -195,7 +196,12 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   const infoDe = (o: PontoPredio): InfoCdoi => {
     const existe = cdois.some((c) => c.chave === o.chave);
     const sd = sinalDa(o.chave);
-    return { nome: o.nome, existe, aceso: !!sd.pon, pot: sd.pot, cor: !existe ? "#dc2626" : sd.pon ? COR_NIVEL[nivelPotencia(sd.pot)] : "#94a3b8" };
+    const ent = cdois.find((c) => c.chave === o.chave)?.splitters?.[0]?.entrada.fibra;
+    const cf = ent ? corFibra(ent.fibra, ent.cabo) : undefined;
+    return {
+      nome: o.nome, existe, aceso: !!sd.pon, pot: sd.pot, cor: !existe ? "#dc2626" : sd.pon ? COR_NIVEL[nivelPotencia(sd.pot)] : "#94a3b8",
+      ...(cf && ent ? { corFibra: cf.hex, rotuloFibra: `F${String(ent.fibra).padStart(2, "0")} ${cf.nome}` } : {}),
+    };
   };
   /** Clicou num andar com a CDOI escolhida: ela passa a atender até ali */
   function ajustarAtende(bloco: string, andar: number) {
@@ -208,6 +214,21 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
       }),
     });
   }
+
+  /** Fibras do cabo da rua que chegam no prédio: as que têm sinal (ou, sem nenhuma acesa, as que alimentam as CDOIs) */
+  const fibrasRua = (() => {
+    const fios: { hex: string; rotulo: string; aceso: boolean }[] = [];
+    for (const c of cabos) {
+      const i = c.caminho?.indexOf(predio.chave) ?? -1;
+      if (i <= 0) continue;
+      for (let f = 1; f <= (c.capacidade ?? 0); f++) {
+        if (!sinal.trechos.has(`${chaveCabo(c.nome)}|${f}|${i - 1}`)) continue;
+        const cf = corFibra(f, c.nome);
+        fios.push({ hex: cf.hex, rotulo: `F${String(f).padStart(2, "0")}`, aceso: true });
+      }
+    }
+    return fios;
+  })();
 
   /** Sinal da CDOI: quem acende e a potência que chega nela */
   const sinalDa = (chave: string) => {
@@ -255,6 +276,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
           onAndar={selCdoi ? ajustarAtende : undefined}
           dbm={dbmCurto}
           anim={modoAnim}
+          fibrasRua={fibrasRua}
         />
       </div>
       <div className="flex justify-end"><SeletorAnimacao /></div>
