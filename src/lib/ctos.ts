@@ -357,7 +357,9 @@ export async function calculateRoutes(
     const r = await Promise.allSettled(lote.map((cto) => getWalkingRoute(clientLat, clientLon, cto.lat, cto.lon, cto.straightDistance)));
     r.forEach((x, j) => { if (x.status === "fulfilled") rotas[k + j] = x.value; });
   }
+  // só as que ganharam o desenho (pela tabela, as mais perto pela rua): as outras, só com linha reta, passariam na frente
   return top
+    .slice(0, n)
     .map((cto, i) => ({ ...cto, route: rotas[i] }))
     .sort((a, b) => {
       const da = a.route?.distance ?? a.straightDistance;
