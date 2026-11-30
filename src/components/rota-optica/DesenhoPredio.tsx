@@ -59,9 +59,8 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
   const yAndar = (a: number) => (a >= 0 ? chao - (a + 1) * FH : chao + (-a - 1) * FH);
   const meio = (a: number) => yAndar(a) + FH / 2;
   const poco = (bi: number) => xs[bi] + largura(blocos[bi]) - POCO;
-  // o DG fica abaixo dos subsolos (nenhuma prumada passa por cima) e alto o bastante para todos os cabos saírem dele
+  // onde o cabo da rua se abre em leque: abaixo dos subsolos (nenhuma prumada passa por cima)
   const yDg = chao + maxSub * FH + 14;
-  const hDg = Math.max(16, predio.pontos.length * 3 + 8);
   const xDg = blocos.length ? poco(0) + POCO / 2 : ESQ;
 
   /** Onde fica cada CDOI (no poço do bloco, no andar dela) */
@@ -212,21 +211,13 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
         );
       })}
 
-      {/* quadro do prédio (DG) */}
-      {blocos.length > 0 && (
-        <g>
-          <rect x={xDg - 11} y={yDg - 8} width={22} height={hDg} rx={3} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.2} />
-          <text x={xDg} y={yDg - 8 + hDg / 2 + 2.5} fontSize={7} fontWeight={800} textAnchor="middle" fill="#7dd3fc">DG</text>
-        </g>
-      )}
-
-      {/* cabo da rua até o DG */}
+      {/* cabo da rua até o pé do prédio, onde as fibras se abrem em leque (cada CDOI fica no DG do andar dela) */}
       {blocos.length > 0 && (() => {
         const alguma = predio.pontos.map(info).find((i) => i.aceso);
         // um fio por fibra que chega da rua, lado a lado, cada um na cor dele
         const fios = fibrasRua?.length ? fibrasRua : [{ hex: alguma ? alguma.cor : "#94a3b8", rotulo: "", aceso: !!alguma }];
         const n = fios.length, passo = n > 8 ? 1.6 : 2.6;
-        const caminho = (o: number) => `M0 ${chao - 5 + o} H${ESQ - 12 - o} V${yDg + o} H${xDg - 11}`;
+        const caminho = (o: number) => `M0 ${chao - 5 + o} H${ESQ - 12 - o} V${yDg + o} H${xDg - 14}`;
         const d = caminho(0);
         return (
           <g>
@@ -258,7 +249,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
         /** cor da fibra que alimenta a CDOI: cabo, prumada e ramais na mesma cor (o selo de dBm fica na cor do nível) */
         const cf = io.corFibra ?? io.cor;
         const de = Math.min(o.atende_de, o.atende_ate), ate = Math.max(o.atende_de, o.atende_ate);
-        const subida = `M${xDg + 11} ${yh} H${xf} V${p.y} H${p.x + 8}`;
+        const subida = `M${xDg - 14} ${yDg} L${xDg - 2} ${yh} H${xf} V${p.y} H${p.x + 8}`;
         const andares: number[] = [];
         for (let a = de; a <= ate; a++) andares.push(a);
         const sel = selecionada === o.id;
