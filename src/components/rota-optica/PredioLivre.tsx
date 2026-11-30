@@ -57,7 +57,8 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   }, [predio]);
 
   const cdois = useMemo(() => caixas.filter((c) => c.predio_id === predio.chave), [caixas, predio.chave]);
-  const tiposCabo = catalogo.filter((i) => i.categoria === "cabo" && (i.capacidade ?? 0) >= 1);
+  // o cordão óptico é só da estação (OLT ↔ DIO): não serve de cabo interno do prédio
+  const tiposCabo = catalogo.filter((i) => i.categoria === "cabo" && (i.capacidade ?? 0) >= 1 && i.construcao !== "Cordão óptico");
   /** Cabos internos do prédio (saem do prédio e passam pelas CDOIs): uma prumada pode atender várias CDOIs */
   const internos = cabos.filter((c) => c.caminho?.[0] === predio.chave && c.caminho.slice(1).every((k) => cdois.some((x) => x.chave === k)));
   /** Fibras já usadas por splitters das CDOIs num cabo interno */

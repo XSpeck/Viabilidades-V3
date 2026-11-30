@@ -314,7 +314,11 @@ export default function RotaOpticaPage() {
           corBarra="bg-indigo-900"
           onFechar={() => setCadastro(null)}
         >
-          <CadastroEquipamentos itens={catalogo} usuario={user?.nome ?? ""} onMudou={setCatalogo} onFechar={() => setCadastro(null)} />
+          <CadastroEquipamentos itens={catalogo} usuario={user?.nome ?? ""} onMudou={setCatalogo} onFechar={() => setCadastro(null)}
+            emUso={(id) => [
+              ...cabos.filter((c) => c.tipo_id === id).map((c) => c.nome),
+              ...caixas.filter((c) => c.equipamento_id === id || c.splitter_modelo === id || (c.splitters ?? []).some((s) => s.modelo_id === id)).map((c) => c.nome),
+            ]} />
         </Janela>
       )}
 

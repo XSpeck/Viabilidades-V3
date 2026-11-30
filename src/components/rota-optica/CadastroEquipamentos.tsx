@@ -25,6 +25,8 @@ interface Props {
   usuario: string;
   onMudou: (itens: ItemCatalogo[]) => void;
   onFechar: () => void;
+  /** Onde o item está em uso na rede (nomes de cabos e caixas), para avisar antes de excluir */
+  emUso?: (id: string) => string[];
 }
 
 const CATEGORIAS: CategoriaCatalogo[] = ["cabo", "splitter", "dio", "olt"];
@@ -55,7 +57,7 @@ function numero(v: string): number | undefined {
 }
 
 /** Cadastro dos tipos de cabo, splitter, DIO e OLT usados na rede. */
-export default function CadastroEquipamentos({ itens, usuario, onMudou }: Props) {
+export default function CadastroEquipamentos({ itens, usuario, onMudou, emUso }: Props) {
   const [cat, setCat] = useState<CategoriaCatalogo>("cabo");
   const [form, setForm] = useState<{ id: string | null; dados: ItemCatalogoInput } | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -90,7 +92,11 @@ export default function CadastroEquipamentos({ itens, usuario, onMudou }: Props)
   }
 
   async function excluir(i: ItemCatalogo) {
-    if (!(await confirmar(`Excluir "${i.nome}" do cadastro? Cabos e caixas que usam este tipo ficam sem ele.`, { ok: "Excluir" }))) return;
+    const uso = emUso?.(i.id) ?? [];
+    const msg = uso.length
+      ? `Excluir "${i.nome}" do cadastro? Ele está em uso em ${uso.length} item(ns) da rede (${uso.slice(0, 5).join(", ")}${uso.length > 5 ? "…" : ""}), que ficam sem o tipo (perdem perdas, portas e cores dele).`
+      : `Excluir "${i.nome}" do cadastro? Nenhum cabo ou caixa da rede usa este item.`;
+    if (!(await confirmar(msg, { ok: "Excluir", perigo: uso.length > 0 }))) return;
     try {
       await excluirItemCatalogo(i.id);
       onMudou(itens.filter((x) => x.id !== i.id));
