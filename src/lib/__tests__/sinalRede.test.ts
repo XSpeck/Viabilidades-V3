@@ -86,6 +86,15 @@ describe("sinal da rede livre", () => {
     expect(s.conflitos).toEqual([]);
   });
 
+  it("duas fibras da mesma PON que terminam soltas na mesma caixa: as duas acendem", () => {
+    const hub = { splitters: [spl("s1", "1:8", { fibra: { cabo: CB2, fibra: 2 } }, { 1: { cabo: CB3, fibra: 1 }, 2: { cabo: CB3, fibra: 2 } })] };
+    const { elementos, cabos } = rede({ hub });
+    elementos[5] = { ...elementos[5], splitters: [] };
+    const s = calcularSinal(elementos, cabos);
+    expect(s.trechos.has("CB-000004|1|1")).toBe(true);
+    expect(s.trechos.has("CB-000004|2|1")).toBe(true);
+  });
+
   it("splitter de 2º nível soma as duas perdas", () => {
     const hub = { splitters: [
       spl("s1", "1:2", { fibra: { cabo: CB2, fibra: 2 } }),

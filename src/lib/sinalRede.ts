@@ -305,7 +305,10 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
       /** Monta o caminho (rota) até a última caixa da trilha e espalha a potência pelos pontos */
       const emitir = (trilha: Passo[]) => {
         const ultimo = trilha[trilha.length - 1];
-        const id = `${pon}>${ultimo.caixa.chave}>${ultimo.splitters.map((s) => s.id).join(">")}`;
+        // sem splitter no fim (a fibra termina solta na caixa): o ponto onde ela termina entra no id, senão duas
+        // fibras da mesma PON que param na mesma caixa (F1 e F2 chegando no prédio) virariam um caminho só
+        const fim = ultimo.splitters.length ? "" : `>@${ultimo.pontosSaida.at(-1) ?? ultimo.pontosEntrada.at(-1) ?? ""}`;
+        const id = `${pon}>${ultimo.caixa.chave}>${ultimo.splitters.map((s) => s.id).join(">")}${fim}`;
         if (rotasVistas.has(id)) return;
         rotasVistas.add(id);
         const elementos: ElementoRota[] = [];
