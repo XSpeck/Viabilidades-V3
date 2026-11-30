@@ -10,7 +10,7 @@ import { idCaixa, portasPara, salvarCaixa, salvarLayoutUnifilar, type CaixaRede,
 import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
-import type { ItemCatalogo } from "@/lib/catalogoRede";
+import { RELACOES_SPLITTER, type ItemCatalogo } from "@/lib/catalogoRede";
 import {
   caminhoNaCaixa, idPonto, rotasDaFibra,
   type CaboUni, type ModeloUnifilar, type PontoUni,
@@ -143,6 +143,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** Modo Clientes: a perna escolhida; Editar: o splitter escolhido (para remover) */
   const [pernaSel, setPernaSel] = useState<{ chave: string; spl: string; porta: number } | null>(null);
   const [splSel, setSplSel] = useState<{ chave: string; id: string } | null>(null);
+  /** Editar: caixa (HUB, CTO, CDOI) onde se vai colocar um splitter novo */
+  const [novoSpl, setNovoSpl] = useState<string | null>(null);
   /** CT: o cliente de cada fibra que chega (atendimento), ainda não gravado */
   const [atds, setAtds] = useState<Record<string, PortaCaixa[]>>(salvo.atds ?? {});
   const [fibraCt, setFibraCt] = useState<{ chave: string; fibra: number } | null>(null);
@@ -500,7 +502,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
     let bandeja: Painel | undefined;
-    if (((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) && !semBandeja) {
+    if (((!temSpl && (tipoCx === "ceo" || tipoCx === "ct" || tipoCx === "predio" || tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi")) || (temSpl && (tipoCx === "hub" || tipoCx === "cto" || tipoCx === "cdoi"))) && !semBandeja) {
       const fus = m.ligacoes.filter((l) => l.tipo === "fusao" || (temSpl && l.tipo === "perna"));
       const sl = atribuir(fus);
       slotsDe.set(chave, sl);
@@ -1009,6 +1011,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     {t === "predio" && (
                       <text x={cx.x + 16} y={cx.y + 48} fontSize={8.5} fill="#7dd3fc" pointerEvents="none">Fibra de cada CDOI, blocos e andares: na janela do prédio.</text>
                     )}
+                    {modo === "editar" && comSpl(cx.chave) && (
+                      <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setNovoSpl(cx.chave); setSplSel(null); setSel(null); }}>
+                        <title>Colocar um splitter nesta caixa</title>
+                        <rect x={cx.x + cx.w - (cx.arrumada ? 196 : 114)} y={cx.y + 6} width={84} height={18} rx={9} fill="#fff" />
+                        <text x={cx.x + cx.w - (cx.arrumada ? 154 : 72)} y={cx.y + 18} fontSize={8.5} fontWeight={800} fill="#0f172a" textAnchor="middle">+ Splitter</text>
+                      </g>
+                    )}
                     {cx.arrumada && (
                       <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); reorganizar(cx.chave); }}>
                         <title>Reorganizar: volta ao desenho automático</title>
@@ -1505,7 +1514,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         </div>
 
         {/* Painel: rota traçada e a ligação escolhida */}
-        {(marcaFibra || caminho || (modo === "editar" && (selLig || splSel)) || (modo === "clientes" && (pernaSel || fibraCt))) && (
+        {(marcaFibra || caminho || (modo === "editar" && (selLig || splSel || novoSpl)) || (modo === "clientes" && (pernaSel || fibraCt))) && (
           <aside className="w-72 shrink-0 overflow-y-auto border-l border-slate-800 bg-[#0f1115] p-3 text-[11px]">
             {marcaFibra && (() => {
               const cf = corFibra(marcaFibra.fibra, marcaFibra.cabo);
@@ -1535,6 +1544,34 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     <button type="button" onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { descricao: obsFibra.trim() || undefined })} className="rounded-lg bg-sky-700 px-2 py-1 font-semibold text-white hover:bg-sky-600">Gravar observação</button>
                     {(mk && (mk.status !== "livre" || mk.descricao)) && <button type="button" onClick={() => { setObsFibra(""); void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, null); }} className="rounded-lg border border-slate-700 px-2 py-1 text-slate-300 hover:text-white">Limpar marcações</button>}
                   </div>
+                </div>
+              );
+            })()}
+            {modo === "editar" && novoSpl && (() => {
+              const ed = edDe(novoSpl);
+              const tipoCx = infoDe.get(novoSpl)?.tipo;
+              const modelosSpl = catalogo.filter((q) => q.categoria === "splitter" && q.relacao);
+              const opcoes = modelosSpl.length ? modelosSpl.map((q) => ({ relacao: q.relacao!, modelo_id: q.id, rotulo: `${q.nome || `Splitter ${q.relacao}`}` })) : RELACOES_SPLITTER.map((r) => ({ relacao: r, modelo_id: undefined, rotulo: `Splitter ${r}` }));
+              const por = (r: string) => Number(r.split(":")[1] ?? 0);
+              const sugere = (r: string) => (tipoCx === "hub" ? por(r) <= 8 : por(r) >= 8);
+              const colocar = (o: (typeof opcoes)[number]) => {
+                let n = ed.splitters.length + 1;
+                while (ed.splitters.some((x) => x.id === `s${n}`)) n++;
+                const sp: SplitterCaixa = { id: `s${n}`, relacao: o.relacao, ...(o.modelo_id ? { modelo_id: o.modelo_id } : {}), entrada: {}, portas: portasPara(o.relacao, []) };
+                if (mudar(novoSpl, { ...ed, splitters: [...ed.splitters, sp] })) { setSplSel({ chave: novoSpl, id: sp.id }); setNovoSpl(null); }
+              };
+              return (
+                <div className="mb-3 space-y-1.5 rounded-xl border border-slate-700 p-2">
+                  <p className="font-semibold">Novo splitter · {curto(infoDe.get(novoSpl)?.nome ?? "", 24)}</p>
+                  <p className="text-slate-400">{tipoCx === "hub" ? "HUB: o splitter principal (1º nível), cada perna sai fundida numa fibra do cabo para as CTOs." : "CTO: o splitter de atendimento, cada porta é um cliente. Se a perna vem da HUB, a entrada é a fibra que chega."}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {opcoes.map((o) => (
+                      <button key={`${o.relacao}|${o.modelo_id ?? ""}`} type="button" onClick={() => colocar(o)}
+                        className={`rounded-md px-2 py-1 font-semibold ${sugere(o.relacao) ? "bg-sky-600 text-white" : "border border-slate-600 text-slate-200"}`}>{o.rotulo}</button>
+                    ))}
+                  </div>
+                  <p className="text-slate-500">Depois: clique na fibra que chega e na entrada do splitter (ou numa porta de outro splitter, para 2º nível). Salve no topo.</p>
+                  <button type="button" onClick={() => setNovoSpl(null)} className="rounded-md border border-slate-700 px-2 py-1 text-slate-300">Cancelar</button>
                 </div>
               );
             })()}
