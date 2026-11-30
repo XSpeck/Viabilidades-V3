@@ -735,7 +735,26 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** Marcação gravada de uma fibra do cabo (defeito = rompida, reserva, observação) */
   const marcaDe = (cabo: string, f: number) => cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo))?.fibras.find((x) => x.numero === f);
   /** Grava a marcação da fibra no cadastro do cabo (na hora); defeito tira a luz dela */
+  /** A fibra está em uso (tem sinal ou alguma caixa liga nela)? Devolve o motivo, ou null se está livre */
+  function fibraEmUso(cabo: string, fibra: number): string | null {
+    const k = chaveCabo(cabo);
+    if ([...sinal.trechos.keys()].some((x) => x.startsWith(`${k}|${fibra}|`))) return "está com sinal";
+    const usa = (p?: PontaFibra) => !!p && chaveCabo(p.cabo) === k && p.fibra === fibra;
+    for (const c of aplicarEdicoes(caixas, eds)) {
+      const liga = (c.emendas ?? []).some((e) => usa(e.de) || usa(e.para))
+        || (c.cordoes ?? []).some((x) => usa(x.para))
+        || (c.adaptadores ?? []).some((a) => usa(a.de) || usa(a.para))
+        || (c.splitters ?? []).some((s) => usa(s.entrada.fibra) || s.portas.some((pt) => usa(pt.saida)));
+      if (liga) return `está ligada na ${c.nome}`;
+    }
+    return null;
+  }
+
   async function marcarFibra(cabo: string, fibra: number, muda: Partial<FibraCabo> | null) {
+    if (muda?.status === "reservada") {
+      const uso = fibraEmUso(cabo, fibra);
+      if (uso) { setErro(`A fibra ${fibra} ${uso}: fibra em uso não pode ser reserva.`); return; }
+    }
     const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo));
     if (!cb) { setErro("Cabo não encontrado."); return; }
     const outras = cb.fibras.filter((x) => x.numero !== fibra);
@@ -1538,6 +1557,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
               const cf = corFibra(marcaFibra.fibra, marcaFibra.cabo);
               const mk = marcaDe(marcaFibra.cabo, marcaFibra.fibra);
               const def = mk?.status === "rompida", res = mk?.status === "reservada";
+              const uso = res ? null : fibraEmUso(marcaFibra.cabo, marcaFibra.fibra);
               return (
                 <div className="mb-3 space-y-2 rounded-xl border border-slate-700 bg-[#15181d] p-2.5">
                   <div className="flex items-center gap-2">
@@ -1550,11 +1570,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       className={`rounded-lg px-2 py-1.5 font-bold transition-colors ${def ? "bg-red-600 text-white ring-2 ring-red-300/40" : "border border-red-900 text-red-300 hover:bg-red-950"}`}>
                       ⚠ Defeito
                     </button>
-                    <button type="button" onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { status: res ? "livre" : "reservada" })}
-                      className={`rounded-lg px-2 py-1.5 font-bold transition-colors ${res ? "bg-amber-500 text-amber-950 ring-2 ring-amber-200/40" : "border border-amber-900 text-amber-300 hover:bg-amber-950"}`}>
+                    <button type="button" disabled={!!uso} title={uso ? `Em uso (${uso}): não pode ser reserva` : undefined}
+                      onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { status: res ? "livre" : "reservada" })}
+                      className={`rounded-lg px-2 py-1.5 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${res ? "bg-amber-500 text-amber-950 ring-2 ring-amber-200/40" : "border border-amber-900 text-amber-300 hover:bg-amber-950"}`}>
                       ◆ Reserva
                     </button>
                   </div>
+                  {uso && <p className="text-[10px] text-amber-300/80">Fibra em uso ({uso}): só fibra livre pode ser reserva.</p>}
                   {def && <p className="text-[10px] text-red-300">Com defeito a luz não passa por esta fibra (o sinal já foi recalculado).</p>}
                   <textarea value={obsFibra} onChange={(e) => setObsFibra(e.target.value)} rows={2} placeholder="Observação (ex.: emenda refeita em 12/05)"
                     className="w-full rounded-lg border border-slate-700 bg-[#0b0d10] px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-sky-600" />

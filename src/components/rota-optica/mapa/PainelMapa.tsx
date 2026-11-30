@@ -14,7 +14,7 @@ import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
 
 export type AbaPainel = "indicadores" | "alertas" | "reservas" | "detalhe";
 /** Fibra marcada como reserva: o cabo, a fibra e as caixas por onde o cabo passa */
-export interface ReservaMapa { cabo: string; fibra: number; descricao?: string; caixas: string[]; nomes: string[] }
+export interface ReservaMapa { cabo: string; fibra: number; descricao?: string; caixas: string[]; nomes: string[]; /** OLTs cujo sinal passa pelo cabo */ olts: string[] }
 /** Onde um alerta aponta (para centralizar o mapa e abrir o detalhe) */
 export interface AlvoMapa { tipo: "caixa" | "cabo" | "rota"; chave: string; lat?: number; lon?: number; nome: string }
 export interface AlertaMapa extends Alerta { alvo: AlvoMapa }
@@ -290,13 +290,23 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
 /** Fibras marcadas como reserva no Unifilar: onde estão e um clique leva ao Unifilar para continuar o projeto */
 function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; onAbrirNoUnifilar?: (chave: string | string[]) => void }) {
   const [busca, setBusca] = useState("");
+  const [olt, setOlt] = useState("");
+  const olts = [...new Set(reservas.flatMap((r) => r.olts))].sort();
+  const semOlt = reservas.some((r) => !r.olts.length);
   const q = busca.trim().toLowerCase();
-  const lista = q ? reservas.filter((r) => [r.cabo, r.descricao ?? "", ...r.nomes, `f${String(r.fibra).padStart(2, "0")}`].join(" ").toLowerCase().includes(q)) : reservas;
+  const lista = reservas
+    .filter((r) => !olt || (olt === "-" ? !r.olts.length : r.olts.includes(olt)))
+    .filter((r) => !q || [r.cabo, r.descricao ?? "", ...r.nomes, ...r.olts, `f${String(r.fibra).padStart(2, "0")}`].join(" ").toLowerCase().includes(q));
   if (!reservas.length) {
     return <p className="text-slate-500">Nenhuma fibra marcada como reserva. No Unifilar, clique numa fibra e use <b>◆ Reserva</b> para guardá-la para um projeto.</p>;
   }
   return (
     <div className="space-y-2">
+      <select value={olt} onChange={(e) => setOlt(e.target.value)} className="w-full rounded-lg border border-slate-200 px-2 py-1.5" aria-label="OLT">
+        <option value="">Todas as OLTs</option>
+        {olts.map((o) => <option key={o} value={o}>{o}</option>)}
+        {semOlt && <option value="-">Cabo sem sinal (sem OLT)</option>}
+      </select>
       <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cabo, caixa, fibra ou observação…" className="w-full rounded-lg border border-slate-200 px-2 py-1.5" />
       <p className="text-[11px] text-slate-500">{lista.length} de {reservas.length} fibra(s) reservada(s). Clique para abrir no Unifilar as caixas das pontas do cabo.</p>
       <ul className="space-y-1.5">
@@ -315,6 +325,7 @@ function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; o
                     <span className="truncate text-slate-600">{curto(semCodigo(r.cabo), 34)}</span>
                   </span>
                   <span className="block truncate text-[11px] text-slate-500">{r.nomes.length ? r.nomes.join(" → ") : "cabo sem caixas"}</span>
+                  <span className="block truncate text-[10px] font-semibold text-slate-500">{r.olts.length ? r.olts.join(", ") : "cabo sem sinal"}</span>
                   {r.descricao && <span className="block truncate text-[11px] italic text-slate-600">{r.descricao}</span>}
                 </span>
                 <span className="shrink-0 self-center text-[11px] font-semibold text-indigo-700">Unifilar →</span>

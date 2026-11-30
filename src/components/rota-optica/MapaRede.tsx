@@ -10,7 +10,7 @@ import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { formatMetros, type RotaOptica, type TipoElementoRota } from "@/lib/rotaOptica";
 import { listarPredios, type PredioRede } from "@/lib/prediosRede";
 import type { CaixaRede } from "@/lib/caixasRede";
-import { semCodigo, type CaboRede } from "@/lib/cabosRede";
+import { chaveCabo, semCodigo, type CaboRede } from "@/lib/cabosRede";
 import { portaPonDaRota } from "@/lib/arvorePon";
 import {
   analisarRede, COR_NIVEL, COR_OCUPACAO, faixaOcupacao, indicadores, nivelPotencia,
@@ -94,11 +94,23 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   /** Fibras marcadas como reserva no Unifilar: onde estão (cabo e caixas das pontas) */
   const reservas = useMemo<ReservaMapa[]>(() => {
     const nomeDe = new Map((caixas ?? []).map((c) => [c.chave, c.nome]));
+    // OLT de cada cabo: a de onde vem o sinal que passa por ele (pelas rotas calculadas)
+    const oltsDe = new Map<string, Set<string>>();
+    for (const r of rotas) {
+      const olt = r.elementos[0]?.nome;
+      if (!olt) continue;
+      for (const nome of r.elementos.flatMap((e) => [e.cabo_entrada, e.cabo_saida])) {
+        if (!nome) continue;
+        const k = chaveCabo(nome);
+        if (!oltsDe.has(k)) oltsDe.set(k, new Set());
+        oltsDe.get(k)!.add(olt);
+      }
+    }
     return (cabos ?? []).flatMap((c) => c.fibras.filter((f) => f.status === "reservada").map((f) => {
       const cam = c.caminho ?? [];
-      return { cabo: c.nome, fibra: f.numero, descricao: f.descricao, caixas: cam, nomes: cam.map((k) => nomeDe.get(k) ?? k) };
+      return { cabo: c.nome, fibra: f.numero, descricao: f.descricao, caixas: cam, nomes: cam.map((k) => nomeDe.get(k) ?? k), olts: [...(oltsDe.get(chaveCabo(c.nome)) ?? [])].sort() };
     })).sort((a, b) => a.nomes[0]?.localeCompare(b.nomes[0] ?? "") || a.cabo.localeCompare(b.cabo) || a.fibra - b.fibra);
-  }, [cabos, caixas]);
+  }, [cabos, caixas, rotas]);
   const [sel, setSel] = useState<{ tipo: "caixa" | "cabo"; chave: string } | null>(null);
   const [soVisivel, setSoVisivel] = useState(false);
   const [limites, setLimites] = useState<L.LatLngBounds | null>(null);
