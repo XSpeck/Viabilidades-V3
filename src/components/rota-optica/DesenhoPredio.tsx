@@ -221,20 +221,22 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
               </circle>
             ))}
             {fibrasRua && fibrasRua.length > 0 && (
-              <text x={6} y={chao - 11 - (n * passo) / 2} fontSize={7} fontWeight={800} fill="#334155">{fibrasRua.map((f) => f.rotulo).join(" · ")}</text>
+              <text x={6} y={chao + 12 + (n * passo) / 2} fontSize={7} fontWeight={800} fill="#fff">{fibrasRua.map((f) => f.rotulo).join(" · ")}</text>
             )}
           </g>
         );
       })()}
 
       {/* do DG até cada CDOI, e a prumada pelos andares que ela atende */}
-      {predio.pontos.map((o) => {
+      {predio.pontos.map((o, idx) => {
         const p = pos(o);
         if (!p) return null;
         const io = info(o);
         const lw = xs[p.bi] + LADO + aptosDe(blocos[p.bi]) * JAN;
+        // cada cabo sobe do DG ao lado da prumada (um ao lado do outro), na cor da fibra dele, e entra na CDOI
+        const dx = -(6 + idx * 3);
         const de = Math.min(o.atende_de, o.atende_ate), ate = Math.max(o.atende_de, o.atende_ate);
-        const subida = `M${xDg} ${yDg - 8} V${yDg - 8} ${p.bi === 0 ? "" : `V${chao + 6} H${p.x}`} V${p.y}`;
+        const subida = `M${xDg + dx} ${yDg - 8} ${p.bi === 0 ? "" : `V${chao + 6 - idx * 3} H${p.x + dx}`} V${p.y} H${p.x}`;
         const andares: number[] = [];
         for (let a = de; a <= ate; a++) andares.push(a);
         const sel = selecionada === o.id;
