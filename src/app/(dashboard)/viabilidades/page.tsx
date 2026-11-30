@@ -13,11 +13,38 @@ import CardFila, { corEspera, minutosDesde, tempoTexto } from "@/components/viab
 const TITULO = "Fila de viabilizações";
 const CHAVE_SOM = "fila_som";
 
-/** Bipe curto (sem arquivo de áudio); urgente toca duas vezes */
-function bipe(urgente: boolean) {
+/**
+ * Um áudio só para a página. O navegador só deixa tocar som depois que a pessoa clica ou tecla na página
+ * (autoplay): o primeiro clique/tecla "libera" o áudio; antes disso o bipe sairia mudo.
+ */
+let audio: AudioContext | null = null;
+function contexto(): AudioContext | null {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
+    if (!audio) {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      audio = new Ctx();
+    }
+    return audio;
+  } catch {
+    return null;
+  }
+}
+/** O som está liberado pelo navegador? */
+const somLiberado = () => contexto()?.state === "running";
+/** Tenta liberar (vale dentro de um clique/tecla) */
+async function liberarSom(): Promise<boolean> {
+  const ctx = contexto();
+  if (!ctx) return false;
+  if (ctx.state !== "running") { try { await ctx.resume(); } catch { /* sem clique ainda */ } }
+  return ctx.state === "running";
+}
+
+/** Bipe curto (sem arquivo de áudio); urgente toca duas vezes. Devolve false se o navegador segurou o som */
+function bipe(urgente: boolean): boolean {
+  try {
+    const ctx = contexto();
+    if (!ctx) return false;
+    if (ctx.state !== "running") { void ctx.resume(); if ((ctx.state as string) !== "running") return false; }
     const tocar = (inicio: number, freq: number) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -31,8 +58,10 @@ function bipe(urgente: boolean) {
     };
     tocar(0, urgente ? 988 : 784);
     if (urgente) tocar(0.35, 988);
-    setTimeout(() => ctx.close(), 1000);
-  } catch { /* navegador sem áudio */ }
+    return true;
+  } catch {
+    return false; /* navegador sem áudio */
+  }
 }
 
 const TIPOS: { valor: "todos" | TipoInstalacao; rotulo: string }[] = [
@@ -55,6 +84,10 @@ export default function ViabilidadesPage() {
   const [som, setSom] = useState(() => {
     try { return typeof window !== "undefined" && window.localStorage.getItem(CHAVE_SOM) === "1"; } catch { return false; }
   });
+  /** Som ligado, mas o navegador ainda não deixou tocar (falta um clique na página) */
+  const [bloqueado, setBloqueado] = useState(false);
+  /** Pedido que chegou enquanto o som estava preso (pisca o aviso) */
+  const [perdido, setPerdido] = useState(false);
   const conhecidos = useRef<Set<string> | null>(null);
   const somRef = useRef(som);
   useEffect(() => { somRef.current = som; }, [som]);
@@ -68,7 +101,7 @@ export default function ViabilidadesPage() {
       // pedido novo (depois da primeira carga) → bipe, se ligado
       if (conhecidos.current) {
         const novos = lista.filter((v) => !conhecidos.current!.has(v.id));
-        if (novos.length && somRef.current) bipe(novos.some((v) => v.urgente));
+        if (novos.length && somRef.current && !bipe(novos.some((v) => v.urgente))) { setBloqueado(true); setPerdido(true); }
       }
       conhecidos.current = new Set(lista.map((v) => v.id));
       setFila(lista);
@@ -77,6 +110,16 @@ export default function ViabilidadesPage() {
     const pararAnalise = ouvirEmAnalise(setEmAnalise, () => {});
     return () => { pararFila(); pararAnalise(); };
   }, [pode]);
+
+  // Som ligado: confere se o navegador já libera; o primeiro clique ou tecla na página libera
+  useEffect(() => {
+    if (!som) return;
+    const t = setTimeout(() => setBloqueado(!somLiberado()), 0);
+    const soltar = () => { void liberarSom().then((ok) => { if (ok) { setBloqueado(false); setPerdido(false); } }); };
+    window.addEventListener("pointerdown", soltar);
+    window.addEventListener("keydown", soltar);
+    return () => { clearTimeout(t); window.removeEventListener("pointerdown", soltar); window.removeEventListener("keydown", soltar); };
+  }, [som]);
 
   // Relógio para o tempo de espera (a cada 30 s)
   useEffect(() => {
@@ -116,7 +159,8 @@ export default function ViabilidadesPage() {
     const novo = !som;
     setSom(novo);
     try { window.localStorage.setItem(CHAVE_SOM, novo ? "1" : "0"); } catch {}
-    if (novo) bipe(false);
+    if (novo) void liberarSom().then((ok) => { setBloqueado(!ok); if (ok) bipe(false); });
+    else setBloqueado(false);
   }
 
   const contTipo = (t: "todos" | TipoInstalacao) => (fila ?? []).filter((v) => t === "todos" || v.tipo_instalacao === t).length;
@@ -177,6 +221,14 @@ export default function ViabilidadesPage() {
           </button>
         </div>
       </div>
+
+      {som && bloqueado && (
+        <button type="button" onClick={() => void liberarSom().then((ok) => { if (ok) { setBloqueado(false); setPerdido(false); bipe(false); } })}
+          className={`flex w-full items-center gap-2 rounded-lg border px-4 py-2.5 text-left text-sm ${perdido ? "animate-pulse border-red-300 bg-red-50 text-red-800" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+          <BellOff className="h-4 w-4 shrink-0" />
+          <span><b>{perdido ? "Chegou pedido e o som não tocou." : "O navegador está segurando o som."}</b> Clique aqui (ou em qualquer lugar da página) para liberar o bipe.</span>
+        </button>
+      )}
 
       {aviso && (
         <div className="flex items-start justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
