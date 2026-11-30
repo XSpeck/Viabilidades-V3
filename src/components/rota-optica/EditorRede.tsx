@@ -9,7 +9,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Crosshair, Filter, Gauge, Hand, Home, Loader2, MapPin, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cable, Crosshair, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
@@ -72,6 +72,17 @@ const iconeMira = L.divIcon({
   html: `<div class="fh-mira" style="position:relative;width:64px;height:64px;pointer-events:none"><span style="position:absolute;inset:0;border-radius:9999px;border:3px solid #6366f1;box-shadow:0 0 0 3px rgba(255,255,255,.85),0 0 18px #6366f1"></span><span style="position:absolute;left:50%;top:-10px;bottom:-10px;width:2px;margin-left:-1px;background:linear-gradient(#6366f1 0 14px,transparent 14px calc(100% - 14px),#6366f1 calc(100% - 14px))"></span><span style="position:absolute;top:50%;left:-10px;right:-10px;height:2px;margin-top:-1px;background:linear-gradient(90deg,#6366f1 0 14px,transparent 14px calc(100% - 14px),#6366f1 calc(100% - 14px))"></span></div>`,
 });
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Tela cheia: o mapa se ajusta ao tamanho novo e a roda do mouse passa a dar zoom direto */
+function AjustarTela({ cheia }: { cheia: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    const t = setTimeout(() => map.invalidateSize(), 60);
+    if (cheia) map.scrollWheelZoom.enable(); else map.scrollWheelZoom.disable();
+    return () => clearTimeout(t);
+  }, [map, cheia]);
+  return null;
+}
 
 function IrPara({ p, n }: { p: Pt | null; n: number }) {
   const map = useMap();
@@ -153,6 +164,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   /** Elemento novo esperando nome (e, se em cima de um cabo, qual trecho ele parte) */
+  /** Mapa em tela cheia (melhor para desenhar); Esc sai */
+  const [cheia, setCheia] = useState(false);
+  useEffect(() => {
+    if (!cheia) return;
+    const t = (e: KeyboardEvent) => { if (e.key === "Escape") setCheia(false); };
+    window.addEventListener("keydown", t);
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", t); document.body.style.overflow = ""; };
+  }, [cheia]);
   const [novo, setNovo] = useState<{ tipo: TipoElementoRota; p: Pt; nome: string; codigo: string; equip: string; equipDio?: string; noCabo?: { chave: string; t: number } } | null>(null);
   /** Cabo sendo desenhado: caixas por onde passa, as curvas de cada trecho e as do trecho atual */
   const [desenho, setDesenho] = useState<{ caminho: string[]; trechos: Pt[][]; atual: Pt[] } | null>(null);
@@ -679,12 +699,13 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   );
 
   return (
-    <div data-anim={modoAnim} className="relative isolate h-[min(76vh,720px)] overflow-hidden rounded-xl border border-gray-200">
+    <div data-anim={modoAnim} className={cheia ? "fixed inset-0 z-[1000] isolate overflow-hidden bg-white" : "relative isolate h-[min(76vh,720px)] overflow-hidden rounded-xl border border-gray-200"}>
       <style>{CSS_MODO_ANIMACAO}</style>
       <MapContainer center={pts[0] ?? [-28.68, -49.37]} zoom={15} scrollWheelZoom={false} doubleClickZoom={false} zoomControl={false}
         className={`h-full w-full z-0 [&_.leaflet-interactive]:outline-none ${ferr !== "navegar" ? "cursor-crosshair [&_.leaflet-grab]:cursor-crosshair" : ""}`}>
         <CamadaBase camada={camada} />
-        <ZoomComCtrl />
+        {!cheia && <ZoomComCtrl />}
+        <AjustarTela cheia={cheia} />
         <ZoomControl position="bottomright" />
         <Cliques onClicar={clicarMapa} />
         <Enquadrar pts={pts} />
@@ -827,6 +848,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <button type="button" onClick={() => setVerClientes((v) => !v)} title="Casas dos clientes e o drop até a CTO"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${verClientes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Home className="h-3.5 w-3.5" /> Clientes
+          </button>
+          <button type="button" onClick={() => setCheia((v) => !v)} title={cheia ? "Sair da tela cheia (Esc)" : "Tela cheia: mais espaço para desenhar (a roda do mouse dá zoom)"}
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${cheia ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
+            {cheia ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />} {cheia ? "Sair" : "Tela cheia"}
           </button>
         </div>
         <div className="pointer-events-auto relative flex items-start gap-1.5">
