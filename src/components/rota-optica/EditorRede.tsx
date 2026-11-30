@@ -215,7 +215,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
   const elementosTodos = useMemo(() => caixas.filter((c) => c.tipo && c.lat !== undefined && c.lon !== undefined && !c.predio_id), [caixas]);
   const elDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
-  const tiposCabo = useMemo(() => catalogo.filter((i) => i.categoria === "cabo" && (i.capacidade ?? 0) > 1), [catalogo]);
+  /** Tipos de cabo para desenhar: os de rede e o Flat (drop de 1 fibra); o cordão óptico fica de fora (é da estação) */
+  const tiposCabo = useMemo(() => catalogo.filter((i) => i.categoria === "cabo" && ((i.capacidade ?? 0) > 1 || i.construcao === "Flat")), [catalogo]);
   const desenhados = useMemo(() => cabos.filter((c) => c.caminho && c.caminho.length >= 2), [cabos]);
   /** Estação: cada DIO ligado por cordão a uma OLT (ou a até 40 m dela) fica junto dela no mapa. DIO → OLT */
   const estacaoDe = useMemo(() => {
