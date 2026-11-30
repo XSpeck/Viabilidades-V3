@@ -10,7 +10,8 @@ import { GripHorizontal, Minus, PanelRightClose, PanelRightOpen, Square, X } fro
 // =====================
 
 const DockCtx = createContext<HTMLElement | null>(null);
-let zGlobal = 100;
+/** Acima do mapa em tela cheia (z 1000) e abaixo dos diálogos de confirmação (z 5000) */
+let zGlobal = 1100;
 
 /** Envolve a tela: guarda a coluna lateral onde ficam as janelas fixadas. */
 export function JanelasProvider({ children }: { children: ReactNode }) {
@@ -21,7 +22,7 @@ export function JanelasProvider({ children }: { children: ReactNode }) {
       <aside
         ref={setDock}
         aria-label="Janelas fixadas"
-        className="fixed top-3 right-3 bottom-3 w-[min(380px,calc(100vw-24px))] z-[90] overflow-y-auto space-y-3 empty:hidden rounded-xl"
+        className="fixed top-3 right-3 bottom-3 w-[min(380px,calc(100vw-24px))] z-[1090] overflow-y-auto space-y-3 empty:hidden rounded-xl"
       />
     </DockCtx.Provider>
   );
