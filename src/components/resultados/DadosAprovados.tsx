@@ -5,6 +5,15 @@ import { Check, Copy } from "lucide-react";
 import { ehUtp, foiAprovado } from "@/lib/statusViabilizacao";
 import type { Viabilizacao } from "@/types";
 import { Caixa } from "@/components/comum/ui";
+import { locationToPlusCode } from "@/lib/pluscode";
+
+/** Localização do cliente: o Plus Code e, se foi gravada em coordenadas, as coordenadas também */
+function localCliente(r: Viabilizacao): string | undefined {
+  const l = r.plus_code_cliente?.trim();
+  if (!l) return undefined;
+  const pc = locationToPlusCode(l);
+  return pc && pc !== l ? `${pc} (${l})` : l;
+}
 
 /** Linhas da viabilidade aprovada: CTO (casa e condomínio) ou CDOI (prédio) */
 function linhas(r: Viabilizacao): [string, string | number | undefined][] {
@@ -13,6 +22,7 @@ function linhas(r: Viabilizacao): [string, string | number | undefined][] {
       ["CDOI", r.cdoi],
       ["OLT", r.olt],
       ["Prédio", r.predio_ftta],
+      ["Localização cliente", localCliente(r)],
       ["Portas", r.portas_disponiveis],
       ["Média RX", r.media_rx ? `${r.media_rx} dBm` : undefined],
       ["Obs", r.observacoes],
@@ -24,6 +34,7 @@ function linhas(r: Viabilizacao): [string, string | number | undefined][] {
     ["Portas", r.portas_disponiveis],
     ["Menor RX", r.menor_rx ? `${r.menor_rx} dBm` : undefined],
     ["Distância", r.distancia_cliente],
+    ["Localização cliente", localCliente(r)],
     ["Localização CTO", r.localizacao_caixa],
     ["Obs", r.observacoes],
   ];
