@@ -73,6 +73,19 @@ describe("sinal da rede livre", () => {
     expect(s.caixas.has("PT:6")).toBe(false);
   });
 
+  it("prumada: o mesmo cabo sangra a F3 na 1ª caixa e leva a F4 até a 2ª", () => {
+    const hub = { splitters: [spl("s1", "1:8", { fibra: { cabo: CB2, fibra: 2 } }, { 1: { cabo: CB3, fibra: 3 }, 2: { cabo: CB3, fibra: 4 } })] };
+    const ctoA = { splitters: [spl("s1", "1:8", { fibra: { cabo: CB3, fibra: 3, lado_cabo: "ant" } })] };
+    const { elementos, cabos } = rede({ hub, ctoA });
+    elementos[5] = { ...elementos[5], splitters: [spl("s1", "1:8", { fibra: { cabo: CB3, fibra: 4 } })] };
+    const s = calcularSinal(elementos, cabos);
+    expect(s.caixas.has("PT:5")).toBe(true);
+    expect(s.caixas.has("PT:6")).toBe(true);
+    expect(s.trechos.has("CB-000004|3|1")).toBe(false);
+    expect(s.trechos.has("CB-000004|4|1")).toBe(true);
+    expect(s.conflitos).toEqual([]);
+  });
+
   it("splitter de 2º nível soma as duas perdas", () => {
     const hub = { splitters: [
       spl("s1", "1:2", { fibra: { cabo: CB2, fibra: 2 } }),

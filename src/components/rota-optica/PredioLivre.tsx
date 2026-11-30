@@ -7,7 +7,7 @@
 // =====================
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Network, Plus, Trash2 } from "lucide-react";
-import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede } from "@/lib/cabosRede";
+import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
 import { excluirCaixa, idCaixa, portasFinais, portasPara, salvarCaixa, type CaixaRede } from "@/lib/caixasRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
@@ -43,7 +43,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   const [modoAnim] = useModoAnimacao();
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
-  const [nova, setNova] = useState({ bloco: "", andar: 0, nome: "", relacao: "1:8", tipoCabo: "" });
+  const [nova, setNova] = useState({ bloco: "", andar: 0, nome: "", relacao: "1:8", tipoCabo: "", seguir: "", fibra: 0 });
   /** CDOI escolhida no desenho (clicar num andar ajusta até onde ela atende) */
   const [selCdoi, setSelCdoi] = useState<string | null>(null);
 
@@ -57,6 +57,11 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
 
   const cdois = useMemo(() => caixas.filter((c) => c.predio_id === predio.chave), [caixas, predio.chave]);
   const tiposCabo = catalogo.filter((i) => i.categoria === "cabo" && (i.capacidade ?? 0) >= 1);
+  /** Cabos internos do prédio (saem do prédio e passam pelas CDOIs): uma prumada pode atender várias CDOIs */
+  const internos = cabos.filter((c) => c.caminho?.[0] === predio.chave && c.caminho.slice(1).every((k) => cdois.some((x) => x.chave === k)));
+  /** Fibras já usadas por splitters das CDOIs num cabo interno */
+  const usadasNo = (c: CaboRede) => new Set(cdois.flatMap((x) => (x.splitters ?? []).map((sp) => sp.entrada.fibra).filter((f) => f && chaveCabo(f.cabo) === chaveCabo(c.nome)).map((f) => f!.fibra)));
+  const livreNo = (c: CaboRede) => { const u = usadasNo(c); for (let f = 1; f <= (c.capacidade ?? 1); f++) if (!u.has(f)) return f; return 0; };
   if (!dados) return <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>;
   const blocoNovo = nova.bloco || dados.blocos[0]?.id || "";
 
@@ -79,6 +84,8 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   async function adicionarCdoi() {
     if (!dados) return;
     setErro(null);
+    const seguir = internos.find((c) => c.chave === nova.seguir);
+    if (seguir) { await seguirCabo(seguir); return; }
     const tipo = tiposCabo.find((t) => t.id === nova.tipoCabo) ?? tiposCabo.find((t) => t.capacidade === 1) ?? tiposCabo[0];
     if (!tipo?.capacidade) { setErro("Cadastre um tipo de cabo (Mais ▾ → Cadastros) para o cabo interno."); return; }
     if (!blocoNovo) { setErro("Crie um bloco antes."); return; }
@@ -108,15 +115,73 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
     }
   }
 
+  /** CDOI nova no mesmo cabo interno (prumada): o cabo segue da última CDOI até ela; a de antes vira sangria */
+  async function seguirCabo(c: CaboRede) {
+    if (!dados || !blocoNovo) return;
+    const fibra = nova.fibra || livreNo(c);
+    if (!fibra || fibra > (c.capacidade ?? 1)) { setErro(`O ${c.nome} não tem fibra livre.`); return; }
+    if (usadasNo(c).has(fibra)) { setErro(`A fibra ${fibra} desse cabo já alimenta outra CDOI.`); return; }
+    setGravando(true);
+    try {
+      const codigo = proximoCodigoElemento(caixas.map((x) => x.codigo));
+      const nome = nova.nome.trim() || `CDOI ${rotuloAndarCurto(nova.andar)} ${dados.blocos.find((b) => b.id === blocoNovo)?.nome ?? ""}`.trim();
+      const chave = `PT:${codigo}`;
+      const ultima = c.caminho!.at(-1)!;
+      const andarUltima = dados.pontos.find((o) => o.chave === ultima)?.andar ?? 0;
+      const metros = 3 + Math.abs(nova.andar - andarUltima) * 3;
+      const cabo = await salvarCabo({ ...c, caminho: [...c.caminho!, chave], trechos: [...(c.trechos ?? []), { pontos: [], metros, mesmo_poste: true }], atualizado_por: usuario });
+      onCabo(cabo);
+      // a CDOI que era a ponta agora fica no meio do cabo: o splitter dela sangra a fibra do lado de onde o cabo chega
+      const ant = cdois.find((x) => x.chave === ultima);
+      if (ant?.splitters?.some((sp) => sp.entrada.fibra && chaveCabo(sp.entrada.fibra.cabo) === chaveCabo(c.nome) && !sp.entrada.fibra.lado_cabo)) {
+        onCaixa(await salvarCaixa({
+          ...ant,
+          splitters: ant.splitters.map((sp) => (sp.entrada.fibra && chaveCabo(sp.entrada.fibra.cabo) === chaveCabo(c.nome) && !sp.entrada.fibra.lado_cabo ? { ...sp, entrada: { fibra: { ...sp.entrada.fibra, lado_cabo: "ant" as const } } } : sp)),
+          atualizado_por: usuario,
+        }));
+      }
+      const cx = await salvarCaixa({
+        chave, nome, tipo: "cdoi", codigo, lat: predio.lat, lon: predio.lon, predio_id: predio.chave, portas: [],
+        splitters: [{ id: "s1", relacao: nova.relacao, entrada: { fibra: { cabo: c.nome, fibra } }, portas: portasPara(nova.relacao, []) }],
+        atualizado_por: usuario,
+      });
+      onCaixa(cx);
+      const b = dados.blocos.find((x) => x.id === blocoNovo)!;
+      await gravar({ ...dados, pontos: [...dados.pontos, { id: novoId(), chave, nome, bloco: b.id, andar: nova.andar, atende_de: nova.andar, atende_ate: nova.andar }] });
+      setNova({ ...nova, nome: "", fibra: 0 });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível criar a CDOI.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
   async function tirarCdoi(chave: string) {
     if (!dados) return;
     const c = caixas.find((x) => x.chave === chave);
-    if (!(await confirmar(`Tirar a ${c?.nome ?? "CDOI"} do prédio? Ela, o cabo interno dela e os clientes nas portas somem.`, { ok: "Tirar", perigo: true }))) return;
+    if (!(await confirmar(`Tirar a ${c?.nome ?? "CDOI"} do prédio? Ela e os clientes nas portas somem; o cabo interno some só se for só dela.`, { ok: "Tirar", perigo: true }))) return;
     setGravando(true);
     try {
       for (const cb of cabos.filter((x) => x.caminho?.includes(chave))) {
-        await excluirCabo(cb.id);
-        onCaboFora(cb.chave);
+        const cam = cb.caminho!;
+        const i = cam.indexOf(chave);
+        const outras = cam.filter((k, j) => j > 0 && k !== chave);
+        if (cam[0] !== predio.chave || !outras.length) { await excluirCabo(cb.id); onCaboFora(cb.chave); continue; }
+        // cabo da prumada: a CDOI sai do caminho e os metros dos dois lados se somam
+        const tr: TrechoCaboRede[] = [...(cb.trechos ?? cam.slice(1).map(() => ({ pontos: [] })))];
+        if (i === cam.length - 1) tr.pop();
+        else tr.splice(i - 1, 2, { pontos: [], metros: (tr[i - 1]?.metros ?? 0) + (tr[i]?.metros ?? 0), mesmo_poste: true });
+        const novoCam = cam.filter((k) => k !== chave);
+        onCabo(await salvarCabo({ ...cb, caminho: novoCam, trechos: tr, atualizado_por: usuario }));
+        // a nova ponta não é mais do meio: a sangria dela vira entrada normal
+        const ponta = cdois.find((x) => x.chave === novoCam.at(-1));
+        if (i === cam.length - 1 && ponta?.splitters?.some((sp) => sp.entrada.fibra?.lado_cabo && chaveCabo(sp.entrada.fibra.cabo) === chaveCabo(cb.nome))) {
+          onCaixa(await salvarCaixa({
+            ...ponta,
+            splitters: ponta.splitters.map((sp) => (sp.entrada.fibra?.lado_cabo && chaveCabo(sp.entrada.fibra.cabo) === chaveCabo(cb.nome) ? { ...sp, entrada: { fibra: { cabo: sp.entrada.fibra.cabo, fibra: sp.entrada.fibra.fibra } } } : sp)),
+            atualizado_por: usuario,
+          }));
+        }
       }
       await excluirCaixa(idCaixa(chave));
       onCaixaFora(chave);
@@ -146,9 +211,12 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
 
   /** Sinal da CDOI: quem acende e a potência que chega nela */
   const sinalDa = (chave: string) => {
-    const cb = cabos.find((x) => x.caminho?.[1] === chave && x.caminho[0] === predio.chave);
+    const cx = cdois.find((x) => x.chave === chave);
+    const ent = cx?.splitters?.[0]?.entrada.fibra;
+    const cb = ent ? cabos.find((x) => chaveCabo(x.nome) === chaveCabo(ent.cabo)) : cabos.find((x) => x.caminho?.[1] === chave && x.caminho[0] === predio.chave);
+    const i = cb?.caminho?.indexOf(chave) ?? -1;
     const pon = [...(sinal.caixas.get(chave) ?? [])][0];
-    const pot = cb ? sinal.trechos.get(`${chaveCabo(cb.nome)}|1|0`)?.pot : undefined;
+    const pot = cb && i > 0 ? sinal.trechos.get(`${chaveCabo(cb.nome)}|${ent?.fibra ?? 1}|${i - 1}`)?.pot : undefined;
     return { pon, pot };
   };
 
@@ -245,13 +313,28 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
           <select value={nova.relacao} onChange={(e) => setNova({ ...nova, relacao: e.target.value })} className="rounded border px-1.5 py-1" title="Splitter da CDOI">
             {RELACOES_SPLITTER.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
-          <select value={nova.tipoCabo} onChange={(e) => setNova({ ...nova, tipoCabo: e.target.value })} className="rounded border px-1.5 py-1" title="Cabo interno do prédio até a CDOI">
-            <option value="">Cabo interno…</option>
-            {tiposCabo.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.capacidade}F</option>)}
+          <select value={nova.seguir} onChange={(e) => setNova({ ...nova, seguir: e.target.value, fibra: 0 })} className="rounded border px-1.5 py-1" title="Cabo novo só desta CDOI, ou o mesmo cabo que já passa por outra CDOI (prumada)">
+            <option value="">Cabo interno novo</option>
+            {internos.map((c) => <option key={c.chave} value={c.chave}>Seguir o {c.capacidade} FO depois da {cdois.find((x) => x.chave === c.caminho!.at(-1))?.nome ?? "última CDOI"}</option>)}
           </select>
+          {!nova.seguir ? (
+            <select value={nova.tipoCabo} onChange={(e) => setNova({ ...nova, tipoCabo: e.target.value })} className="rounded border px-1.5 py-1" title="Cabo interno do prédio até a CDOI">
+              <option value="">Tipo de cabo…</option>
+              {tiposCabo.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.capacidade}F</option>)}
+            </select>
+          ) : (() => {
+            const c = internos.find((x) => x.chave === nova.seguir);
+            if (!c) return null;
+            const u = usadasNo(c);
+            return (
+              <select value={nova.fibra || livreNo(c)} onChange={(e) => setNova({ ...nova, fibra: +e.target.value })} className="rounded border px-1.5 py-1" title="Fibra do cabo que alimenta o splitter desta CDOI">
+                {Array.from({ length: c.capacidade ?? 1 }, (_, k) => k + 1).map((f) => <option key={f} value={f} disabled={u.has(f)}>F{String(f).padStart(2, "0")}{u.has(f) ? " (em uso)" : ""}</option>)}
+              </select>
+            );
+          })()}
           <button type="button" disabled={gravando} onClick={() => void adicionarCdoi()} className="rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">{gravando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Colocar"}</button>
         </div>
-        <p className="text-slate-500">A CDOI ganha um cabo interno saindo do prédio, e o splitter dela já recebe a fibra 1 desse cabo. Falta só fundir, no Unifilar do prédio, a fibra que chega da rua nesse cabo.</p>
+        <p className="text-slate-500">Cabo novo: a CDOI ganha um cabo interno saindo do prédio, e o splitter dela recebe a fibra 1. Seguir um cabo: o mesmo cabo continua da última CDOI até esta (ex.: 6 FO, F1 sangrada no T e F2 no 4º andar); as outras fibras passam direto. Falta só fundir, no Unifilar do prédio, as fibras da rua nesse cabo.</p>
         {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(predio.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir o prédio no Unifilar</button>}
       </div>
     </div>
