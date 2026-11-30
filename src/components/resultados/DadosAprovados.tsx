@@ -46,10 +46,20 @@ export default function DadosAprovados({ r }: { r: Viabilizacao }) {
 
   const finalizado = r.status === "finalizado";
   if (r.status === "rejeitado" || (finalizado && r.motivo_rejeicao && !ehUtp(r))) {
-    return <Caixa tom="vermelho" titulo="Sem viabilidade"><p>{r.motivo_rejeicao ?? "Não temos projeto neste ponto."}</p></Caixa>;
+    return (
+      <Caixa tom="vermelho" titulo="Sem viabilidade">
+        <p>{r.motivo_rejeicao ?? "Não temos projeto neste ponto."}</p>
+        {localCliente(r) && <p className="text-xs"><span className="text-gray-500">Localização cliente:</span> <span className="font-medium">{localCliente(r)}</span></p>}
+      </Caixa>
+    );
   }
   if ((r.status === "utp" || (finalizado && ehUtp(r))) && !r.status_instalacao) {
-    return <Caixa tom="roxo" titulo="Atendemos via UTP"><p>Esta área é atendida por cabo de rede (UTP).</p></Caixa>;
+    return (
+      <Caixa tom="roxo" titulo="Atendemos via UTP">
+        <p>Esta área é atendida por cabo de rede (UTP).</p>
+        {localCliente(r) && <p className="text-xs"><span className="text-gray-500">Localização cliente:</span> <span className="font-medium">{localCliente(r)}</span></p>}
+      </Caixa>
+    );
   }
   // Aprovado direto (sem passar pela estrutura do prédio)
   if (!foiAprovado(r) || r.status_predio || ehUtp(r)) return null;
