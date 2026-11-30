@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { confirmar } from "@/lib/dialogo";
 import { getPrediosAtendidos, createPredioAtendido, updatePredioAtendido, deletePredioAtendido, deleteAllPrediosAtendidos, batchCreatePrediosAtendidos } from "@/lib/firestore";
 import type { PredioAtendido } from "@/types";
 import { Loader2, Upload, AlertTriangle, Plus, Pencil, Trash2 as TrashIcon, Building2, Search } from "lucide-react";
@@ -98,6 +99,7 @@ export default function GerenciarPrediosAtendidos() {
 
   async function handleImportCSV() {
     if (!csvPreview) return;
+    if (csvPreview.replace && !(await confirmar(`Substituir a lista: os ${items.length} prédio(s) atendidos de hoje são apagados e ficam só os ${csvPreview.items.length} do arquivo. Não dá para desfazer.`, { titulo: "Substituir prédios atendidos", ok: "Apagar e importar", perigo: true }))) return;
     setImporting(true);
     setImportProgress({ done: 0, total: csvPreview.items.length });
     setImportResult(null);

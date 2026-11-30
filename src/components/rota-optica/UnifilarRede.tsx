@@ -981,7 +981,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         {pendentes > 0 && (
           <>
             <button type="button" disabled={!hist.length} onClick={() => { setEds(hist[hist.length - 1]); setHist((h) => h.slice(0, -1)); }} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300 disabled:opacity-40"><Undo2 className="h-3.5 w-3.5" /> Desfazer</button>
-            <button type="button" onClick={() => { setEds({}); setHist([]); setAtds({}); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300">Descartar</button>
+            <button type="button" onClick={async () => { if (!(await confirmar(`Descartar as mudanças de ${pendentes} caixa(s) ainda não salvas? Não dá para desfazer.`, { ok: "Descartar", perigo: true }))) return; setEds({}); setHist([]); setAtds({}); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300">Descartar</button>
             <button type="button" disabled={salvando} onClick={() => void salvar()} className="flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-semibold text-white disabled:opacity-60">
               {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Salvar{sujas.length ? ` ${sujas.length} caixa${sujas.length !== 1 ? "s" : ""}` : ""}
             </button>

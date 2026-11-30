@@ -19,6 +19,7 @@ import EtiquetaCabo from "@/components/rota-optica/EtiquetaCabo";
 import { registrarCapacidadesCabos } from "@/lib/rotaOptica";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { listarPredios } from "@/lib/prediosRede";
+import VerificarDados from "@/components/rota-optica/VerificarDados";
 import { listarClientes, type ClienteRede } from "@/lib/clientesRede";
 import ClientesRede from "@/components/rota-optica/ClientesRede";
 import { apagarRedeDesenhada, contarRedeDesenhada } from "@/lib/redeLivre";
@@ -28,7 +29,7 @@ import CadastroEquipamentos from "@/components/rota-optica/CadastroEquipamentos"
 import { Janela, JanelasProvider } from "@/components/rota-optica/Janelas";
 import { IconeCabo, IconeElemento } from "@/components/rota-optica/IconesRede";
 import { tipoVisual, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
-import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, Pencil, Route, Trash2, Users, X, Zap } from "lucide-react";
+import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, Pencil, Route, ShieldCheck, Trash2, Users, X, Zap } from "lucide-react";
 import ComoFunciona from "@/components/rota-optica/ComoFunciona";
 import PredioLivre from "@/components/rota-optica/PredioLivre";
 
@@ -89,6 +90,8 @@ export default function RotaOpticaPage() {
   /** Janela do prédio (blocos, andares e CDOIs) */
   const [predioAberto, setPredioAberto] = useState<{ chave: string; x: number; y: number } | null>(null);
   const abrirPredio = (chave: string) => setPredioAberto({ chave, x: Math.max(8, (window.innerWidth - 720) / 2), y: 60 });
+  /** Janela "Verificar dados" (só leitura) */
+  const [verificar, setVerificar] = useState<{ x: number; y: number } | null>(null);
   /** Janela "Como funciona" */
   const [ajuda, setAjuda] = useState<{ x: number; y: number } | null>(null);
   /** Rede livre: o sinal sai das portas PON e segue as ligações das caixas (nada disso é gravado) */
@@ -212,6 +215,13 @@ export default function RotaOpticaPage() {
                 </button>
                 <button
                   type="button"
+                  onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setVerificar({ x: Math.max(8, (window.innerWidth - 640) / 2), y: 72 }); }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50"
+                >
+                  <ShieldCheck className="w-4 h-4 text-amber-600" /> Verificar dados
+                </button>
+                <button
+                  type="button"
                   onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; void comecarRedeNova(); }}
                   className="flex w-full items-center gap-2 border-t border-gray-100 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
                 >
@@ -263,6 +273,20 @@ export default function RotaOpticaPage() {
             onCaboFora={(k) => setCabos((l) => l.filter((x) => x.chave !== k))}
             onAbrirNoUnifilar={(k) => { setPredioAberto(null); abrirNoUnifilar(k); }}
           />
+        </Janela>
+      )}
+
+      {verificar && (
+        <Janela
+          inicial={verificar}
+          largura={Math.min(640, typeof window !== "undefined" ? window.innerWidth - 16 : 640)}
+          titulo="Verificar dados"
+          subtitulo="Restos sem dono no banco da rede (só leitura)"
+          icone={<ShieldCheck className="w-5 h-5" />}
+          corBarra="bg-amber-700"
+          onFechar={() => setVerificar(null)}
+        >
+          <VerificarDados caixas={caixas} cabos={cabos} clientes={clientes} onAbrirNoUnifilar={(k) => { setVerificar(null); abrirNoUnifilar(k); }} />
         </Janela>
       )}
 
