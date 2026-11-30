@@ -342,7 +342,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const fusCto = temSpl && m.ligacoes.some((l) => l.tipo === "fusao" || l.tipo === "perna");
     // sem fusão na CTO, a bandeja some (fora do modo editar) e a coluna das ONTs fica no lugar dela
     const semBandeja = temSpl && (tipoCx === "cto" || tipoCx === "cdoi") && !fusCto && modo !== "editar";
-    const MID = temSpl ? 470 + (comOnt ? (semBandeja ? 30 : ONT_W + 40) : 0) : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
+    const MID0 = temSpl ? 470 + (comOnt ? (semBandeja ? 30 : ONT_W + 40) : 0) : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
+    // tamanho da caixa ajustado pela alça do canto: a largura a mais afasta os cabos que saem; a altura dá espaço embaixo
+    const tam = off(chave, "tam");
+    const MID = Math.max(Math.round(MID0 * 0.6), MID0 + tam.dx);
     const xE = X0 + 12, xD = X0 + 12 + BW + MID - (semColE ? BW + 20 : 0);
     const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
     const itens: Painel[] = [];
@@ -517,7 +520,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const x0 = Math.min(X0, ...itens.map((q) => q.x - 12));
     const y0 = Math.min(T, ...itens.map((q) => q.y - 44));
     const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
-    const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
+    const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12)) + Math.max(0, tam.dy);
     const lay = layoutDe(chave);
     caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
@@ -1029,6 +1032,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       <title>Fechar esta caixa</title>
                       <circle cx={cx.x + cx.w - 14} cy={cx.y + 15} r={8} fill="#00000033" />
                       <path d={`M${cx.x + cx.w - 18} ${cx.y + 11} l8 8 M${cx.x + cx.w - 10} ${cx.y + 11} l-8 8`} stroke="#fff" strokeWidth={1.6} />
+                    </g>
+                    <g {...arrastavel(cx.chave, "tam")} className="cursor-nwse-resize">
+                      <title>Arraste para mudar o tamanho da caixa (Reorganizar volta ao automático)</title>
+                      <rect x={cx.x + cx.w - 22} y={cx.y + cx.h - 22} width={22} height={22} fill="transparent" />
+                      <path d={`M${cx.x + cx.w - 5} ${cx.y + cx.h - 15} L${cx.x + cx.w - 15} ${cx.y + cx.h - 5} M${cx.x + cx.w - 5} ${cx.y + cx.h - 10} L${cx.x + cx.w - 10} ${cx.y + cx.h - 5}`} stroke={COR_TIPO[t] ?? "#94a3b8"} strokeWidth={1.8} strokeLinecap="round" />
                     </g>
 
                     {([[cx.bandeja, cx.bandejaEnt ? "BANDEJA DE SAÍDA" : "BANDEJA DE EMENDAS"], [cx.bandejaEnt, "BANDEJA DE ENTRADA"]] as const).map(([b, titulo]) => b && (
