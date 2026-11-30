@@ -46,12 +46,15 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
   const largura = (b: BlocoPredio) => LADO + aptosDe(b) * JAN + POCO;
   const xs: number[] = [];
   let x = ESQ;
-  for (const b of blocos) { xs.push(x); x += largura(b) + GAP; }
+  /** Espaço depois do bloco: cabe a subida de cada CDOI por fora e o selo de dBm, sem invadir o vizinho */
+  const gapDe = (b: BlocoPredio) => Math.max(GAP, 46 + predio.pontos.filter((o) => o.bloco === b.id).length * 3);
+  for (const b of blocos) { xs.push(x); x += largura(b) + gapDe(b); }
   const maxAndar = Math.max(1, ...blocos.map((b) => b.andares));
   const maxSub = Math.max(0, ...blocos.map((b) => b.subsolos));
   const chao = TOPO + (maxAndar + 1) * FH;
   const W = x + 10;
-  const H = chao + maxSub * FH + 56;
+  // os cabos pelo chão ficam um embaixo do outro: o desenho cresce para caber todos
+  const H = chao + maxSub * FH + 56 + Math.max(0, predio.pontos.length * 3 - 24);
   /** Topo do andar a (térreo = 0; subsolos abaixo do chão) */
   const yAndar = (a: number) => (a >= 0 ? chao - (a + 1) * FH : chao + (-a - 1) * FH);
   const meio = (a: number) => yAndar(a) + FH / 2;
@@ -76,7 +79,9 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
     doBloco.forEach((o, k) => ordemFio.set(o.id, k));
     nFios.set(b.id, doBloco.length);
   }
-  const ordemGeral = new Map([...predio.pontos].sort((a, c) => a.andar - c.andar).map((o, k) => [o.id, k]));
+  // pelo chão: blocos mais longe passam por baixo dos mais perto (não cruzam as subidas deles)
+  const biDe = (o: PontoPredio) => blocos.findIndex((b) => b.id === o.bloco);
+  const ordemGeral = new Map([...predio.pontos].sort((a, c) => biDe(a) - biDe(c) || a.andar - c.andar).map((o, k) => [o.id, k]));
   /** x do cabo de cada CDOI e onde começa o selo de dBm (depois dos cabos) */
   const xFio = (o: PontoPredio, px: number) => px + 13 + (ordemFio.get(o.id) ?? 0) * FIO;
   const xSelo = (o: PontoPredio, px: number) => px + 16 + (nFios.get(o.bloco) ?? 1) * FIO;
@@ -166,7 +171,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
                   <title>{`${b.nome} · ${a === 0 ? "Térreo" : sub ? `Subsolo ${-a}` : `${a}º andar`}${quem ? ` · atendido pela ${quem.nome}` : " · sem CDOI"}`}</title>
                   <rect x={x0} y={y} width={lt} height={FH} fill={sub ? "#475569" : "url(#dp-fachada)"} stroke="#94a3b8" strokeWidth={0.5} />
                   {/* faixa da CDOI que atende o andar */}
-                  {quem && <rect x={x0} y={y} width={3} height={FH} fill={iq!.cor} />}
+                  {quem && <rect x={x0} y={y} width={3} height={FH} fill={iq!.corFibra ?? iq!.cor} />}
                   <text x={x0 + LADO / 2} y={y + FH / 2 + 3} fontSize={7.5} fontWeight={700} textAnchor="middle" fill={sub ? "#e2e8f0" : "#64748b"}>{rotuloAndarCurto(a)}</text>
                   {a === 0 ? (
                     <>
@@ -218,7 +223,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
         const alguma = predio.pontos.map(info).find((i) => i.aceso);
         // um fio por fibra que chega da rua, lado a lado, cada um na cor dele
         const fios = fibrasRua?.length ? fibrasRua : [{ hex: alguma ? alguma.cor : "#94a3b8", rotulo: "", aceso: !!alguma }];
-        const n = fios.length, passo = 2.6;
+        const n = fios.length, passo = n > 8 ? 1.6 : 2.6;
         const caminho = (o: number) => `M0 ${chao - 5 + o} H${ESQ - 12 - o} V${yDg + o} H${xDg - 11}`;
         const d = caminho(0);
         return (
@@ -226,7 +231,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
             <path d={d} fill="none" stroke="#0f172a" strokeWidth={4 + n * passo} strokeLinejoin="round" strokeLinecap="round" />
             {fios.map((f, k) => {
               const o = (k - (n - 1) / 2) * passo;
-              return <path key={k} d={caminho(o)} fill="none" stroke={f.hex} strokeWidth={n > 1 ? 2 : 2.4} strokeLinejoin="round" strokeDasharray={f.aceso ? undefined : "4 3"} opacity={f.aceso ? 1 : 0.6}><title>{f.rotulo ? `${f.rotulo}${f.aceso ? " com sinal" : " sem sinal"}` : ""}</title></path>;
+              return <path key={k} d={caminho(o)} fill="none" stroke={f.hex} strokeWidth={n > 8 ? 1.3 : n > 1 ? 2 : 2.4} strokeLinejoin="round" strokeDasharray={f.aceso ? undefined : "4 3"} opacity={f.aceso ? 1 : 0.6}><title>{f.rotulo ? `${f.rotulo}${f.aceso ? " com sinal" : " sem sinal"}` : ""}</title></path>;
             })}
             {alguma && corre && [0, 1, 2].map((k) => (
               <circle key={k} r={2.4} fill="#fff">
@@ -234,7 +239,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
               </circle>
             ))}
             {fibrasRua && fibrasRua.length > 0 && (
-              <text x={6} y={chao + 12 + (n * passo) / 2} fontSize={7} fontWeight={800} fill="#fff">{fibrasRua.map((f) => f.rotulo).join(" · ")}</text>
+              <text x={6} y={chao + 12 + (n * passo) / 2} fontSize={7} fontWeight={800} fill="#fff">{fibrasRua.length > 4 ? `${fibrasRua[0].rotulo}–${fibrasRua[fibrasRua.length - 1].rotulo} · ${fibrasRua.length} fibras` : fibrasRua.map((f) => f.rotulo).join(" · ")}</text>
             )}
           </g>
         );
@@ -248,6 +253,8 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
         const lw = xs[p.bi] + LADO + aptosDe(blocos[p.bi]) * JAN;
         // o cabo sai pela direita do DG, sobe por fora (à direita da CDOI) e entra nela pela direita, no andar dela
         const xf = xFio(o, p.x), yh = yDg - 4 + (ordemGeral.get(o.id) ?? 0) * FIO;
+        /** cor da fibra que alimenta a CDOI: cabo, prumada e ramais na mesma cor (o selo de dBm fica na cor do nível) */
+        const cf = io.corFibra ?? io.cor;
         const de = Math.min(o.atende_de, o.atende_ate), ate = Math.max(o.atende_de, o.atende_ate);
         const subida = `M${xDg + 11} ${yh} H${xf} V${p.y} H${p.x + 8}`;
         const andares: number[] = [];
@@ -266,15 +273,16 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
               </circle>
             )}
             {/* prumada: sobe/desce pelos andares atendidos */}
-            <line x1={p.x} y1={meio(ate)} x2={p.x} y2={meio(de)} stroke={io.cor} strokeWidth={3} strokeLinecap="round" opacity={0.9} />
+            <line x1={p.x} y1={meio(ate)} x2={p.x} y2={meio(de)} stroke="#0f172a" strokeWidth={4.6} strokeLinecap="round" opacity={0.35} />
+            <line x1={p.x} y1={meio(ate)} x2={p.x} y2={meio(de)} stroke={cf} strokeWidth={3} strokeLinecap="round" opacity={0.95} />
             {andares.map((a, k) => {
               const ramal = `M${p.x} ${p.y} V${meio(a)} H${lw - 2}`;
               return (
                 <g key={a}>
-                  <line x1={p.x} y1={meio(a)} x2={lw - 2} y2={meio(a)} stroke={io.cor} strokeWidth={1} strokeDasharray="2 1.6" opacity={0.85} />
-                  <rect x={p.x - 2.6} y={meio(a) - 2.6} width={5.2} height={5.2} rx={1.2} fill="#fff" stroke={io.cor} strokeWidth={1.2} />
+                  <line x1={p.x} y1={meio(a)} x2={lw - 2} y2={meio(a)} stroke={cf} strokeWidth={1} strokeDasharray="2 1.6" opacity={0.85} />
+                  <rect x={p.x - 2.6} y={meio(a) - 2.6} width={5.2} height={5.2} rx={1.2} fill="#fff" stroke={cf} strokeWidth={1.2} />
                   {io.aceso && corre && (
-                    <circle r={1.7} fill={io.cor} stroke="#fff" strokeWidth={0.6}>
+                    <circle r={1.7} fill={cf} stroke="#0f172a" strokeWidth={0.6}>
                       <animateMotion dur={`${1.6 + Math.abs(a - o.andar) * 0.18}s`} begin={`${(k % 5) * 0.3}s`} repeatCount="indefinite" path={ramal} />
                     </circle>
                   )}
@@ -295,7 +303,7 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
           <g key={`cd${o.id}`} className={onSelecionar ? "cursor-pointer" : undefined} onClick={(e) => { e.stopPropagation(); onSelecionar?.(o.id); }}>
             <title>{`${io.nome}${io.aceso ? ` · ${dbm(io.pot)} dBm` : " · sem sinal"}`}</title>
             {(io.aceso || sel) && (
-              <circle cx={p.x} cy={p.y} r={11} fill="none" stroke={sel ? "#0ea5e9" : io.cor} strokeWidth={2}>
+              <circle cx={p.x} cy={p.y} r={11} fill="none" stroke={sel ? "#0ea5e9" : io.corFibra ?? io.cor} strokeWidth={2}>
                 {mexe && <animate attributeName="r" values="9;15;9" dur="2s" repeatCount="indefinite" />}
                 {mexe && <animate attributeName="opacity" values=".9;0;.9" dur="2s" repeatCount="indefinite" />}
               </circle>
