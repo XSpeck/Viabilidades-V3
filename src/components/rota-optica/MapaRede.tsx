@@ -10,7 +10,7 @@ import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { formatMetros, type RotaOptica, type TipoElementoRota } from "@/lib/rotaOptica";
 import { listarPredios, type PredioRede } from "@/lib/prediosRede";
 import type { CaixaRede } from "@/lib/caixasRede";
-import { semCodigo } from "@/lib/cabosRede";
+import { semCodigo, type CaboRede } from "@/lib/cabosRede";
 import { portaPonDaRota } from "@/lib/arvorePon";
 import {
   analisarRede, COR_NIVEL, COR_OCUPACAO, faixaOcupacao, indicadores, nivelPotencia,
@@ -19,7 +19,7 @@ import {
 import { iconeSvg } from "./IconesRede";
 import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
 import LegendaMapa, { TEMAS, type TemaMapa } from "./mapa/LegendaMapa";
-import PainelMapa, { type AbaPainel, type AlertaMapa, type AlvoMapa } from "./mapa/PainelMapa";
+import PainelMapa, { type AbaPainel, type AlertaMapa, type AlvoMapa, type ReservaMapa } from "./mapa/PainelMapa";
 
 /**
  * Mapa da rede inteira, para análise: temas (tipo, porta PON, potência, ocupação) com legenda,
@@ -29,6 +29,8 @@ import PainelMapa, { type AbaPainel, type AlertaMapa, type AlvoMapa } from "./ma
 interface Props {
   rotas: RotaOptica[];
   caixas?: CaixaRede[];
+  /** Cabos da rede (para a lista de fibras reservadas) */
+  cabos?: CaboRede[];
   onAbrirRota: (id: string) => void;
   /** Abre uma caixa (ou as duas pontas de um cabo) na aba Unifilar */
   onAbrirNoUnifilar?: (chave: string | string[]) => void;
@@ -81,7 +83,7 @@ function Controle({ onLimites, foco, cheia }: { onLimites: (b: L.LatLngBounds) =
   return null;
 }
 
-export default function MapaRede({ rotas, caixas = [], onAbrirRota, onAbrirNoUnifilar }: Props) {
+export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, onAbrirNoUnifilar }: Props) {
   const [pon, setPon] = useState<string>("");
   const [camada, setCamada] = useCamada();
   const [tema, setTema] = usePref<TemaMapa>("rota_mapa_tema", "tipo");
@@ -89,6 +91,14 @@ export default function MapaRede({ rotas, caixas = [], onAbrirRota, onAbrirNoUni
   const [painel, setPainel] = usePref<boolean>("rota_mapa_painel", true);
   const [nomes, setNomes] = useState(false);
   const [aba, setAba] = useState<AbaPainel>("indicadores");
+  /** Fibras marcadas como reserva no Unifilar: onde estão (cabo e caixas das pontas) */
+  const reservas = useMemo<ReservaMapa[]>(() => {
+    const nomeDe = new Map((caixas ?? []).map((c) => [c.chave, c.nome]));
+    return (cabos ?? []).flatMap((c) => c.fibras.filter((f) => f.status === "reservada").map((f) => {
+      const cam = c.caminho ?? [];
+      return { cabo: c.nome, fibra: f.numero, descricao: f.descricao, caixas: cam, nomes: cam.map((k) => nomeDe.get(k) ?? k) };
+    })).sort((a, b) => a.nomes[0]?.localeCompare(b.nomes[0] ?? "") || a.cabo.localeCompare(b.cabo) || a.fibra - b.fibra);
+  }, [cabos, caixas]);
   const [sel, setSel] = useState<{ tipo: "caixa" | "cabo"; chave: string } | null>(null);
   const [soVisivel, setSoVisivel] = useState(false);
   const [limites, setLimites] = useState<L.LatLngBounds | null>(null);
@@ -280,6 +290,7 @@ export default function MapaRede({ rotas, caixas = [], onAbrirRota, onAbrirNoUni
                 onAbrirRota={onAbrirRota}
                 onAbrirNoUnifilar={onAbrirNoUnifilar}
                 potPon={potPon}
+                reservas={reservas}
               />
             </div>
           )}

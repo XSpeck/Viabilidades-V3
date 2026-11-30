@@ -373,7 +373,7 @@ export default function RotaOpticaPage() {
                 ))}
               </div>
               {mapaModo === "analise" ? (
-                <MapaRede rotas={rotas} caixas={caixas} onAbrirRota={abrirRota} onAbrirNoUnifilar={abrirNoUnifilar} />
+                <MapaRede rotas={rotas} caixas={caixas} cabos={cabos} onAbrirRota={abrirRota} onAbrirNoUnifilar={abrirNoUnifilar} />
               ) : (
               <EditorRede
                 clientes={clientes}

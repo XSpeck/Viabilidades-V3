@@ -12,7 +12,9 @@ import { chaveElemento } from "@/lib/arvorePon";
 import { IconeElemento, IconeCabo } from "../IconesRede";
 import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
 
-export type AbaPainel = "indicadores" | "alertas" | "detalhe";
+export type AbaPainel = "indicadores" | "alertas" | "reservas" | "detalhe";
+/** Fibra marcada como reserva: o cabo, a fibra e as caixas por onde o cabo passa */
+export interface ReservaMapa { cabo: string; fibra: number; descricao?: string; caixas: string[]; nomes: string[] }
 /** Onde um alerta aponta (para centralizar o mapa e abrir o detalhe) */
 export interface AlvoMapa { tipo: "caixa" | "cabo" | "rota"; chave: string; lat?: number; lon?: number; nome: string }
 export interface AlertaMapa extends Alerta { alvo: AlvoMapa }
@@ -38,15 +40,17 @@ interface Props {
   onAbrirNoUnifilar?: (chave: string | string[]) => void;
   /** Uma PON escolhida: dBm que sai da OLT nela */
   potPon?: number;
+  /** Fibras marcadas como reserva */
+  reservas?: ReservaMapa[];
 }
 
 /** Painel do lado do mapa: indicadores da seleção, alertas e detalhe do que foi clicado */
-export default function PainelMapa({ aba, onAba, ind, alertas, detalhe, pons, soVisivel, onSoVisivel, onIrPara, onAbrirRota, onAbrirNoUnifilar, potPon }: Props) {
+export default function PainelMapa({ aba, onAba, ind, alertas, detalhe, pons, soVisivel, onSoVisivel, onIrPara, onAbrirRota, onAbrirNoUnifilar, potPon, reservas = [] }: Props) {
   const totalAlertas = alertas.length;
   return (
     <div className="flex h-full min-h-0 flex-col bg-white text-[12px] text-slate-700">
       <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-medium" role="tablist">
-        {([["indicadores", "Indicadores"], ["alertas", `Alertas${totalAlertas ? ` (${totalAlertas})` : ""}`], ["detalhe", "Detalhe"]] as const).map(([k, r]) => (
+        {([["indicadores", "Indicadores"], ["alertas", `Alertas${totalAlertas ? ` (${totalAlertas})` : ""}`], ["reservas", `Reservas${reservas.length ? ` (${reservas.length})` : ""}`], ["detalhe", "Detalhe"]] as const).map(([k, r]) => (
           <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => onAba(k)}
             className={`flex-1 border-b-2 -mb-px px-2 py-2 ${aba === k ? "border-indigo-600 bg-white text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
             {r}
@@ -56,6 +60,7 @@ export default function PainelMapa({ aba, onAba, ind, alertas, detalhe, pons, so
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {aba === "indicadores" && <Indicadores_ ind={ind} soVisivel={soVisivel} onSoVisivel={onSoVisivel} potPon={potPon} />}
         {aba === "alertas" && <Alertas_ alertas={alertas} onIrPara={onIrPara} />}
+        {aba === "reservas" && <Reservas_ reservas={reservas} onAbrirNoUnifilar={onAbrirNoUnifilar} />}
         {aba === "detalhe" && <Detalhe_ detalhe={detalhe} pons={pons} onAbrirRota={onAbrirRota} onAbrirNoUnifilar={onAbrirNoUnifilar} />}
       </div>
     </div>
@@ -278,6 +283,46 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
       {alertasDe(b.alertas)}
       <ListaRotas rotas={b.rotas} onAbrirRota={onAbrirRota} />
       <p className="text-[10px] text-slate-400">Tipo, capacidade e troca de fibra: no mapa da rota (Editar → botão Cabo).</p>
+    </div>
+  );
+}
+
+/** Fibras marcadas como reserva no Unifilar: onde estão e um clique leva ao Unifilar para continuar o projeto */
+function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; onAbrirNoUnifilar?: (chave: string | string[]) => void }) {
+  const [busca, setBusca] = useState("");
+  const q = busca.trim().toLowerCase();
+  const lista = q ? reservas.filter((r) => [r.cabo, r.descricao ?? "", ...r.nomes, `f${String(r.fibra).padStart(2, "0")}`].join(" ").toLowerCase().includes(q)) : reservas;
+  if (!reservas.length) {
+    return <p className="text-slate-500">Nenhuma fibra marcada como reserva. No Unifilar, clique numa fibra e use <b>◆ Reserva</b> para guardá-la para um projeto.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cabo, caixa, fibra ou observação…" className="w-full rounded-lg border border-slate-200 px-2 py-1.5" />
+      <p className="text-[11px] text-slate-500">{lista.length} de {reservas.length} fibra(s) reservada(s). Clique para abrir no Unifilar as caixas das pontas do cabo.</p>
+      <ul className="space-y-1.5">
+        {lista.map((r) => {
+          const cf = corFibra(r.fibra, r.cabo);
+          const pontas = r.caixas.length ? [r.caixas[0], r.caixas[r.caixas.length - 1]] : [];
+          return (
+            <li key={`${chaveCabo(r.cabo)}|${r.fibra}`}>
+              <button type="button" disabled={!onAbrirNoUnifilar || !pontas.length} onClick={() => onAbrirNoUnifilar?.([...new Set(pontas)])}
+                className="flex w-full items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-2 text-left hover:border-amber-400 hover:bg-amber-50 disabled:opacity-60">
+                <span className="mt-0.5 h-4 w-4 shrink-0 rounded-full ring-1 ring-slate-400" style={{ background: cf.hex }} title={cf.nome} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <b className="text-slate-800">F{String(r.fibra).padStart(2, "0")}</b>
+                    <span className="rounded bg-amber-500 px-1 text-[9px] font-black text-white">RESERVA</span>
+                    <span className="truncate text-slate-600">{curto(semCodigo(r.cabo), 34)}</span>
+                  </span>
+                  <span className="block truncate text-[11px] text-slate-500">{r.nomes.length ? r.nomes.join(" → ") : "cabo sem caixas"}</span>
+                  {r.descricao && <span className="block truncate text-[11px] italic text-slate-600">{r.descricao}</span>}
+                </span>
+                <span className="shrink-0 self-center text-[11px] font-semibold text-indigo-700">Unifilar →</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
