@@ -67,6 +67,19 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
     const k = mesmos.indexOf(o);
     return { bi, x: poco(bi) + POCO / 2 + (mesmos.length > 1 ? (k - (mesmos.length - 1) / 2) * 9 : 0), y: meio(o.andar) };
   };
+  /** Cabo de alimentação de cada CDOI: sobe por fora (à direita); a mais baixa fica com o cabo mais de dentro */
+  const FIO = 3;
+  const ordemFio = new Map<string, number>();
+  const nFios = new Map<string, number>();
+  for (const b of blocos) {
+    const doBloco = predio.pontos.filter((o) => o.bloco === b.id).sort((a, c) => a.andar - c.andar);
+    doBloco.forEach((o, k) => ordemFio.set(o.id, k));
+    nFios.set(b.id, doBloco.length);
+  }
+  const ordemGeral = new Map([...predio.pontos].sort((a, c) => a.andar - c.andar).map((o, k) => [o.id, k]));
+  /** x do cabo de cada CDOI e onde começa o selo de dBm (depois dos cabos) */
+  const xFio = (o: PontoPredio, px: number) => px + 13 + (ordemFio.get(o.id) ?? 0) * FIO;
+  const xSelo = (o: PontoPredio, px: number) => px + 16 + (nFios.get(o.bloco) ?? 1) * FIO;
   /** Andares que cada bloco tem acesos (a CDOI que atende tem sinal) e a cor de quem atende */
   const atende = (bloco: string, a: number) =>
     predio.pontos.find((o) => o.bloco === bloco && a >= Math.min(o.atende_de, o.atende_ate) && a <= Math.max(o.atende_de, o.atende_ate));
@@ -228,15 +241,15 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
       })()}
 
       {/* do DG até cada CDOI, e a prumada pelos andares que ela atende */}
-      {predio.pontos.map((o, idx) => {
+      {predio.pontos.map((o) => {
         const p = pos(o);
         if (!p) return null;
         const io = info(o);
         const lw = xs[p.bi] + LADO + aptosDe(blocos[p.bi]) * JAN;
-        // cada cabo sobe do DG ao lado da prumada (um ao lado do outro), na cor da fibra dele, e entra na CDOI
-        const dx = -(6 + idx * 3);
+        // o cabo sai pela direita do DG, sobe por fora (à direita da CDOI) e entra nela pela direita, no andar dela
+        const xf = xFio(o, p.x), yh = yDg - 4 + (ordemGeral.get(o.id) ?? 0) * FIO;
         const de = Math.min(o.atende_de, o.atende_ate), ate = Math.max(o.atende_de, o.atende_ate);
-        const subida = `M${xDg + dx} ${yDg - 8} ${p.bi === 0 ? "" : `V${chao + 6 - idx * 3} H${p.x + dx}`} V${p.y} H${p.x}`;
+        const subida = `M${xDg + 11} ${yh} H${xf} V${p.y} H${p.x + 8}`;
         const andares: number[] = [];
         for (let a = de; a <= ate; a++) andares.push(a);
         const sel = selecionada === o.id;
@@ -292,8 +305,8 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
             <rect x={p.x - 4.5} y={p.y + 1} width={9} height={2} rx={0.5} fill="#fff" opacity={0.9} />
             {io.aceso && io.pot !== undefined && (
               <g>
-                <rect x={p.x + 10} y={p.y - 7} width={36} height={13} rx={6.5} fill={io.cor} />
-                <text x={p.x + 28} y={p.y + 2.5} fontSize={7.5} fontWeight={800} textAnchor="middle" fill="#fff">{dbm(io.pot)}</text>
+                <rect x={xSelo(o, p.x)} y={p.y - 7} width={36} height={13} rx={6.5} fill={io.cor} />
+                <text x={xSelo(o, p.x) + 18} y={p.y + 2.5} fontSize={7.5} fontWeight={800} textAnchor="middle" fill="#fff">{dbm(io.pot)}</text>
               </g>
             )}
           </g>
