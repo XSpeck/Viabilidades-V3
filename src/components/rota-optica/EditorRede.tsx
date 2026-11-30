@@ -30,6 +30,8 @@ type Pt = { lat: number; lon: number };
 const TIPOS: TipoElementoRota[] = ["olt", "dio", "ceo", "ct", "hub", "cto", "cdoi", "predio"];
 /** O que se desenha direto no mapa: o DIO entra pela Estação (OLT + DIO) e a CDOI pelo Prédio */
 const PALETA: TipoElementoRota[] = ["olt", "ceo", "ct", "hub", "cto", "predio"];
+/** Grupo do filtro: o DIO vai com a Estação e a CDOI com o Prédio */
+const grupoFiltro = (t?: TipoElementoRota) => (t === "dio" ? "olt" : t === "cdoi" ? "predio" : t ?? "");
 const rotuloPaleta = (t: TipoElementoRota) => (t === "olt" ? "Estação" : t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase());
 type Ferramenta = "navegar" | "cabo" | "romper" | TipoElementoRota;
 /** Portas de atendimento de uma caixa: usadas (cliente ou ramal), clientes e total */
@@ -674,7 +676,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     if (r.k === "el") {
       const c = elDe.get(r.id);
       const alvo = c?.predio_id ?? estacaoDe.get(r.id) ?? r.id;
-      const tAlvo = elDe.get(alvo)?.tipo;
+      const tAlvo = grupoFiltro(elDe.get(alvo)?.tipo) || undefined;
       if (tAlvo && tiposOcultos.has(tAlvo)) setTiposOcultos((s) => { const x = new Set(s); x.delete(tAlvo); return x; });
       if (filtroPon && !pons(alvo).includes(filtroPon)) setFiltroPon("");
       setCliSel(null);
@@ -809,7 +811,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         })}
         <IrPara p={voo.p} n={voo.n} />
         {mira && <Marker position={[mira.p.lat, mira.p.lon]} icon={iconeMira} interactive={false} zIndexOffset={4000} key={`mira${mira.n}`} />}
-        {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(e.tipo!) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
+        {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
               { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
             draggable={ferr === "navegar" && sel?.chave === e.chave}
@@ -887,14 +889,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <div className="fh-entra absolute left-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
                 <p className="font-bold text-slate-500">Mostrar no mapa</p>
                 <div className="grid grid-cols-2 gap-1">
-                  {TIPOS.map((t) => {
-                    const n = elementos.filter((e) => e.tipo === t).length;
+                  {PALETA.map((t) => {
+                    const n = elementos.filter((e) => grupoFiltro(e.tipo) === t).length;
                     const on = !tiposOcultos.has(t);
                     return (
                       <label key={t} className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 ${on ? "bg-slate-100" : "opacity-50"}`}>
                         <input type="checkbox" checked={on} onChange={() => setTiposOcultos((s) => { const x = new Set(s); if (x.has(t)) x.delete(t); else x.add(t); return x; })} />
                         <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />
-                        <span className="flex-1">{t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase()}</span>
+                        <span className="flex-1">{rotuloPaleta(t)}</span>
                         <span className="text-[10px] text-slate-400">{n}</span>
                       </label>
                     );
