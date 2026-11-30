@@ -19,6 +19,26 @@ export async function contarRedeDesenhada(): Promise<Record<(typeof COLECOES_RED
   return out;
 }
 
+/** Quantas rotas antigas (modelo de antes da rede livre) ainda estão guardadas */
+export async function contarRotasAntigas(): Promise<number> {
+  const { collection, getCountFromServer } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  return (await getCountFromServer(collection(db, "rotas_opticas"))).data().count;
+}
+
+/** Apaga as rotas antigas (rotas_opticas), em lotes. A rede livre não lê mais essa coleção. */
+export async function apagarRotasAntigas(): Promise<number> {
+  const { collection, getDocs, writeBatch } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  const snap = await getDocs(collection(db, "rotas_opticas"));
+  for (let i = 0; i < snap.docs.length; i += 400) {
+    const lote = writeBatch(db);
+    snap.docs.slice(i, i + 400).forEach((d) => lote.delete(d.ref));
+    await lote.commit();
+  }
+  return snap.docs.length;
+}
+
 /** Apaga tudo o que está desenhado (elementos, cabos, prédios), em lotes. As rotas antigas ficam. */
 export async function apagarRedeDesenhada(): Promise<number> {
   const { collection, getDocs, writeBatch } = await import("firebase/firestore");

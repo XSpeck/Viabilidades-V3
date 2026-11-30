@@ -22,7 +22,7 @@ import { listarPredios } from "@/lib/prediosRede";
 import VerificarDados from "@/components/rota-optica/VerificarDados";
 import { listarClientes, type ClienteRede } from "@/lib/clientesRede";
 import ClientesRede from "@/components/rota-optica/ClientesRede";
-import { apagarRedeDesenhada, contarRedeDesenhada } from "@/lib/redeLivre";
+import { apagarRedeDesenhada, apagarRotasAntigas, contarRedeDesenhada, contarRotasAntigas } from "@/lib/redeLivre";
 import { calcularSinal } from "@/lib/sinalRede";
 import SimuladorRompimento from "@/components/rota-optica/SimuladorRompimento";
 import CadastroEquipamentos from "@/components/rota-optica/CadastroEquipamentos";
@@ -162,6 +162,19 @@ export default function RotaOpticaPage() {
     setVista("unifilar");
   }
 
+  /** Apaga as rotas antigas (de antes da rede livre), que não são mais usadas */
+  async function apagarRotasVelhas() {
+    try {
+      const n = await contarRotasAntigas();
+      if (!n) { await avisar("Não há rotas antigas guardadas.", { titulo: "Rotas antigas" }); return; }
+      if (!(await confirmar(`Apagar as ${n} rota(s) antigas (do modelo de antes da rede livre)? O sistema não usa mais essas rotas: a rede desenhada, os clientes e os prédios não mudam. Não tem volta.`, { titulo: "Apagar rotas antigas", ok: "Apagar", perigo: true }))) return;
+      const feitas = await apagarRotasAntigas();
+      await avisar(`${feitas} rota(s) antiga(s) apagada(s).`, { titulo: "Rotas antigas" });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível apagar as rotas antigas.");
+    }
+  }
+
   /** Apaga o que está desenhado (elementos, cabos, prédios) para redesenhar na rede livre; as rotas antigas ficam */
   async function comecarRedeNova() {
     try {
@@ -226,6 +239,13 @@ export default function RotaOpticaPage() {
                   className="flex w-full items-center gap-2 border-t border-gray-100 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
                 >
                   <Trash2 className="w-4 h-4" /> Começar rede nova
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; void apagarRotasVelhas(); }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
+                >
+                  <Trash2 className="w-4 h-4" /> Apagar rotas antigas
                 </button>
               </div>
             </details>
