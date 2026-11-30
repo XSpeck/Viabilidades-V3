@@ -1,7 +1,7 @@
 "use client";
 import { confirmar } from "@/lib/dialogo";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
@@ -242,6 +242,33 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     if (el && r) el.scrollTo({ left: r.l, top: r.t });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Roda do mouse = zoom (no ponto do cursor); para andar pela tela, arrastar
+  const rolarPara = useRef<{ l: number; t: number } | null>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const roda = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const fator = Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0015);
+      setZoom((z0) => {
+        const z1 = +Math.max(0.4, Math.min(2.5, z0 * fator)).toFixed(3);
+        if (z1 === z0) return z0;
+        // o ponto embaixo do cursor fica parado
+        rolarPara.current = { l: ((el.scrollLeft + mx) / z0) * z1 - mx, t: ((el.scrollTop + my) / z0) * z1 - my };
+        return z1;
+      });
+    };
+    el.addEventListener("wheel", roda, { passive: false });
+    return () => el.removeEventListener("wheel", roda);
+  }, []);
+  useLayoutEffect(() => {
+    const el = area.current, p = rolarPara.current;
+    if (!el || !p) return;
+    rolarPara.current = null;
+    el.scrollTo({ left: p.l, top: p.t });
+  }, [zoom]);
   const guardaRolagem = useRef<ReturnType<typeof setTimeout> | null>(null);
   function aoRolar(e: React.UIEvent<HTMLDivElement>) {
     rolagem.current = { l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };
@@ -963,7 +990,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         <span className="ml-auto flex items-center gap-0.5">
           <SeletorAnimacao escuro />
           <button type="button" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800" aria-label="Diminuir zoom"><ZoomOut className="h-4 w-4" /></button>
-          <button type="button" onClick={() => setZoom(1)} className="w-10 rounded py-1 text-center tabular-nums hover:bg-slate-800">{Math.round(zoom * 100)}%</button>
+          <button type="button" onClick={() => setZoom(1)} title="Zoom: roda do mouse (no ponto do cursor) · clique volta a 100% · arraste a tela para andar" className="w-10 rounded py-1 text-center tabular-nums hover:bg-slate-800">{Math.round(zoom * 100)}%</button>
           <button type="button" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800" aria-label="Aumentar zoom"><ZoomIn className="h-4 w-4" /></button>
           <button type="button" onClick={() => setCheia((v) => !v)} className="flex items-center gap-1 rounded px-1.5 py-1 hover:bg-slate-800">{cheia ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}</button>
         </span>
