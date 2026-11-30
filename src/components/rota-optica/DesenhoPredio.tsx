@@ -54,12 +54,14 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
   const chao = TOPO + (maxAndar + 1) * FH;
   const W = x + 10;
   // os cabos pelo chão ficam um embaixo do outro: o desenho cresce para caber todos
-  const H = chao + maxSub * FH + 56 + Math.max(0, predio.pontos.length * 3 - 24);
+  const H = Math.max(chao + maxSub * FH + 56, chao + maxSub * FH + 14 + Math.max(16, predio.pontos.length * 3 + 8) + 18);
   /** Topo do andar a (térreo = 0; subsolos abaixo do chão) */
   const yAndar = (a: number) => (a >= 0 ? chao - (a + 1) * FH : chao + (-a - 1) * FH);
   const meio = (a: number) => yAndar(a) + FH / 2;
   const poco = (bi: number) => xs[bi] + largura(blocos[bi]) - POCO;
-  const yDg = chao + 14;
+  // o DG fica abaixo dos subsolos (nenhuma prumada passa por cima) e alto o bastante para todos os cabos saírem dele
+  const yDg = chao + maxSub * FH + 14;
+  const hDg = Math.max(16, predio.pontos.length * 3 + 8);
   const xDg = blocos.length ? poco(0) + POCO / 2 : ESQ;
 
   /** Onde fica cada CDOI (no poço do bloco, no andar dela) */
@@ -213,8 +215,8 @@ export default function DesenhoPredio({ predio, info, selecionada, onSelecionar,
       {/* quadro do prédio (DG) */}
       {blocos.length > 0 && (
         <g>
-          <rect x={xDg - 11} y={yDg - 8} width={22} height={16} rx={3} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.2} />
-          <text x={xDg} y={yDg + 3} fontSize={7} fontWeight={800} textAnchor="middle" fill="#7dd3fc">DG</text>
+          <rect x={xDg - 11} y={yDg - 8} width={22} height={hDg} rx={3} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.2} />
+          <text x={xDg} y={yDg - 8 + hDg / 2 + 2.5} fontSize={7} fontWeight={800} textAnchor="middle" fill="#7dd3fc">DG</text>
         </g>
       )}
 
