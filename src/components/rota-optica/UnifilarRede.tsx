@@ -738,7 +738,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   /** A fibra está em uso (tem sinal ou alguma caixa liga nela)? Devolve o motivo, ou null se está livre */
   function fibraEmUso(cabo: string, fibra: number): string | null {
     const k = chaveCabo(cabo);
-    if ([...sinal.trechos.keys()].some((x) => x.startsWith(`${k}|${fibra}|`))) return "está com sinal";
+    const chaves = [...sinal.trechos.keys()];
+    // reserva só faz sentido num cabo que já recebe luz de alguma OLT (em outra fibra)
+    if (!chaves.some((x) => x.startsWith(`${k}|`))) return "SEM_OLT";
+    if (chaves.some((x) => x.startsWith(`${k}|${fibra}|`))) return "está com sinal";
     const usa = (p?: PontaFibra) => !!p && chaveCabo(p.cabo) === k && p.fibra === fibra;
     for (const c of aplicarEdicoes(caixas, eds)) {
       const liga = (c.emendas ?? []).some((e) => usa(e.de) || usa(e.para))
@@ -753,6 +756,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   async function marcarFibra(cabo: string, fibra: number, muda: Partial<FibraCabo> | null) {
     if (muda?.status === "reservada") {
       const uso = fibraEmUso(cabo, fibra);
+      if (uso === "SEM_OLT") { setErro("Este cabo não recebe sinal de nenhuma OLT: ligue o cabo à rede antes de reservar fibras nele."); return; }
       if (uso) { setErro(`A fibra ${fibra} ${uso}: fibra em uso não pode ser reserva.`); return; }
     }
     const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo));
@@ -1570,13 +1574,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       className={`rounded-lg px-2 py-1.5 font-bold transition-colors ${def ? "bg-red-600 text-white ring-2 ring-red-300/40" : "border border-red-900 text-red-300 hover:bg-red-950"}`}>
                       ⚠ Defeito
                     </button>
-                    <button type="button" disabled={!!uso} title={uso ? `Em uso (${uso}): não pode ser reserva` : undefined}
+                    <button type="button" disabled={!!uso} title={uso === "SEM_OLT" ? "O cabo não recebe sinal de nenhuma OLT" : uso ? `Em uso (${uso}): não pode ser reserva` : undefined}
                       onClick={() => void marcarFibra(marcaFibra.cabo, marcaFibra.fibra, { status: res ? "livre" : "reservada" })}
                       className={`rounded-lg px-2 py-1.5 font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${res ? "bg-amber-500 text-amber-950 ring-2 ring-amber-200/40" : "border border-amber-900 text-amber-300 hover:bg-amber-950"}`}>
                       ◆ Reserva
                     </button>
                   </div>
-                  {uso && <p className="text-[10px] text-amber-300/80">Fibra em uso ({uso}): só fibra livre pode ser reserva.</p>}
+                  {uso && <p className="text-[10px] text-amber-300/80">{uso === "SEM_OLT" ? "Este cabo ainda não recebe sinal de nenhuma OLT: reserva só em cabo ligado à rede." : `Fibra em uso (${uso}): só fibra livre pode ser reserva.`}</p>}
                   {def && <p className="text-[10px] text-red-300">Com defeito a luz não passa por esta fibra (o sinal já foi recalculado).</p>}
                   <textarea value={obsFibra} onChange={(e) => setObsFibra(e.target.value)} rows={2} placeholder="Observação (ex.: emenda refeita em 12/05)"
                     className="w-full rounded-lg border border-slate-700 bg-[#0b0d10] px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-sky-600" />
