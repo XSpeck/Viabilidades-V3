@@ -28,6 +28,9 @@ import { COR_NIVEL, COR_OCUPACAO, faixaOcupacao, nivelPotencia } from "@/lib/ana
 
 type Pt = { lat: number; lon: number };
 const TIPOS: TipoElementoRota[] = ["olt", "dio", "ceo", "ct", "hub", "cto", "cdoi", "predio"];
+/** O que se desenha direto no mapa: o DIO entra pela Estação (OLT + DIO) e a CDOI pelo Prédio */
+const PALETA: TipoElementoRota[] = ["olt", "ceo", "ct", "hub", "cto", "predio"];
+const rotuloPaleta = (t: TipoElementoRota) => (t === "olt" ? "Estação" : t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase());
 type Ferramenta = "navegar" | "cabo" | "romper" | TipoElementoRota;
 /** Portas de atendimento de uma caixa: usadas (cliente ou ramal), clientes e total */
 type Ocupacao = { u: number; cli: number; t: number };
@@ -150,7 +153,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
   /** Elemento novo esperando nome (e, se em cima de um cabo, qual trecho ele parte) */
-  const [novo, setNovo] = useState<{ tipo: TipoElementoRota; p: Pt; nome: string; codigo: string; equip: string; noCabo?: { chave: string; t: number } } | null>(null);
+  const [novo, setNovo] = useState<{ tipo: TipoElementoRota; p: Pt; nome: string; codigo: string; equip: string; equipDio?: string; noCabo?: { chave: string; t: number } } | null>(null);
   /** Cabo sendo desenhado: caixas por onde passa, as curvas de cada trecho e as do trecho atual */
   const [desenho, setDesenho] = useState<{ caminho: string[]; trechos: Pt[][]; atual: Pt[] } | null>(null);
   const [tipoCabo, setTipoCabo] = useState("");
@@ -303,7 +306,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   function novoElemento(tipo: TipoElementoRota, p: Pt, noCabo?: { chave: string; t: number }) {
     if (tipo === "olt" && noCabo) { setErro("A OLT não fica no meio de um cabo de rede: coloque-a fora do cabo e ligue pelo DIO."); return; }
     const n = caixas.filter((c) => c.tipo === tipo).length + 1;
-    setNovo({ tipo, p, nome: `${tipo === "cdoi" ? "CDOI" : tipo === "predio" ? "Ed." : tipo.toUpperCase()} ${n}`, codigo: proximoCodigoElemento(caixas.map((c) => c.codigo)), equip: "", noCabo });
+    setNovo({ tipo, p, nome: `${tipo === "cdoi" ? "CDOI" : tipo === "predio" ? "Ed." : tipo.toUpperCase()} ${n}`, codigo: proximoCodigoElemento(caixas.map((c) => c.codigo)), equip: "",
+      ...(tipo === "olt" ? { equipDio: catalogo.find((i) => i.categoria === "dio")?.id ?? "" } : {}), noCabo });
   }
 
   function clicarMapa(p: Pt) {
@@ -375,6 +379,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         ...(novo.equip ? { equipamento_id: novo.equip } : {}), portas: [], atualizado_por: usuario,
       });
       onCaixa(cx);
+      // Estação: a OLT já nasce com o DIO 01 ao lado (o cabo de rede sai dele)
+      if (novo.tipo === "olt") {
+        const cod = proximoCodigoElemento([...caixas.map((c) => c.codigo), codigo]);
+        onCaixa(await salvarCaixa({
+          chave: `PT:${cod}`, nome: "DIO 01", tipo: "dio", codigo: cod, lat: novo.p.lat, lon: novo.p.lon,
+          ...(novo.equipDio ? { equipamento_id: novo.equipDio } : {}), portas: [], atualizado_por: usuario,
+        }));
+      }
       if (novo.noCabo) {
         const c = cabos.find((x) => x.chave === novo.noCabo!.chave);
         if (c) {
@@ -802,7 +814,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           {botao("cabo", "Cabo", <Cable className="h-3.5 w-3.5" />)}
           {botao("romper", "Rompimento", <Scissors className="h-3.5 w-3.5" />)}
           <span className="mx-1 h-5 w-px bg-slate-300" />
-          {TIPOS.map((t) => botao(t, t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase(), <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />))}
+          {PALETA.map((t) => botao(t, rotuloPaleta(t), <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />))}
           <span className="mx-1 h-5 w-px bg-slate-300" />
           <button type="button" onClick={() => setNomes((v) => !v)} title="Nomes no mapa"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${nomes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
@@ -939,7 +951,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
         {novo && (
           <div className="space-y-1.5">
-            <p className="font-semibold">Nova {TIPO_ELEMENTO_LABEL[novo.tipo]}{novo.noCabo ? " (em cima do cabo)" : ""}</p>
+            <p className="font-semibold">{novo.tipo === "olt" ? "Nova Estação (OLT + DIO 01)" : `Nova ${TIPO_ELEMENTO_LABEL[novo.tipo]}`}{novo.noCabo ? " (em cima do cabo)" : ""}</p>
             <input className="w-full rounded border px-2 py-1" value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} placeholder="Nome" autoFocus />
             <input className="w-full rounded border px-2 py-1" value={novo.codigo} onChange={(e) => setNovo({ ...novo, codigo: e.target.value })} placeholder="Código" />
             {(novo.tipo === "olt" || novo.tipo === "dio") && (
@@ -947,6 +959,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 <option value="">Equipamento do cadastro…</option>
                 {catalogo.filter((i) => i.categoria === novo.tipo).map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </select>
+            )}
+            {novo.tipo === "olt" && (
+              <label className="block space-y-0.5">
+                <span className="text-[11px] text-slate-500">DIO 01 da estação (outros: no painel da estação)</span>
+                <select className="w-full rounded border px-2 py-1" value={novo.equipDio ?? ""} onChange={(e) => setNovo({ ...novo, equipDio: e.target.value })}>
+                  <option value="">Tipo de DIO do cadastro…</option>
+                  {catalogo.filter((i) => i.categoria === "dio").map((i) => <option key={i.id} value={i.id}>{i.nome}{i.portas ? ` · ${i.portas} portas` : ""}</option>)}
+                </select>
+              </label>
             )}
             <div className="flex gap-1.5">
               <button type="button" disabled={gravando} onClick={() => void gravarNovo()} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white disabled:opacity-60">{gravando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Gravar"}</button>
