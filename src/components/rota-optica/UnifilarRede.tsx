@@ -1510,10 +1510,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       onClick={(e) => { e.stopPropagation(); abrirVizinha(chave, c); }}>
                       <title>{viz && !aberta ? `Clique para abrir ${viz.nome}` : ehE ? "Cabo que chega nesta caixa" : "Cabo que sai desta caixa"}</title>
                       <tspan fontWeight={800} fill={ehE ? "#6ee7b7" : "#93c5fd"}>{ehE ? "◀ chega" : "sai ▶"}{viz ? (ehE ? " de " : " para ") : ""}</tspan>
-                      {viz && <tspan fill={!aberta ? "#60a5fa" : "#cbd5e1"} textDecoration={!aberta ? "underline" : undefined}>{curto(viz.nome, 14)}</tspan>}
+                      {viz && <tspan fill={!aberta ? "#60a5fa" : "#cbd5e1"} textDecoration={!aberta ? "underline" : undefined}>{curto(viz.nome, onVerNoMapa ? 10 : 14)}</tspan>}
                       {onVerNoMapa ? (
                         <><tspan fill="#64748b"> · </tspan><tspan className="cursor-pointer" fill="#fbbf24" textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("cabo", chaveCabo(c.nome)); }}>
-                          <title>Ver este cabo no Mapa da rede</title>{`⌖ ${codigoDoCabo(c.nome) ?? "no mapa"}`}
+                          <title>Ver este cabo no Mapa da rede</title>{codigoDoCabo(c.nome) ?? "no mapa"}
                         </tspan><tspan fill="#64748b"> · {c.capacidade}f</tspan></>
                       ) : <tspan fill="#64748b"> · {codigoDoCabo(c.nome) ?? "sem código"} · {c.capacidade}f</tspan>}
                     </text>
