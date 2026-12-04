@@ -69,6 +69,8 @@ export default function RotaOpticaPage() {
   const [clientes, setClientes] = useState<ClienteRede[]>([]);
   /** Cliente que o mapa mostra (vindo do cadastro); n muda a cada pedido */
   const [clienteFoco, setClienteFoco] = useState<{ id: string; n: number } | null>(null);
+  /** Caixa ou cabo que o Unifilar mandou mostrar no Mapa da rede */
+  const [mapaFoco, setMapaFoco] = useState<{ k: "el" | "cabo"; chave: string; n: number } | null>(null);
   /** Janela do simulador de rompimento (OTDR) */
   const [rompimento, setRompimento] = useState<{ x: number; y: number } | null>(null);
   /** Tela principal: árvore das portas PON ou mapa da rede */
@@ -385,6 +387,7 @@ export default function RotaOpticaPage() {
               inicial={uniInicial?.chave}
               clientes={clientes}
               onEditarPredio={abrirPredio}
+              onVerNoMapa={(k, chave) => { setVista("mapa"); setMapaModo("editar"); setMapaFoco({ k, chave, n: Date.now() }); }}
               cabos={cabos}
               caixas={caixas}
               catalogo={catalogo}
@@ -407,6 +410,7 @@ export default function RotaOpticaPage() {
                 clientes={clientes}
                 onClientes={setClientes}
                 clienteFoco={clienteFoco}
+                foco={mapaFoco}
                 caixas={caixas}
                 cabos={cabos}
                 catalogo={catalogo}

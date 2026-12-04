@@ -58,6 +58,8 @@ interface Props {
   onClientes?: (c: ClienteRede[]) => void;
   /** Pedido de outra tela para mostrar um cliente; n muda a cada pedido */
   clienteFoco?: { id: string; n: number } | null;
+  /** Caixa ou cabo para mostrar (vindo do Unifilar): fica escolhido, com zoom nele */
+  foco?: { k: "el" | "cabo"; chave: string; n: number } | null;
 }
 
 /** Casa do cliente: cor pela potência na ONT, aviso quando a medida foge da conta, vermelho quando cai */
@@ -88,9 +90,13 @@ function AjustarTela({ cheia }: { cheia: boolean }) {
   return null;
 }
 
-function IrPara({ p, n }: { p: Pt | null; n: number }) {
+function IrPara({ p, n, area }: { p: Pt | null; n: number; area?: Pt[] }) {
   const map = useMap();
-  useEffect(() => { if (p) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 18), { duration: 0.6 }); }, [map, p, n]);
+  useEffect(() => {
+    // cabo: enquadra o traçado inteiro; caixa ou cliente: chega perto do ponto
+    if (area && area.length >= 2) map.flyToBounds(L.latLngBounds(area.map((q) => [q.lat, q.lon] as [number, number])), { padding: [60, 60], maxZoom: 19, duration: 0.6 });
+    else if (p) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 18), { duration: 0.6 });
+  }, [map, p, n, area]);
   return null;
 }
 
@@ -161,7 +167,7 @@ function Enquadrar({ pts }: { pts: [number, number][] }) {
   return null;
 }
 
-export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco }: Props) {
+export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco, foco }: Props) {
   const [camada, setCamada] = useCamada();
   const [ferr, setFerr] = useState<Ferramenta>("navegar");
   const [sel, setSel] = useState<{ k: "el" | "cabo"; chave: string } | null>(null);
@@ -202,7 +208,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   /** Cliente escolhido no mapa e o que espera o clique para pôr a casa */
   const [cliSel, setCliSel] = useState<string | null>(null);
   const [posicionando, setPosicionando] = useState<string | null>(null);
-  const [voo, setVoo] = useState<{ p: Pt | null; n: number }>({ p: null, n: 0 });
+  const [voo, setVoo] = useState<{ p: Pt | null; n: number; area?: Pt[] }>({ p: null, n: 0 });
   // pedido de outra tela (cadastro de clientes): mostra o cliente; sem casa no mapa, espera o clique
   const [focoVisto, setFocoVisto] = useState<number | null>(null);
   if (clienteFoco && clienteFoco.n !== focoVisto) {
@@ -756,6 +762,23 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setSel({ k: "cabo", chave: r.id });
     }
   }
+  // pedido do Unifilar: a caixa ou o cabo ficam escolhidos, com zoom (o cabo enquadrado inteiro)
+  const [focoMapaVisto, setFocoMapaVisto] = useState<number | null>(null);
+  if (foco && foco.n !== focoMapaVisto) {
+    setFocoMapaVisto(foco.n);
+    if (foco.k === "el") {
+      const c = elDe.get(foco.chave);
+      const alvo = c ? elDe.get(c.predio_id ?? estacaoDe.get(c.chave) ?? c.chave) ?? c : undefined;
+      if (alvo) localizar({ k: "el", id: foco.chave, nome: alvo.nome, sub: "", p: posCaixa(alvo) });
+    } else {
+      const c = desenhados.find((x) => x.chave === foco.chave || chaveCabo(x.nome) === foco.chave);
+      if (c) {
+        const area = c.caminho!.slice(1).flatMap((_, t) => tracadoDoTrecho(c, t, elDeDesenho));
+        localizar({ k: "cabo", id: c.chave, nome: c.nome, sub: "", p: null });
+        setVoo((v) => ({ p: area[Math.floor(area.length / 2)] ?? null, area, n: v.n + 1 }));
+      }
+    }
+  }
   const km = desenhados.reduce((a, c) => a + (c.trechos ?? []).reduce((b, t) => b + (t.mesmo_poste ? 0 : t.metros ?? 0), 0), 0) / 1000;
   const totalPons = new Set(sinal.rotas.map((r) => r.id.split(">")[0])).size;
   const botao = (f: Ferramenta, rotulo: string, ic: React.ReactNode) => (
@@ -874,7 +897,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             </Fragment>
           );
         })}
-        <IrPara p={voo.p} n={voo.n} />
+        <IrPara p={voo.p} n={voo.n} area={voo.area} />
         {mira && <Marker position={[mira.p.lat, mira.p.lon]} icon={iconeMira} interactive={false} zIndexOffset={4000} key={`mira${mira.n}`} />}
         {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,

@@ -46,6 +46,8 @@ interface Props {
   onEditarPredio?: (chave: string) => void;
   /** Caixa que já abre (vindo da Árvore, do Mapa da rede ou do editor da rota) */
   inicial?: string | string[];
+  /** Volta ao Mapa da rede com a caixa ou o cabo escolhido e zoom nele */
+  onVerNoMapa?: (k: "el" | "cabo", chave: string) => void;
 }
 
 const ROW = 15, HEAD = 30, HEAD_CABO = 26, BW = 158, TOPO = 40, GAP_CAIXA = 120, LAR = "#f97316";
@@ -121,7 +123,7 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio }: Props) {
+export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa }: Props) {
   const [salvo] = useState(lerEstado);
   const [modoAnim] = useModoAnimacao();
   const cadDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
@@ -1064,7 +1066,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                     </rect>
                     <g transform={`translate(${cx.x + 8} ${cx.y + 4})`} pointerEvents="none" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 22) }} />
                     <text x={cx.x + 36} y={cx.y + 13} fontSize={10} fontWeight={800} fill="#fff" pointerEvents="none">{curto(info?.nome ?? cx.chave, 40)}</text>
-                    <text x={cx.x + 36} y={cx.y + 24} fontSize={8} fill="#f1f5f9" opacity={0.85} pointerEvents="none">{TIPO_ELEMENTO_LABEL[t]}{cx.chave.startsWith("PT:") ? ` · ${cx.chave.slice(3)}` : ""}{(() => { const n = m.ligacoes.filter((l) => l.tipo === "fusao").length; return n ? ` · ${n} fus${n > 1 ? "ões" : "ão"}` : ""; })()}{eds[cx.chave] ? " · alterada" : ""}</text>
+                    <text x={cx.x + 36} y={cx.y + 24} fontSize={8} fill="#f1f5f9" opacity={0.85} pointerEvents="none">{TIPO_ELEMENTO_LABEL[t]}{onVerNoMapa ? (
+                        <tspan pointerEvents="auto" className="cursor-pointer" fill="#fde68a" fontWeight={700} textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("el", cx.chave); }}>
+                          <title>Ver esta caixa no Mapa da rede</title>{` · ⌖ ${cx.chave.startsWith("PT:") ? cx.chave.slice(3) : "no mapa"}`}
+                        </tspan>
+                      ) : cx.chave.startsWith("PT:") ? ` · ${cx.chave.slice(3)}` : ""}{(() => { const n = m.ligacoes.filter((l) => l.tipo === "fusao").length; return n ? ` · ${n} fus${n > 1 ? "ões" : "ão"}` : ""; })()}{eds[cx.chave] ? " · alterada" : ""}</text>
                     {t === "predio" && onEditarPredio && (
                       <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); onEditarPredio(cx.chave); }}>
                         <title>Qual fibra alimenta cada CDOI, blocos e andares</title>
@@ -1499,7 +1505,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       <title>{viz && !aberta ? `Clique para abrir ${viz.nome}` : ehE ? "Cabo que chega nesta caixa" : "Cabo que sai desta caixa"}</title>
                       <tspan fontWeight={800} fill={ehE ? "#6ee7b7" : "#93c5fd"}>{ehE ? "◀ chega" : "sai ▶"}{viz ? (ehE ? " de " : " para ") : ""}</tspan>
                       {viz && <tspan fill={!aberta ? "#60a5fa" : "#cbd5e1"} textDecoration={!aberta ? "underline" : undefined}>{curto(viz.nome, 14)}</tspan>}
-                      <tspan fill="#64748b"> · {codigoDoCabo(c.nome) ?? "sem código"} · {c.capacidade}f</tspan>
+                      {onVerNoMapa ? (
+                        <><tspan fill="#64748b"> · </tspan><tspan className="cursor-pointer" fill="#fbbf24" textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("cabo", chaveCabo(c.nome)); }}>
+                          <title>Ver este cabo no Mapa da rede</title>{`⌖ ${codigoDoCabo(c.nome) ?? "no mapa"}`}
+                        </tspan><tspan fill="#64748b"> · {c.capacidade}f</tspan></>
+                      ) : <tspan fill="#64748b"> · {codigoDoCabo(c.nome) ?? "sem código"} · {c.capacidade}f</tspan>}
                     </text>
                     {fibras.map((f, k) => {
                       const cf = corFibra(f, c.nome);
