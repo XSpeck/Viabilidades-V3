@@ -21,7 +21,7 @@ import { excluirPredio } from "@/lib/prediosRede";
 import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
-import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo } from "@/lib/redeLivre";
+import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
@@ -628,6 +628,27 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     onCaixa(await salvarCaixa({ ...e, nome: nome.trim(), atualizado_por: usuario }));
   }
 
+  /** A CEO vira CTO, a HUB vira CEO…: mesmo código, lugar, cabos e emendas; o Unifilar não precisa ser refeito */
+  async function trocarTipo(e: CaixaRede, para: (typeof TIPOS_TROCAVEIS)[number]) {
+    if (para === e.tipo) return;
+    const { caixa, perde } = trocarTipoCaixa(e, para);
+    const sai: string[] = [];
+    if (perde.splitters.length) sai.push(`o${perde.splitters.length > 1 ? "s" : ""} splitter${perde.splitters.length > 1 ? "s" : ""} ${perde.splitters.join(" + ")}`);
+    if (perde.clientes) sai.push(`${perde.clientes} cliente${perde.clientes > 1 ? "s" : ""} nas portas (ficam sem porta)`);
+    if (perde.ramais) sai.push(`${perde.ramais} ramal${perde.ramais > 1 ? "is" : ""} das pernas (refaça como fusão no Unifilar)`);
+    if (perde.atendimento) sai.push(`${perde.atendimento} cliente${perde.atendimento > 1 ? "s" : ""} do atendimento direto da CT`);
+    const novoNome = caixa.nome !== e.nome ? ` O nome passa a ser ${caixa.nome}.` : "";
+    const texto = sai.length
+      ? `Trocar ${e.nome} para ${TIPO_ELEMENTO_LABEL[para]}? Código, lugar, cabos e emendas continuam.${novoNome} ${TIPO_ELEMENTO_LABEL[para]} não tem ${perde.atendimento && !perde.splitters.length ? "atendimento direto" : "splitter"}, então sai: ${sai.join("; ")}.`
+      : `Trocar ${e.nome} para ${TIPO_ELEMENTO_LABEL[para]}? Código, lugar, cabos, emendas e splitters continuam.${novoNome}`;
+    if (!(await confirmar(texto, { ok: "Trocar", perigo: sai.length > 0 }))) return;
+    try {
+      onCaixa(await salvarCaixa({ ...caixa, atualizado_por: usuario }));
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Não foi possível trocar o tipo.");
+    }
+  }
+
   async function trocarTipoCabo(c: CaboRede, id: string) {
     const t = tiposCabo.find((x) => x.id === id);
     if (!t?.capacidade) return;
@@ -1148,7 +1169,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <input key={elSel.chave + elSel.nome} defaultValue={elSel.nome} onBlur={(e) => void renomear(elSel, e.target.value)} className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold" />
               <button type="button" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>
             </div>
-            <p className="text-slate-500">{TIPO_ELEMENTO_LABEL[elSel.tipo ?? "outro"]} · código {elSel.codigo} · arraste o ícone para mover</p>
+            {(TIPOS_TROCAVEIS as readonly string[]).includes(elSel.tipo ?? "") ? (
+              <p className="flex flex-wrap items-center gap-1 text-slate-500">
+                <select title="Trocar o tipo (a CEO vira CTO, a HUB vira CEO…): código, cabos e emendas continuam" value={elSel.tipo} disabled={gravando}
+                  onChange={(ev) => void trocarTipo(elSel, ev.target.value as (typeof TIPOS_TROCAVEIS)[number])} className="rounded border px-1 py-0.5 font-semibold text-slate-700">
+                  {TIPOS_TROCAVEIS.map((t) => <option key={t} value={t}>{TIPO_ELEMENTO_LABEL[t]}</option>)}
+                </select>
+                · código {elSel.codigo} · arraste o ícone para mover
+              </p>
+            ) : <p className="text-slate-500">{TIPO_ELEMENTO_LABEL[elSel.tipo ?? "outro"]} · código {elSel.codigo} · arraste o ícone para mover</p>}
             {pons(elSel.chave).length ? (
               <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-white shadow-inner" style={{ background: `linear-gradient(135deg, ${COR_NIVEL[nivelPotencia(potDe.get(elSel.chave))]}, #0f172a)` }}>
                 <Activity className="h-4 w-4 shrink-0" />

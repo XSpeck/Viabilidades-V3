@@ -5,7 +5,7 @@
 
 import { chaveCabo, type CaboRede, type TrechoCaboRede } from "./cabosRede";
 import type { CaixaRede, PontaFibra } from "./caixasRede";
-import { comprimentoTracado, distanciaMetros } from "./rotaOptica";
+import { comprimentoTracado, distanciaMetros, type TipoElementoRota } from "./rotaOptica";
 
 /** Coleções do que está desenhado (as rotas antigas não entram: ficam como cópia) */
 export const COLECOES_REDE = ["caixas_rede", "cabos_rede", "predios_rede"] as const;
@@ -133,4 +133,40 @@ export function caboComCaixaMovida(c: CaboRede, chave: string, elDe: Map<string,
 export function proximoCodigoElemento(codigos: (string | undefined)[], extra = 0): string {
   const nums = codigos.map((c) => (c && /^\d+$/.test(c.trim()) ? parseInt(c.trim(), 10) : 0));
   return String(Math.max(100000, ...nums) + 1 + extra);
+}
+
+/** Tipos de caixa que podem virar um no outro no mapa (a CEO vira CTO, a HUB vira CEO…) */
+export const TIPOS_TROCAVEIS = ["ceo", "ct", "hub", "cto"] as const satisfies readonly TipoElementoRota[];
+const PREFIXO_TIPO: Record<(typeof TIPOS_TROCAVEIS)[number], string> = { ceo: "CEO", ct: "CT", hub: "HUB", cto: "CTO" };
+/** Só estes têm splitter no Unifilar */
+const TEM_SPLITTER = new Set<TipoElementoRota>(["hub", "cto", "cdoi"]);
+
+/** "CEO 3" → "CTO 3" ao trocar o tipo; nome sem o prefixo do tipo fica como está */
+export function nomeComTipo(nome: string, para: (typeof TIPOS_TROCAVEIS)[number]): string {
+  return nome.replace(/^(\s*)(CEO|CTO|HUB|CT|CE)(?=[\s\-_.:#/0-9]|$)/i, (_, esp: string) => `${esp}${PREFIXO_TIPO[para]}`);
+}
+
+/** O que sai da caixa na troca de tipo (CEO e CT não têm splitter; só a CT tem atendimento direto na fibra) */
+export interface PerdaTroca { splitters: string[]; clientes: number; ramais: number; atendimento: number }
+
+/**
+ * A caixa com outro tipo. Código, lugar, cabos, emendas e cordões continuam (tudo aponta para o código PT).
+ * Indo para CEO ou CT, os splitters saem (com os clientes e ramais deles); saindo da CT, o atendimento direto sai.
+ */
+export function trocarTipoCaixa(c: CaixaRede, para: (typeof TIPOS_TROCAVEIS)[number]): { caixa: CaixaRede; perde: PerdaTroca } {
+  const perde: PerdaTroca = { splitters: [], clientes: 0, ramais: 0, atendimento: 0 };
+  let caixa: CaixaRede = { ...c, tipo: para, nome: nomeComTipo(c.nome, para) };
+  if (!TEM_SPLITTER.has(para)) {
+    const spls = c.splitters?.length ? c.splitters : c.splitter ? [{ relacao: c.splitter, portas: c.portas ?? [] }] : [];
+    for (const s of spls) {
+      perde.splitters.push(s.relacao);
+      for (const p of s.portas) { if (p.status === "cliente") perde.clientes++; else if (p.status === "ramal") perde.ramais++; }
+    }
+    caixa = { ...caixa, splitters: [], splitter: undefined, splitter_modelo: undefined, portas: [] };
+  }
+  if (para !== "ct" && c.atendimento?.length) {
+    perde.atendimento = c.atendimento.filter((p) => p.status === "cliente").length;
+    caixa = { ...caixa, atendimento: [] };
+  }
+  return { caixa, perde };
 }
