@@ -83,6 +83,8 @@ export default function RotaOpticaPage() {
   });
   const setVista = (v: "mapa" | "unifilar") => {
     setVistaEstado(v);
+    // saindo do mapa, o pedido de foco já foi atendido: voltar pela aba não pula de novo para a mesma caixa
+    if (v !== "mapa") { setMapaFoco(null); setClienteFoco(null); }
     try { window.localStorage.setItem("rota_optica_vista", v); } catch { /* sem guardar */ }
   };
   /** Caixa que a aba Unifilar abre (vindo de outra tela); n muda a cada pedido */
@@ -399,7 +401,7 @@ export default function RotaOpticaPage() {
             <div className="space-y-2">
               <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
                 {([["editar", "Editar rede"], ["analise", "Análise"]] as const).map(([k, r]) => (
-                  <button key={k} type="button" onClick={() => setMapaModo(k)}
+                  <button key={k} type="button" onClick={() => { setMapaModo(k); setMapaFoco(null); setClienteFoco(null); }}
                     className={`rounded-md px-2.5 py-1 font-semibold ${mapaModo === k ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>{r}</button>
                 ))}
               </div>
