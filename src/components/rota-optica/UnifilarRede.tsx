@@ -2,7 +2,7 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Loader2, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
@@ -218,6 +218,8 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   const [cabosAbertos, setCabosAbertos] = useState<Set<string>>(() => new Set(salvo.cabosAbertos ?? []));
   /** Fibra escolhida para marcar (defeito, reserva, observação) */
   const [marcaFibra, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
+  /** Painel da direita escondido para o que está nele agora; outra fibra ou ligação escolhida, ele volta a abrir */
+  const [painelOculto, setPainelOculto] = useState<string | null>(null);
   const [obsFibra, setObsFibra] = useState("");
   /** Bandejas de pigtails do DIO abertas ("<caixa>|<grupo>") */
   const [bandejasAbertas, setBandejasAbertas] = useState<Set<string>>(new Set());
@@ -947,6 +949,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
 
   const filtradas = todasCaixas.filter((c) => !busca.trim() || c.nome.toLowerCase().includes(busca.trim().toLowerCase())).slice(0, 40);
   const caminho = rotasTraco[rotaIdx];
+  /** Painel da direita: tem o que mostrar, e a "assinatura" do que mostra (para esconder só isto) */
+  const temPainel = !!(marcaFibra || caminho || (modo === "editar" && (selLig || splSel || novoSpl)) || (modo === "clientes" && (pernaSel || fibraCt)));
+  const chavePainel = JSON.stringify([marcaFibra, fibraTraco, rotaIdx, modo, selLig, splSel, novoSpl, pernaSel, fibraCt]);
+  const painelAberto = temPainel && painelOculto !== chavePainel;
 
   return (
     <div data-anim={modoAnim} className={`rolagem-escura overflow-hidden border border-slate-800 bg-[#16181c] text-slate-200 ${cheia ? "fixed inset-0 z-50 flex flex-col" : "rounded-2xl"}`}>
@@ -1592,9 +1598,24 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
           )}
         </div>
 
-        {/* Painel: rota traçada e a ligação escolhida */}
-        {(marcaFibra || caminho || (modo === "editar" && (selLig || splSel || novoSpl)) || (modo === "clientes" && (pernaSel || fibraCt))) && (
+        {/* Painel: rota traçada e a ligação escolhida (dá para esconder ou fechar a rota) */}
+        {temPainel && !painelAberto && (
+          <button type="button" onClick={() => setPainelOculto(null)} title="Mostrar o painel da rota"
+            className="flex w-7 shrink-0 flex-col items-center gap-1 border-l border-slate-800 bg-[#0f1115] pt-3 text-[10px] font-bold text-orange-300 hover:bg-[#15181d]">
+            <ChevronLeft className="h-4 w-4" />
+            <span style={{ writingMode: "vertical-rl" }}>{caminho ? "Rota" : "Painel"}</span>
+          </button>
+        )}
+        {painelAberto && (
           <aside className="w-72 shrink-0 overflow-y-auto border-l border-slate-800 bg-[#0f1115] p-3 text-[11px]">
+            <div className="-mt-1 mb-2 flex items-center justify-end gap-1">
+              {caminho && (
+                <button type="button" onClick={() => { setTraco(null); setFibraTraco(null); }} title="Fechar a rota (o traço laranja some)"
+                  className="flex items-center gap-1 rounded-md border border-slate-700 px-1.5 py-0.5 text-slate-400 hover:text-slate-100"><X className="h-3.5 w-3.5" /> Fechar rota</button>
+              )}
+              <button type="button" onClick={() => setPainelOculto(chavePainel)} title="Esconder o painel (volta pela tirinha da direita)"
+                className="flex items-center gap-1 rounded-md border border-slate-700 px-1.5 py-0.5 text-slate-400 hover:text-slate-100">Esconder <ChevronRight className="h-3.5 w-3.5" /></button>
+            </div>
             {marcaFibra && (() => {
               const cf = corFibra(marcaFibra.fibra, marcaFibra.cabo);
               const mk = marcaDe(marcaFibra.cabo, marcaFibra.fibra);
