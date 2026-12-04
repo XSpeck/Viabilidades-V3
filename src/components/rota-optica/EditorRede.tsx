@@ -100,16 +100,13 @@ function IrPara({ p, n, area }: { p: Pt | null; n: number; area?: Pt[] }) {
   return null;
 }
 
-/** Ícone do elemento: com sinal, um pulso na cor da potência e o selo de dBm; sem sinal, apagado */
+/** Ícone do elemento: com sinal, um pulso na cor da potência (sem o número: a caixa tem várias fibras); sem sinal, apagado */
 function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: number, nome?: string,
   extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number } = {}) {
   const tam = ativo ? 40 : 32;
   const corOcup = extra.ocup ? COR_OCUPACAO[faixaOcupacao(extra.ocup.u, extra.ocup.t)] : "#94a3b8";
   const cor = extra.falha ? "#dc2626" : extra.porOcupacao ? corOcup : aceso ? COR_NIVEL[nivelPotencia(pot)] : "#94a3b8";
   if (extra.falha) aceso = true;
-  const selo = aceso && pot !== undefined
-    ? `<span style="position:absolute;left:50%;top:-14px;transform:translateX(-50%);white-space:nowrap;padding:1px 5px;border-radius:9999px;background:${cor};color:#fff;font:700 9px/13px system-ui,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.35)">${dbmCurto(pot)}</span>`
-    : "";
   const barra = extra.ocup
     ? `<span style="position:absolute;left:50%;top:${tam + 1}px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;white-space:nowrap;padding:1px 4px;border-radius:6px;background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(0,0,0,.3);font:700 8.5px/11px system-ui,sans-serif;color:#0f172a"><span style="display:inline-block;width:22px;height:5px;border-radius:3px;background:#e2e8f0;overflow:hidden"><span style="display:block;height:100%;width:${Math.round((extra.ocup.u / Math.max(1, extra.ocup.t)) * 100)}%;background:${corOcup}"></span></span>${extra.ocup.u}/${extra.ocup.t}</span>`
     : "";
@@ -128,7 +125,7 @@ function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: num
     className: "",
     iconSize: [tam, tam],
     iconAnchor: [tam / 2, tam / 2],
-    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s">${iconeSvg(tipo, tam)}</div>${selo}${alerta}${barra}${estacao}${rotulo}</div>`,
+    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s">${iconeSvg(tipo, tam)}</div>${alerta}${barra}${estacao}${rotulo}</div>`,
   });
 }
 
