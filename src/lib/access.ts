@@ -11,6 +11,7 @@ export const PAGE_CARGOS: Record<string, UserCargo[]> = {
   relatorios:       ["adm", "auditor"],
   "analise-rede":   ["adm", "auditor"],
   "rota-optica":    ["adm"],
+  campo:            ["adm", "tecnico"],
   adm:              ["adm"],
 };
 
@@ -19,7 +20,7 @@ export const CARGO_DEFAULT_ROUTE: Record<UserCargo, string> = {
   auditor:     "/viabilidades",
   agendamento: "/home",
   usuario:     "/home",
-  tecnico:     "/financeiro",
+  tecnico:     "/campo",
 };
 
 export const CARGO_LABEL: Record<UserCargo, string> = {

@@ -2,7 +2,7 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut, HardHat } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
@@ -11,6 +11,7 @@ import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
 import { ehCaboRascunho, ehChaveRascunho, idDoRascunho, redeDosRascunhos, salvarRascunho, type RascunhoRede } from "@/lib/rascunhosRede";
 import PainelRascunhos from "./PainelRascunhos";
+import PainelRotasTecnico from "./PainelRotasTecnico";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
 import { RELACOES_SPLITTER, type ItemCatalogo } from "@/lib/catalogoRede";
 import {
@@ -54,6 +55,8 @@ interface Props {
   rascunhos?: RascunhoRede[];
   onRascunho?: (r: RascunhoRede) => void;
   onRascunhoFora?: (id: string) => void;
+  /** Tela do técnico: só olhar e traçar. Nada grava, nada fica guardado no navegador, e some o que é de edição */
+  somenteVer?: boolean;
 }
 
 const SEM_RASCUNHOS: RascunhoRede[] = [];
@@ -131,8 +134,8 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora }: Props) {
-  const [salvo] = useState(lerEstado);
+export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora, somenteVer = false }: Props) {
+  const [salvo] = useState<Partial<EstadoGuardado>>(() => (somenteVer ? {} : lerEstado()));
   // a rede e os rascunhos no mesmo desenho (o rascunho não tem OLT: nenhuma luz entra nem sai dele)
   const { caixas, cabos } = useMemo(() => {
     const r = redeDosRascunhos(rascunhos);
@@ -140,6 +143,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   }, [caixasRede, cabosRede, rascunhos]);
   const rascunhoDe = (chave: string) => { const id = idDoRascunho(chave); return id ? rascunhos.find((r) => r.id === id) : undefined; };
   const [painelRasc, setPainelRasc] = useState(false);
+  const [painelTec, setPainelTec] = useState(false);
   const [modoAnim] = useModoAnimacao();
   const cadDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
   /** Todos os elementos da rede (a OLT também), para começar */
@@ -158,7 +162,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   // rascunho que ainda não carregou (ou foi apagado por outra pessoa) não se desenha; continua guardado como aberto
   const abertas = useMemo(() => abertasTodas.filter((k) => !ehChaveRascunho(k) || rascunhos.some((r) => r.caixa.chave === k)), [abertasTodas, rascunhos]);
   const [busca, setBusca] = useState("");
-  const [modo, setModo] = useState<"navegar" | "editar" | "clientes">(salvo.modo ?? "navegar");
+  const [modoEscolhido, setModo] = useState<"navegar" | "editar" | "clientes">(salvo.modo ?? "navegar");
+  const modo = somenteVer ? "navegar" : modoEscolhido;
   /** Modo Clientes: a perna escolhida; Editar: o splitter escolhido (para remover) */
   const [pernaSel, setPernaSel] = useState<{ chave: string; spl: string; porta: number } | null>(null);
   const [splSel, setSplSel] = useState<{ chave: string; id: string } | null>(null);
@@ -234,7 +239,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const [rotaIdx, setRotaIdx] = useState(salvo.rotaIdx ?? 0);
   const [cabosAbertos, setCabosAbertos] = useState<Set<string>>(() => new Set(salvo.cabosAbertos ?? []));
   /** Fibra escolhida para marcar (defeito, reserva, observação) */
-  const [marcaFibra, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
+  const [marcaAberta, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
+  const marcaFibra = somenteVer ? null : marcaAberta;
   /** Painel da direita escondido para o que está nele agora; outra fibra ou ligação escolhida, ele volta a abrir */
   const [painelOculto, setPainelOculto] = useState<string | null>(null);
   const [obsFibra, setObsFibra] = useState("");
@@ -248,13 +254,14 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   // guarda o que está sendo feito (atualizar a página, trocar de aba e voltar: continua igual)
   const rolagem = useRef(salvo.rolagem ?? { l: 0, t: 0 });
   useEffect(() => {
+    if (somenteVer) return;
     try {
       const estado: EstadoGuardado = {
         abertas: abertasTodas, boxOff, eds, atds, cabosAbertos: [...cabosAbertos], zoom, modo, inicioTraco, fibraTraco, rotaIdx, rolagem: rolagem.current,
       };
       window.localStorage.setItem(CHAVE_ESTADO, JSON.stringify(estado));
     } catch { /* navegador sem espaço ou bloqueado: segue sem guardar */ }
-  }, [abertasTodas, boxOff, eds, atds, cabosAbertos, zoom, modo, inicioTraco, fibraTraco, rotaIdx]);
+  }, [abertasTodas, boxOff, eds, atds, cabosAbertos, zoom, modo, inicioTraco, fibraTraco, rotaIdx, somenteVer]);
   // volta para onde estava rolado (se não veio pedir uma caixa)
   useEffect(() => {
     if (irPara.current) return;
@@ -295,6 +302,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     rolagem.current = { l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };
     if (guardaRolagem.current) clearTimeout(guardaRolagem.current);
     guardaRolagem.current = setTimeout(() => {
+      if (somenteVer) return;
       try {
         const v = JSON.parse(window.localStorage.getItem(CHAVE_ESTADO) ?? "{}");
         window.localStorage.setItem(CHAVE_ESTADO, JSON.stringify({ ...v, rolagem: rolagem.current }));
@@ -626,6 +634,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   // ---------- arrastar caixa e itens ----------
   /** Grava a arrumação da caixa (só o desenho; não mexe em ligações) */
   function gravarLayout(chave: string, layout: LayoutUnifilar) {
+    if (somenteVer) return;
     const cad = cadDe.get(chave);
     // caixa que não existe mais (apagada em outra tela): não cria registro solto só com a arrumação
     if (!cad) return;
@@ -1012,7 +1021,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         </div>
         {onRascunho && (
           <div>
-            <button type="button" onClick={() => setPainelRasc((v) => !v)} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
+            <button type="button" onClick={() => { setPainelRasc((v) => !v); setPainelTec(false); }} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
               className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelRasc ? "border-amber-500 bg-amber-500 text-slate-900" : "border-amber-700/60 text-amber-300 hover:bg-amber-500/10"}`}>
               <PencilRuler className="h-3.5 w-3.5" /> Rascunhos{rascunhos.length ? ` (${rascunhos.length})` : ""}
             </button>
@@ -1025,14 +1034,26 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             )}
           </div>
         )}
-        <div className="inline-flex overflow-hidden rounded-lg border border-slate-700">
+        {!somenteVer && (
+          <div>
+            <button type="button" onClick={() => { setPainelTec((v) => !v); setPainelRasc(false); }} title="Mandar as caixas abertas para o técnico ver no celular"
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelTec ? "border-teal-500 bg-teal-500 text-slate-900" : "border-teal-700/60 text-teal-300 hover:bg-teal-500/10"}`}>
+              <HardHat className="h-3.5 w-3.5" /> Enviar ao técnico
+            </button>
+            {painelTec && (
+              <PainelRotasTecnico usuario={usuario} caixas={caixasRede} cabos={cabosRede} onFechar={() => setPainelTec(false)}
+                abertasDaRede={abertas.filter((k) => !ehChaveRascunho(k)).map((k) => cadDe.get(k)).filter((c): c is CaixaRede => !!c)} />
+            )}
+          </div>
+        )}
+        {!somenteVer && <div className="inline-flex overflow-hidden rounded-lg border border-slate-700">
           {([["navegar", "Navegar e traçar"], ["editar", "Editar conexões"], ["clientes", "Clientes nas portas"]] as const).map(([k, r]) => (
             <button key={k} type="button" onClick={() => { setModo(k); setSel(null); setSelLig(null); setPernaSel(null); setSplSel(null); setFibraCt(null); }}
               className={`px-2.5 py-1.5 font-semibold ${modo === k ? (k === "navegar" ? "bg-orange-500 text-white" : k === "clientes" ? "bg-sky-600 text-white" : "bg-indigo-600 text-white") : "bg-[#1b1d21] text-slate-400 hover:text-slate-200"}`}>
               {r}
             </button>
           ))}
-        </div>
+        </div>}
         {abertas.length > 0 && <button type="button" onClick={() => { setAbertas([]); setTraco(null); setFibraTraco(null); setBoxOff({}); setCabosAbertos(new Set()); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-400 hover:text-slate-200">Limpar</button>}
         {pendentes > 0 && (
           <>

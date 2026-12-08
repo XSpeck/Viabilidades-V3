@@ -73,6 +73,12 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Rotas enviadas ao técnico de campo (cópia de algumas caixas e cabos): o ADM grava, o técnico lê só as dele
+    match /rotas_tecnico/{id} {
+      allow read: if isAdmin() || (isAuth() && request.auth.uid in resource.data.tecnicos);
+      allow write: if isAdmin();
+    }
+
     // Rascunhos de caixa (Unifilar): desenho provisório, fora da rede em produção — só ADM
     match /rascunhos_rede/{id} {
       allow read, write: if isAdmin();

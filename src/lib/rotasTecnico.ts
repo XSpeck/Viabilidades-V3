@@ -1,0 +1,116 @@
+// =====================
+// Rotas enviadas ao técnico de campo: um recorte da rede (algumas caixas e os cabos que tocam nelas) que o ADM
+// direciona a um ou mais técnicos. É uma cópia do momento do envio: o técnico só olha, e a rede em produção pode
+// continuar mudando sem mexer no que ele recebeu (o ADM reenvia quando quiser atualizar).
+// Fica na coleção rotas_tecnico; cada técnico lê só as dele.
+// =====================
+
+import type { CaboRede } from "./cabosRede";
+import type { CaixaRede } from "./caixasRede";
+import type { DemandaRede } from "@/types";
+
+export interface RotaTecnico {
+  id: string;
+  titulo: string;
+  obs?: string;
+  /** uid dos técnicos que recebem (a regra do banco lê este campo) */
+  tecnicos: string[];
+  tecnicos_nomes: string[];
+  caixas: CaixaRede[];
+  cabos: CaboRede[];
+  criado_por?: string;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+/** O recorte: as caixas escolhidas e todo cabo que passa por alguma delas */
+export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): { caixas: CaixaRede[]; cabos: CaboRede[] } {
+  const quer = new Set(chaves);
+  return {
+    caixas: caixas.filter((c) => quer.has(c.chave)),
+    cabos: cabos.filter((c) => c.caminho?.some((k) => quer.has(k))),
+  };
+}
+
+type Ponto = { lat: number; lon: number };
+
+/** O que desenhar no mapa do técnico: as caixas com lugar e o traçado dos cabos entre elas */
+export function mapaDaRota(r: Pick<RotaTecnico, "caixas" | "cabos">): { pontos: (Ponto & { chave: string; nome: string; tipo?: CaixaRede["tipo"] })[]; linhas: { nome: string; pontos: Ponto[]; entre: boolean }[] } {
+  const dentro = new Set(r.caixas.map((c) => c.chave));
+  const pontos = r.caixas.flatMap((c) => (typeof c.lat === "number" && typeof c.lon === "number" ? [{ chave: c.chave, nome: c.nome, tipo: c.tipo, lat: c.lat, lon: c.lon }] : []));
+  const linhas = r.cabos.flatMap((c) => (c.trechos ?? []).flatMap((t, i) => {
+    const a = c.caminho?.[i], b = c.caminho?.[i + 1];
+    if (!a || !b || t.pontos.length < 2 || (!dentro.has(a) && !dentro.has(b))) return [];
+    // entre duas caixas da rota: linha cheia; trecho que sai para fora da rota: tracejado
+    return [{ nome: c.nome, pontos: t.pontos, entre: dentro.has(a) && dentro.has(b) }];
+  }));
+  return { pontos, linhas };
+}
+
+// ---------- banco ----------
+
+const COLECAO = "rotas_tecnico";
+const semUndefined = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
+function doDoc(id: string, x: Omit<RotaTecnico, "id">): RotaTecnico {
+  return { ...x, id, tecnicos: x.tecnicos ?? [], tecnicos_nomes: x.tecnicos_nomes ?? [], caixas: x.caixas ?? [], cabos: x.cabos ?? [] };
+}
+const maisNova = (a: RotaTecnico, b: RotaTecnico) => (b.atualizado_em ?? "").localeCompare(a.atualizado_em ?? "");
+
+/** Todas as rotas enviadas (ADM) */
+export async function listarRotasTecnico(): Promise<RotaTecnico[]> {
+  const { collection, getDocs } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  const snap = await getDocs(collection(db, COLECAO));
+  return snap.docs.map((d) => doDoc(d.id, d.data() as Omit<RotaTecnico, "id">)).sort(maisNova);
+}
+
+/** As rotas direcionadas a um técnico */
+export async function rotasDoTecnico(uid: string): Promise<RotaTecnico[]> {
+  const { collection, getDocs, query, where } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  const snap = await getDocs(query(collection(db, COLECAO), where("tecnicos", "array-contains", uid)));
+  return snap.docs.map((d) => doDoc(d.id, d.data() as Omit<RotaTecnico, "id">)).sort(maisNova);
+}
+
+/** Envia (ou reenvia, com id) uma rota */
+export async function salvarRotaTecnico(r: Omit<RotaTecnico, "id"> & { id?: string }): Promise<RotaTecnico> {
+  const { collection, doc, setDoc } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  const agora = new Date().toISOString();
+  const ref = r.id ? doc(db, COLECAO, r.id) : doc(collection(db, COLECAO));
+  const { id: _id, ...resto } = r;
+  void _id;
+  const dados = semUndefined({ ...resto, criado_em: r.criado_em ?? agora, atualizado_em: agora });
+  await setDoc(ref, dados);
+  return { ...dados, id: ref.id };
+}
+
+export async function excluirRotaTecnico(id: string): Promise<void> {
+  const { doc, deleteDoc } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  await deleteDoc(doc(db, COLECAO, id));
+}
+
+// ---------- demandas do técnico ----------
+
+
+const PESO: Record<string, number> = { urgente: 0, alta: 1, media: 2, baixa: 3 };
+
+/** Ordem da tela do técnico: primeiro o que tem data (a mais próxima antes), depois por prioridade */
+export function ordemDoTecnico(a: DemandaRede, b: DemandaRede): number {
+  const da = a.data_agendamento ?? "", db_ = b.data_agendamento ?? "";
+  if (!!da !== !!db_) return da ? -1 : 1;
+  return da.localeCompare(db_) || (PESO[a.prioridade] ?? 9) - (PESO[b.prioridade] ?? 9) || a.data_criacao.localeCompare(b.data_criacao);
+}
+
+/** Demandas em aberto direcionadas ao técnico (o cadastro guarda o nome dele) */
+export async function demandasDoTecnico(nome: string): Promise<DemandaRede[]> {
+  const { collection, getDocs, query, where } = await import("firebase/firestore");
+  const { db } = await import("./firebase");
+  const snap = await getDocs(query(collection(db, "demandas_rede"), where("tecnicos", "array-contains", nome)));
+  return snap.docs
+    .map((d) => ({ ...(d.data() as Omit<DemandaRede, "id">), id: d.id }))
+    .filter((d) => d.status !== "concluida" && d.status !== "arquivada")
+    .sort(ordemDoTecnico);
+}

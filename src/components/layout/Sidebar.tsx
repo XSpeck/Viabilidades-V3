@@ -23,6 +23,7 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
+  HardHat,
 } from "lucide-react";
 import { canAccess, getCargo, CARGO_LABEL } from "@/lib/access";
 import { MODULOS } from "@/lib/modulos";
@@ -43,6 +44,7 @@ const navItems: NavItem[] = [
   { href: "/auditoria",      label: "Auditoria",              icon: <Search className="w-4 h-4" />,        page: "auditoria" },
   { href: "/analise-rede",   label: "Análise da Rede",        icon: <Network className="w-4 h-4" />,      page: "analise-rede" },
   { href: "/rota-optica",    label: "Rota Óptica",            icon: <Route className="w-4 h-4" />,        page: "rota-optica" },
+  { href: "/campo",          label: "Campo (técnico)",        icon: <HardHat className="w-4 h-4" />,      page: "campo" },
   { href: "/agenda",         label: "Agenda FTTA/UTP",        icon: <CalendarDays className="w-4 h-4" />, page: "agenda" },
   { href: "/agenda-tecnica", label: "Agenda Técnica",         icon: <Wrench className="w-4 h-4" />,       page: "agenda-tecnica" },
   { href: "/relatorios",     label: "Relatórios",             icon: <FileText className="w-4 h-4" />,     page: "relatorios" },

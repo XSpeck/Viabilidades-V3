@@ -1,0 +1,189 @@
+"use client";
+
+// Campo: a tela do técnico no celular. Só para olhar: as demandas direcionadas a ele e as rotas que o ADM enviou
+// (mapa, caixas e o unifilar delas). Nada aqui grava.
+
+import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { ArrowLeft, CalendarDays, ClipboardList, HardHat, Loader2, MapPin, RefreshCw, Route } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { canAccess, getCargo } from "@/lib/access";
+import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
+import { interpretarLocalizacao } from "@/lib/localizacao";
+import { demandasDoTecnico, listarRotasTecnico, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
+import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
+import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
+import { IconeElemento } from "@/components/rota-optica/IconesRede";
+import { linkMaps } from "@/components/rota-optica/EnviarTecnico";
+import type { DemandaRede, StatusDemanda } from "@/types";
+
+const Carregando = ({ h }: { h: string }) => <div className={`flex ${h} items-center justify-center rounded-xl bg-gray-100 text-sm text-gray-400`}><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Carregando…</div>;
+const MapaRotaTecnico = dynamic(() => import("@/components/campo/MapaRotaTecnico"), { ssr: false, loading: () => <Carregando h="h-72" /> });
+const UnifilarRede = dynamic(() => import("@/components/rota-optica/UnifilarRede"), { ssr: false, loading: () => <Carregando h="h-96" /> });
+
+const STATUS: Record<StatusDemanda, { rotulo: string; cor: string }> = {
+  aberta: { rotulo: "Aberta", cor: "bg-slate-100 text-slate-700" },
+  agendada: { rotulo: "Agendada", cor: "bg-indigo-100 text-indigo-700" },
+  em_andamento: { rotulo: "Em andamento", cor: "bg-amber-100 text-amber-800" },
+  concluida: { rotulo: "Concluída", cor: "bg-green-100 text-green-700" },
+  arquivada: { rotulo: "Arquivada", cor: "bg-gray-100 text-gray-500" },
+};
+const dia = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+const quando = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "");
+const SEM_CATALOGO: ItemCatalogo[] = [];
+const nada = () => {};
+
+function CartaoDemanda({ d }: { d: DemandaRede }) {
+  const geo = d.local ? interpretarLocalizacao(d.local) : null;
+  const st = STATUS[d.status];
+  return (
+    <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-sm font-bold text-gray-900">{d.tipo}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${PRIORIDADE_COLOR[d.prioridade]}`}>{PRIORIDADE_LABEL[d.prioridade]}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cor}`}>{st.rotulo}</span>
+      </div>
+      {d.data_agendamento && (
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-indigo-700"><CalendarDays className="h-4 w-4" /> {dia(d.data_agendamento)}{d.periodo_agendamento ? ` · ${d.periodo_agendamento}` : ""}</p>
+      )}
+      {d.descricao && <p className="whitespace-pre-wrap text-sm text-gray-700">{d.descricao}</p>}
+      {(d.bairro || d.local) && <p className="break-words text-xs text-gray-500">{[d.bairro, d.local].filter(Boolean).join(" · ")}</p>}
+      {d.tecnicos.length > 1 && <p className="text-xs text-gray-500">Equipe: {d.tecnicos.join(", ")}</p>}
+      {(d.notas_atividade?.length ?? 0) > 0 && (
+        <div className="space-y-1 rounded-lg bg-gray-50 p-2">
+          {d.notas_atividade!.map((n, i) => <p key={i} className="text-xs text-gray-600"><b>{n.por}</b> · {quando(n.data)}: {n.texto}</p>)}
+        </div>
+      )}
+      {geo && (
+        <a href={linkMaps(geo.lat, geo.lon)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 py-2.5 text-sm font-bold text-white active:bg-sky-700">
+          <MapPin className="h-4 w-4" /> Abrir no Google Maps
+        </a>
+      )}
+    </div>
+  );
+}
+
+function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; catalogo: ItemCatalogo[]; usuario: string; onVoltar: () => void }) {
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onVoltar} className="flex items-center gap-1.5 text-sm font-semibold text-indigo-700"><ArrowLeft className="h-4 w-4" /> Rotas</button>
+      <div>
+        <h2 className="text-lg font-bold text-gray-900">{rota.titulo}</h2>
+        <p className="text-xs text-gray-500">Enviada por {rota.criado_por || "ADM"} · atualizada em {quando(rota.atualizado_em)}</p>
+        {rota.obs && <p className="mt-2 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-900">{rota.obs}</p>}
+      </div>
+
+      <MapaRotaTecnico rota={rota} />
+
+      <div className="space-y-1.5">
+        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Caixas ({rota.caixas.length})</p>
+        {rota.caixas.map((c) => (
+          <div key={c.chave} className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white p-2.5">
+            <IconeElemento tipo={c.tipo ?? "ceo"} tamanho={26} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-gray-900">{c.nome}</p>
+              <p className="text-xs text-gray-500">{c.tipo ? TIPO_ELEMENTO_LABEL[c.tipo] : "Caixa"}{c.chave.startsWith("PT:") ? ` · ${c.chave.slice(3)}` : ""}</p>
+            </div>
+            {typeof c.lat === "number" && typeof c.lon === "number" && (
+              <a href={linkMaps(c.lat, c.lon)} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-2 text-xs font-bold text-white active:bg-sky-700">
+                <MapPin className="h-3.5 w-3.5" /> Ir
+              </a>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-1.5">
+        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Unifilar</p>
+        <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
+        <div className="overflow-hidden rounded-xl">
+          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={rota.caixas.map((c) => c.chave)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CampoPage() {
+  const { user } = useAuth();
+  const pode = canAccess(user ?? null, "campo");
+  const ehAdm = !!user && getCargo(user) === "adm";
+  const [aba, setAba] = useState<"demandas" | "rotas">("demandas");
+  const [demandas, setDemandas] = useState<DemandaRede[] | null>(null);
+  const [rotas, setRotas] = useState<RotaTecnico[] | null>(null);
+  const [catalogo, setCatalogo] = useState<ItemCatalogo[]>(SEM_CATALOGO);
+  const [erro, setErro] = useState<string | null>(null);
+  const [abertaId, setAbertaId] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const carregar = useCallback(async () => {
+    if (!user || !pode) return;
+    setCarregando(true); setErro(null);
+    const falhou = (e: unknown) => setErro(e instanceof Error ? e.message : "Não deu para carregar.");
+    await Promise.all([
+      demandasDoTecnico(user.nome).then(setDemandas).catch((e) => { setDemandas([]); falhou(e); }),
+      // o ADM vê todas as rotas enviadas (para conferir como o técnico enxerga)
+      (ehAdm ? listarRotasTecnico() : rotasDoTecnico(user.uid)).then(setRotas).catch((e) => { setRotas([]); falhou(e); }),
+      listarCatalogo().then(setCatalogo).catch(() => {}),
+    ]);
+    setCarregando(false);
+  }, [user, pode, ehAdm]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  if (!pode) return <div className="py-20 text-center text-red-500">🚫 Acesso restrito.</div>;
+
+  const aberta = rotas?.find((r) => r.id === abertaId);
+  if (aberta) return <RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} />;
+
+  const abas = [
+    { k: "demandas" as const, rotulo: "Demandas", n: demandas?.length, icone: ClipboardList },
+    { k: "rotas" as const, rotulo: "Rotas", n: rotas?.length, icone: Route },
+  ];
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="flex items-center gap-3">
+        <HardHat className="h-7 w-7 text-teal-600" />
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-gray-900">Campo</h1>
+          <p className="text-sm text-gray-500">{ehAdm ? "Como o técnico vê: demandas no seu nome e todas as rotas enviadas" : "Suas demandas e as rotas enviadas para você"}</p>
+        </div>
+        <button type="button" onClick={() => void carregar()} disabled={carregando} aria-label="Atualizar" className="rounded-lg border border-gray-200 bg-white p-2.5 text-gray-600 disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${carregando ? "animate-spin" : ""}`} />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+        {abas.map(({ k, rotulo, n, icone: Icone }) => (
+          <button key={k} type="button" onClick={() => setAba(k)} className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-sm font-bold ${aba === k ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500"}`}>
+            <Icone className="h-4 w-4" /> {rotulo}{n !== undefined ? ` (${n})` : ""}
+          </button>
+        ))}
+      </div>
+
+      {erro && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{/permission|insufficient/i.test(erro) ? "Sem permissão para ler as rotas: a regra da coleção rotas_tecnico ainda não foi publicada no Firebase." : erro}</p>}
+
+      {aba === "demandas" && (
+        <div className="space-y-2.5">
+          {demandas === null && <Carregando h="h-32" />}
+          {demandas?.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 px-3 py-10 text-center text-sm text-gray-500">Nenhuma demanda em aberto no seu nome.</p>}
+          {demandas?.map((d) => <CartaoDemanda key={d.id} d={d} />)}
+        </div>
+      )}
+
+      {aba === "rotas" && (
+        <div className="space-y-2.5">
+          {rotas === null && <Carregando h="h-32" />}
+          {rotas?.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 px-3 py-10 text-center text-sm text-gray-500">Nenhuma rota enviada para você.</p>}
+          {rotas?.map((r) => (
+            <button key={r.id} type="button" onClick={() => setAbertaId(r.id)} className="block w-full space-y-1 rounded-xl border border-gray-200 bg-white p-3 text-left shadow-sm active:bg-gray-50">
+              <p className="text-sm font-bold text-gray-900">{r.titulo}</p>
+              <p className="text-xs text-gray-500">{r.caixas.length} caixa{r.caixas.length === 1 ? "" : "s"} · {r.cabos.length} cabo{r.cabos.length === 1 ? "" : "s"} · {quando(r.atualizado_em)}{ehAdm ? ` · para ${r.tecnicos_nomes.join(", ")}` : ""}</p>
+              {r.obs && <p className="line-clamp-2 text-xs text-gray-600">{r.obs}</p>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
