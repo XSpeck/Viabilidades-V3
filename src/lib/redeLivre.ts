@@ -33,6 +33,9 @@ export async function apagarRedeDesenhada(): Promise<number> {
     }
     total += snap.docs.length;
   }
+  // fica um registro só no histórico do desenho, para saber quem zerou a rede
+  const { registrarHistorico } = await import("./historicoRede");
+  await registrarHistorico({ alvo: "caixa", doc: "*", nome: "toda a rede desenhada", acao: "apagou", nota: `Começar rede nova: ${total} registro(s) apagado(s) de uma vez` });
   return total;
 }
 
