@@ -13,6 +13,7 @@ import { interpretarLocalizacao } from "@/lib/localizacao";
 import { demandasDoTecnico, listarRotasTecnico, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
 import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
+import { FotoLightbox } from "@/components/analise-rede/Fotos";
 import { IconeElemento } from "@/components/rota-optica/IconesRede";
 import { linkMaps } from "@/components/rota-optica/EnviarTecnico";
 import type { DemandaRede, StatusDemanda } from "@/types";
@@ -36,6 +37,8 @@ const nada = () => {};
 function CartaoDemanda({ d }: { d: DemandaRede }) {
   const geo = d.local ? interpretarLocalizacao(d.local) : null;
   const st = STATUS[d.status];
+  const fotos = d.foto_urls ?? [];
+  const [ampliada, setAmpliada] = useState<string | null>(null);
   return (
     <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -48,6 +51,17 @@ function CartaoDemanda({ d }: { d: DemandaRede }) {
       )}
       {d.descricao && <p className="whitespace-pre-wrap text-sm text-gray-700">{d.descricao}</p>}
       {(d.bairro || d.local) && <p className="break-words text-xs text-gray-500">{[d.bairro, d.local].filter(Boolean).join(" · ")}</p>}
+      {fotos.length > 0 && (
+        <div className="grid grid-cols-3 gap-2">
+          {fotos.map((url, i) => (
+            <button key={url} type="button" onClick={() => setAmpliada(url)} aria-label={`Ampliar foto ${i + 1}`} className="aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={`Foto ${i + 1} da demanda`} loading="lazy" className="h-full w-full object-cover" />
+            </button>
+          ))}
+        </div>
+      )}
+      {ampliada && <FotoLightbox url={ampliada} onClose={() => setAmpliada(null)} />}
       {d.tecnicos.length > 1 && <p className="text-xs text-gray-500">Equipe: {d.tecnicos.join(", ")}</p>}
       {(d.notas_atividade?.length ?? 0) > 0 && (
         <div className="space-y-1 rounded-lg bg-gray-50 p-2">
