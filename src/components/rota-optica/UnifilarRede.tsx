@@ -993,7 +993,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
 @keyframes fh-anel { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.8); } } .fh-anel { transform-box: fill-box; transform-origin: center; animation: fh-anel 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .fh-fluxo, .fh-led, .fh-anel { animation: none; } }`}</style>
       {/* Barra */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0f1115] px-3 py-2 text-xs">
+      <div className="relative flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0f1115] px-3 py-2 text-xs">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Abrir caixa…" className="w-56 rounded-lg border border-slate-700 bg-[#1b1d21] py-1.5 pl-7 pr-2 text-xs text-slate-200 outline-none focus:border-indigo-500" />
@@ -1011,7 +1011,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           )}
         </div>
         {onRascunho && (
-          <div className="relative">
+          <div>
             <button type="button" onClick={() => setPainelRasc((v) => !v)} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
               className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelRasc ? "border-amber-500 bg-amber-500 text-slate-900" : "border-amber-700/60 text-amber-300 hover:bg-amber-500/10"}`}>
               <PencilRuler className="h-3.5 w-3.5" /> Rascunhos{rascunhos.length ? ` (${rascunhos.length})` : ""}
