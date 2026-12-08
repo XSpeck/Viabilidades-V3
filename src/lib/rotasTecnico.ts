@@ -32,6 +32,28 @@ export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: Cabo
   };
 }
 
+/** As caixas na ordem em que os cabos passam por elas (de onde o sinal vem para onde vai), para o unifilar
+ *  desenhar uma ao lado da outra sem o cabo cruzar por cima de uma caixa que não é vizinha. */
+export function ordemPelosCabos(caixas: Pick<CaixaRede, "chave">[], cabos: Pick<CaboRede, "caminho">[]): string[] {
+  const dentro = new Set(caixas.map((c) => c.chave));
+  const depois = new Map<string, string[]>(), antes = new Map<string, number>();
+  for (const c of cabos) {
+    const passo = (c.caminho ?? []).filter((k) => dentro.has(k));
+    for (let i = 0; i + 1 < passo.length; i++) {
+      const a = passo[i], b = passo[i + 1];
+      if (a === b || depois.get(a)?.includes(b)) continue;
+      depois.set(a, [...(depois.get(a) ?? []), b]);
+      antes.set(b, (antes.get(b) ?? 0) + 1);
+    }
+  }
+  const ordem: string[] = [], visto = new Set<string>();
+  const andar = (k: string) => { if (visto.has(k)) return; visto.add(k); ordem.push(k); for (const p of depois.get(k) ?? []) andar(p); };
+  // começa por quem não recebe cabo de ninguém da rota; o que sobrar (laço ou caixa solta) entra no fim
+  for (const c of caixas) if (!antes.get(c.chave) && depois.has(c.chave)) andar(c.chave);
+  for (const c of caixas) andar(c.chave);
+  return ordem;
+}
+
 type Ponto = { lat: number; lon: number };
 
 /** O que desenhar no mapa do técnico: as caixas com lugar e o traçado dos cabos entre elas */

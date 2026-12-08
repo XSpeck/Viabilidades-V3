@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapaDaRota, recorteDaRede } from "../rotasTecnico";
+import { mapaDaRota, recorteDaRede, ordemPelosCabos } from "../rotasTecnico";
 import type { CaboRede } from "../cabosRede";
 import type { CaixaRede } from "../caixasRede";
 
@@ -31,5 +31,19 @@ describe("rotasTecnico", () => {
     // cabo 2: trecho 2-3 toca a rota (entra, tracejado); trecho 3-4 não toca
     expect(m.linhas.length).toBe(2);
     expect(m.linhas.every((l) => !l.entre)).toBe(true);
+  });
+});
+
+describe("ordemPelosCabos", () => {
+  const cx = (...ks: string[]) => ks.map((chave) => ({ chave }));
+  it("põe as caixas na ordem do cabo, não na ordem da lista", () => {
+    expect(ordemPelosCabos(cx("CEO", "CTO", "HUB"), [{ caminho: ["CEO", "HUB", "CTO"] }])).toEqual(["CEO", "HUB", "CTO"]);
+  });
+  it("ignora caixas de fora da rota e mantém as soltas no fim", () => {
+    expect(ordemPelosCabos(cx("B", "SOLTA", "A"), [{ caminho: ["X", "A", "Y", "B"] }])).toEqual(["A", "B", "SOLTA"]);
+  });
+  it("segue derivações e não trava em laço", () => {
+    expect(ordemPelosCabos(cx("C", "B", "A"), [{ caminho: ["A", "B"] }, { caminho: ["B", "C"] }])).toEqual(["A", "B", "C"]);
+    expect(ordemPelosCabos(cx("A", "B"), [{ caminho: ["A", "B"] }, { caminho: ["B", "A"] }]).sort()).toEqual(["A", "B"]);
   });
 });

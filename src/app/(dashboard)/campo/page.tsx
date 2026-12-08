@@ -10,7 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { canAccess, getCargo } from "@/lib/access";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { interpretarLocalizacao } from "@/lib/localizacao";
-import { demandasDoTecnico, listarRotasTecnico, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
+import { demandasDoTecnico, listarRotasTecnico, ordemPelosCabos, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
 import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
 import { FotoLightbox } from "@/components/analise-rede/Fotos";
@@ -111,7 +111,7 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; 
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Unifilar</p>
         <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
         <div className="overflow-hidden rounded-xl">
-          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={rota.caixas.map((c) => c.chave)} />
+          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordemPelosCabos(rota.caixas, rota.cabos)} />
         </div>
       </div>
     </div>
