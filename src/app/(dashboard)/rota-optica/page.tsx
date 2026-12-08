@@ -4,7 +4,7 @@ import { avisar, confirmar } from "@/lib/dialogo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/contexts/AuthContext";
-import { canAccess } from "@/lib/access";
+import { canAccess, podeDesenhar } from "@/lib/access";
 import {
   formatDbm,
   formatMetros,
@@ -19,6 +19,7 @@ import EtiquetaCabo from "@/components/rota-optica/EtiquetaCabo";
 import { registrarCapacidadesCabos } from "@/lib/rotaOptica";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { listarPredios } from "@/lib/prediosRede";
+import HistoricoRede from "@/components/rota-optica/HistoricoRede";
 import VerificarDados from "@/components/rota-optica/VerificarDados";
 import { listarClientes, type ClienteRede } from "@/lib/clientesRede";
 import { listarRascunhos, type RascunhoRede } from "@/lib/rascunhosRede";
@@ -30,7 +31,7 @@ import CadastroEquipamentos from "@/components/rota-optica/CadastroEquipamentos"
 import { Janela, JanelasProvider } from "@/components/rota-optica/Janelas";
 import { IconeCabo, IconeElemento } from "@/components/rota-optica/IconesRede";
 import { tipoVisual, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
-import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, Pencil, Route, ShieldCheck, Trash2, Users, X, Zap } from "lucide-react";
+import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, Pencil, Route, ShieldCheck, Trash2, Users, X, Zap, History } from "lucide-react";
 import ComoFunciona from "@/components/rota-optica/ComoFunciona";
 import PredioLivre from "@/components/rota-optica/PredioLivre";
 
@@ -98,6 +99,7 @@ export default function RotaOpticaPage() {
   const [predioAberto, setPredioAberto] = useState<{ chave: string; x: number; y: number } | null>(null);
   const abrirPredio = (chave: string) => setPredioAberto({ chave, x: Math.max(8, (window.innerWidth - 720) / 2), y: 60 });
   /** Janela "Verificar dados" (só leitura) */
+  const [historico, setHistorico] = useState<{ x: number; y: number } | null>(null);
   const [verificar, setVerificar] = useState<{ x: number; y: number } | null>(null);
   /** Janela "Como funciona" */
   const [ajuda, setAjuda] = useState<{ x: number; y: number } | null>(null);
@@ -113,6 +115,8 @@ export default function RotaOpticaPage() {
   const rotas = sinal.rotas;
 
   const permitido = canAccess(user ?? null, "rota-optica");
+  /** Permissão de desenho (ou ADM): altera a rede. Sem ela é só leitura e rascunhos */
+  const desenha = podeDesenhar(user);
 
   useEffect(() => {
     if (!permitido) return;
@@ -153,7 +157,7 @@ export default function RotaOpticaPage() {
   registrarCapacidadesCabos(capacidades, tubos, construcoes);
 
   if (!permitido) {
-    return <div className="text-center py-20 text-red-500">🚫 Acesso restrito a administradores.</div>;
+    return <div className="text-center py-20 text-red-500">🚫 Acesso restrito.</div>;
   }
 
   /** Abre a rota numa janela grande, centralizada no topo (ou traz para frente) */
@@ -209,6 +213,7 @@ export default function RotaOpticaPage() {
                 <Boxes className="w-4 h-4" /> Mais ▾
               </summary>
               <div className="absolute right-0 z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+                {desenha && (
                 <button
                   type="button"
                   onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setCadastro({ x: Math.max(8, (window.innerWidth - 800) / 2), y: 72 }); }}
@@ -216,6 +221,8 @@ export default function RotaOpticaPage() {
                 >
                   <Boxes className="w-4 h-4 text-slate-600" /> Cadastros (equipamentos)
                 </button>
+                )}
+                {desenha && (
                 <button
                   type="button"
                   onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setJanelaClientes({ x: Math.max(8, (window.innerWidth - 560) / 2), y: 72 }); }}
@@ -223,6 +230,7 @@ export default function RotaOpticaPage() {
                 >
                   <Users className="w-4 h-4 text-emerald-600" /> Clientes
                 </button>
+                )}
                 <button
                   type="button"
                   onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setVerificar({ x: Math.max(8, (window.innerWidth - 640) / 2), y: 72 }); }}
@@ -232,11 +240,20 @@ export default function RotaOpticaPage() {
                 </button>
                 <button
                   type="button"
+                  onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setHistorico({ x: Math.max(8, (window.innerWidth - 640) / 2), y: 72 }); }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50"
+                >
+                  <History className="w-4 h-4 text-indigo-600" /> Histórico do desenho
+                </button>
+                {desenha && (
+                <button
+                  type="button"
                   onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; void comecarRedeNova(); }}
                   className="flex w-full items-center gap-2 border-t border-gray-100 px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
                 >
                   <Trash2 className="w-4 h-4" /> Começar rede nova
                 </button>
+                )}
               </div>
             </details>
             <button
@@ -297,6 +314,20 @@ export default function RotaOpticaPage() {
           onFechar={() => setVerificar(null)}
         >
           <VerificarDados caixas={caixas} cabos={cabos} clientes={clientes} onAbrirNoUnifilar={(k) => { setVerificar(null); abrirNoUnifilar(k); }} />
+        </Janela>
+      )}
+
+      {historico && (
+        <Janela
+          inicial={historico}
+          largura={Math.min(640, typeof window !== "undefined" ? window.innerWidth - 16 : 640)}
+          titulo="Histórico do desenho"
+          subtitulo="Quem gravou ou apagou cada caixa e cada cabo"
+          icone={<History className="w-5 h-5" />}
+          corBarra="bg-indigo-900"
+          onFechar={() => setHistorico(null)}
+        >
+          <HistoricoRede caixas={caixas} onAbrirNoUnifilar={(k) => { setHistorico(null); abrirNoUnifilar(k); }} />
         </Janela>
       )}
 
@@ -394,8 +425,9 @@ export default function RotaOpticaPage() {
               key={uniInicial?.n ?? 0}
               inicial={uniInicial?.chave}
               clientes={clientes}
-              onEditarPredio={abrirPredio}
-              onVerNoMapa={(k, chave) => { setVista("mapa"); setMapaModo("editar"); setMapaFoco({ k, chave, n: Date.now() }); }}
+              soRascunhos={!desenha}
+              onEditarPredio={desenha ? abrirPredio : undefined}
+              onVerNoMapa={desenha ? (k, chave) => { setVista("mapa"); setMapaModo("editar"); setMapaFoco({ k, chave, n: Date.now() }); } : undefined}
               cabos={cabos}
               caixas={caixas}
               catalogo={catalogo}
@@ -408,13 +440,13 @@ export default function RotaOpticaPage() {
             />
           ) : (
             <div className="space-y-2">
-              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
+              {desenha && <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
                 {([["editar", "Editar rede"], ["analise", "Análise"]] as const).map(([k, r]) => (
                   <button key={k} type="button" onClick={() => { setMapaModo(k); setMapaFoco(null); setClienteFoco(null); }}
                     className={`rounded-md px-2.5 py-1 font-semibold ${mapaModo === k ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>{r}</button>
                 ))}
-              </div>
-              {mapaModo === "analise" ? (
+              </div>}
+              {mapaModo === "analise" || !desenha ? (
                 <MapaRede rotas={rotas} caixas={caixas} cabos={cabos} onAbrirRota={abrirRota} onAbrirNoUnifilar={abrirNoUnifilar} />
               ) : (
               <EditorRede

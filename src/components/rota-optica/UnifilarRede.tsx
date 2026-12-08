@@ -9,7 +9,7 @@ import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
 import { idCaixa, portasPara, registroCaixa, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
 import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
-import { ehCaboRascunho, ehChaveRascunho, idDoRascunho, redeDosRascunhos, salvarRascunho, type RascunhoRede } from "@/lib/rascunhosRede";
+import { aplicado, aplicarRascunho, ehCaboRascunho, ehChaveRascunho, idDoRascunho, redeDosRascunhos, salvarRascunho, type RascunhoRede } from "@/lib/rascunhosRede";
 import PainelRascunhos from "./PainelRascunhos";
 import PainelRotasTecnico from "./PainelRotasTecnico";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
@@ -57,6 +57,8 @@ interface Props {
   onRascunhoFora?: (id: string) => void;
   /** Tela do técnico: só olhar e traçar. Nada grava, nada fica guardado no navegador, e some o que é de edição */
   somenteVer?: boolean;
+  /** Permissão de leitura: vê a rede inteira, mas só os rascunhos podem ser alterados */
+  soRascunhos?: boolean;
 }
 
 const SEM_RASCUNHOS: RascunhoRede[] = [];
@@ -134,7 +136,10 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora, somenteVer = false }: Props) {
+export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora, somenteVer = false, soRascunhos = false }: Props) {
+  /** Leitor mexendo numa caixa da rede: avisa e não deixa */
+  const travada = (chave: string) => soRascunhos && !ehChaveRascunho(chave);
+  const AVISO_LEITURA = "Sua permissão é de leitura: só rascunhos podem ser alterados. Use Rascunhos → \"a partir de uma caixa aberta\" e envie para revisão.";
   const [salvo] = useState<Partial<EstadoGuardado>>(() => (somenteVer ? {} : lerEstado()));
   // a rede e os rascunhos no mesmo desenho (o rascunho não tem OLT: nenhuma luz entra nem sai dele)
   const { caixas, cabos } = useMemo(() => {
@@ -144,6 +149,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const rascunhoDe = (chave: string) => { const id = idDoRascunho(chave); return id ? rascunhos.find((r) => r.id === id) : undefined; };
   const [painelRasc, setPainelRasc] = useState(false);
   const [painelTec, setPainelTec] = useState(false);
+  /** Caixa da rede que recebeu as ligações de um rascunho e ainda não foi salva: chave → id do rascunho */
+  const [aplicando, setAplicando] = useState<Record<string, string>>({});
   const [modoAnim] = useModoAnimacao();
   const cadDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
   /** Todos os elementos da rede (a OLT também), para começar */
@@ -344,6 +351,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
 
   /** Aplica a mudança na caixa, se não criar sinal contra sinal nem laço */
   function mudar(chave: string, n: CadastroRede): boolean {
+    if (travada(chave)) { setErro(AVISO_LEITURA); return false; }
     const novo = { ...eds, [chave]: n };
     const teste = calcularSinal(comEdicoes(novo), cabos, opSinal);
     const novos = teste.conflitos.filter((c) => !sinal.conflitos.some((x) => x.tipo === c.tipo && x.onde === c.onde && x.caixa === c.caixa));
@@ -351,6 +359,23 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     setHist((h) => [...h.slice(-49), eds]);
     setEds(novo);
     return true;
+  }
+
+  /** Passa as ligações do rascunho para a caixa de verdade, como mudança a conferir e salvar */
+  function aplicarNoDesenho(rasc: RascunhoRede, alvo: CaixaRede, casamento: Record<string, string>): string | null {
+    if (soRascunhos) return AVISO_LEITURA;
+    if (sujas.includes(alvo.chave)) return `${alvo.nome} tem mudanças ainda não salvas: salve ou descarte antes de aplicar o rascunho.`;
+    const { cadastro, fora } = aplicarRascunho(rasc, alvo, casamento, cabosRede);
+    const teste = calcularSinal(comEdicoes({ ...eds, [alvo.chave]: cadastro }), cabos, opSinal);
+    const novos = teste.conflitos.filter((c) => !sinal.conflitos.some((x) => x.tipo === c.tipo && x.onde === c.onde && x.caixa === c.caixa));
+    if (novos.length) return `Não dá para aplicar assim: ${novos[0].texto}`;
+    setHist((h) => [...h.slice(-49), eds]);
+    setEds({ ...eds, [alvo.chave]: cadastro });
+    setAplicando((a) => ({ ...a, [alvo.chave]: rasc.id }));
+    setModo("editar");
+    setPainelRasc(false);
+    setErro(fora ? `${fora} ligação(ões) do rascunho ficaram de fora (cabo sem par ou perna com cliente). Confira ${alvo.nome} antes de salvar.` : null);
+    return null;
   }
 
   // ---------- layout das caixas abertas, lado a lado ----------
@@ -634,7 +659,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   // ---------- arrastar caixa e itens ----------
   /** Grava a arrumação da caixa (só o desenho; não mexe em ligações) */
   function gravarLayout(chave: string, layout: LayoutUnifilar) {
-    if (somenteVer) return;
+    if (somenteVer || travada(chave)) return;
     const cad = cadDe.get(chave);
     // caixa que não existe mais (apagada em outra tela): não cria registro solto só com a arrumação
     if (!cad) return;
@@ -826,6 +851,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     }
     const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo));
     if (!cb) { setErro("Cabo não encontrado."); return; }
+    if (soRascunhos && !ehCaboRascunho(cb.nome)) { setErro(AVISO_LEITURA); return; }
     const outras = cb.fibras.filter((x) => x.numero !== fibra);
     const atual: FibraCabo = cb.fibras.find((x) => x.numero === fibra) ?? { numero: fibra, status: "livre" };
     const nova: FibraCabo | null = muda ? { ...atual, ...muda } : null;
@@ -897,6 +923,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
 
   /** A PON passa a sair por outro DIO da estação: o cordão muda de ponta e entra no adaptador escolhido */
   async function moverCordaoParaDio(alvo: string, cordao: string, n: number) {
+    if (soRascunhos) { setErro(AVISO_LEITURA); return; }
     const cb = cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cordao));
     const destino = cadDe.get(alvo);
     if (!cb?.caminho || !destino) { setErro("Cordão ou DIO não encontrado."); return; }
@@ -953,8 +980,13 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         if (rasc) {
           const cx = registroCaixa({ ...dados, nome: rasc.nome }).caixa;
           onRascunho?.(await salvarRascunho({ ...rasc, caixa: { ...cx, tipo: rasc.caixa.tipo, layout_unifilar: rasc.caixa.layout_unifilar }, atualizado_por: usuario }));
-        } else onCaixaSalva(await salvarCaixa(dados));
+        } else {
+          const origem = rascunhos.find((x) => x.id === aplicando[k]);
+          onCaixaSalva(await salvarCaixa(dados, origem ? { nota: `Aplicou o rascunho "${origem.nome}", desenhado por ${origem.criado_por || "?"}` } : undefined));
+          if (origem) onRascunho?.(await salvarRascunho({ ...aplicado(origem, usuario, { chave: k, nome: dados.nome }), atualizado_por: origem.atualizado_por }));
+        }
       }
+      setAplicando({});
       setEds({});
       setAtds({});
       setHist([]);
@@ -1024,17 +1056,18 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             <button type="button" onClick={() => { setPainelRasc((v) => !v); setPainelTec(false); }} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
               className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelRasc ? "border-amber-500 bg-amber-500 text-slate-900" : "border-amber-700/60 text-amber-300 hover:bg-amber-500/10"}`}>
               <PencilRuler className="h-3.5 w-3.5" /> Rascunhos{rascunhos.length ? ` (${rascunhos.length})` : ""}
+              {!soRascunhos && rascunhos.some((x) => x.situacao === "revisao") && <span className="rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-slate-900" title="Rascunhos esperando a sua revisão">{rascunhos.filter((x) => x.situacao === "revisao").length} p/ revisar</span>}
             </button>
             {painelRasc && (
               <PainelRascunhos rascunhos={rascunhos} usuario={usuario} abertas={abertas} sujas={sujas} cabosDaRede={cabosRede}
                 abertasDaRede={abertas.filter((k) => !ehChaveRascunho(k)).map((k) => cadDe.get(k)).filter((c): c is CaixaRede => !!c && ["ceo", "ct", "hub", "cto"].includes(c.tipo ?? ""))}
                 onAbrir={(k) => { irParaCaixa(k); setModo("editar"); setPainelRasc(false); }}
                 onFecharCaixa={(k) => setAbertas((a) => a.filter((x) => x !== k))}
-                onRascunho={onRascunho} onRascunhoFora={(id) => onRascunhoFora?.(id)} onFechar={() => setPainelRasc(false)} />
+                onRascunho={onRascunho} onRascunhoFora={(id) => onRascunhoFora?.(id)} onFechar={() => setPainelRasc(false)} podeAprovar={!soRascunhos} onAplicar={aplicarNoDesenho} />
             )}
           </div>
         )}
-        {!somenteVer && (
+        {!somenteVer && !soRascunhos && (
           <div>
             <button type="button" onClick={() => { setPainelTec((v) => !v); setPainelRasc(false); }} title="Mandar as caixas abertas para o técnico ver no celular"
               className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelTec ? "border-teal-500 bg-teal-500 text-slate-900" : "border-teal-700/60 text-teal-300 hover:bg-teal-500/10"}`}>
@@ -1047,7 +1080,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           </div>
         )}
         {!somenteVer && <div className="inline-flex overflow-hidden rounded-lg border border-slate-700">
-          {([["navegar", "Navegar e traçar"], ["editar", "Editar conexões"], ["clientes", "Clientes nas portas"]] as const).map(([k, r]) => (
+          {([["navegar", "Navegar e traçar"], ["editar", soRascunhos ? "Editar rascunho" : "Editar conexões"], ["clientes", "Clientes nas portas"]] as const).filter(([k]) => !(soRascunhos && k === "clientes")).map(([k, r]) => (
             <button key={k} type="button" onClick={() => { setModo(k); setSel(null); setSelLig(null); setPernaSel(null); setSplSel(null); setFibraCt(null); }}
               className={`px-2.5 py-1.5 font-semibold ${modo === k ? (k === "navegar" ? "bg-orange-500 text-white" : k === "clientes" ? "bg-sky-600 text-white" : "bg-indigo-600 text-white") : "bg-[#1b1d21] text-slate-400 hover:text-slate-200"}`}>
               {r}
@@ -1058,7 +1091,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         {pendentes > 0 && (
           <>
             <button type="button" disabled={!hist.length} onClick={() => { setEds(hist[hist.length - 1]); setHist((h) => h.slice(0, -1)); }} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300 disabled:opacity-40"><Undo2 className="h-3.5 w-3.5" /> Desfazer</button>
-            <button type="button" onClick={async () => { if (!(await confirmar(`Descartar as mudanças de ${pendentes} caixa(s) ainda não salvas? Não dá para desfazer.`, { ok: "Descartar", perigo: true }))) return; setEds({}); setHist([]); setAtds({}); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300">Descartar</button>
+            <button type="button" onClick={async () => { if (!(await confirmar(`Descartar as mudanças de ${pendentes} caixa(s) ainda não salvas? Não dá para desfazer.`, { ok: "Descartar", perigo: true }))) return; setEds({}); setHist([]); setAtds({}); setAplicando({}); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300">Descartar</button>
             <button type="button" disabled={salvando} onClick={() => void salvar()} className="flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1.5 font-semibold text-white disabled:opacity-60">
               {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} Salvar{sujas.length ? ` ${sujas.length} caixa${sujas.length !== 1 ? "s" : ""}` : ""}
             </button>
@@ -1154,7 +1187,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                     {t === "predio" && (
                       <text x={cx.x + 16} y={cx.y + 48} fontSize={8.5} fill="#7dd3fc" pointerEvents="none">Fibra de cada CDOI, blocos e andares: na janela do prédio.</text>
                     )}
-                    {modo === "editar" && comSpl(cx.chave) && (
+                    {modo === "editar" && comSpl(cx.chave) && !travada(cx.chave) && (
                       <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setNovoSpl(cx.chave); setSplSel(null); setSel(null); }}>
                         <title>Colocar um splitter nesta caixa</title>
                         <rect x={cx.x + cx.w - (cx.arrumada ? 196 : 114)} y={cx.y + 6} width={84} height={18} rx={9} fill="#fff" />

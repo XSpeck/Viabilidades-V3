@@ -4,11 +4,11 @@
 // Aqui se cria (em branco ou copiando uma caixa da rede), abre, acerta os cabos e apaga.
 
 import { useState } from "react";
-import { Copy, FilePlus2, Loader2, PencilRuler, Plus, Trash2, X } from "lucide-react";
+import { Check, Copy, FilePlus2, Loader2, PencilRuler, Plus, Send, Trash2, Undo2, X } from "lucide-react";
 import { CAPACIDADES_CADASTRO, semCodigo, type CaboRede } from "@/lib/cabosRede";
 import type { CaixaRede } from "@/lib/caixasRede";
 import { confirmar } from "@/lib/dialogo";
-import { comCaboNovo, excluirRascunho, rascunhoDaCaixa, rascunhoEmBranco, salvarRascunho, semCabo, type CaboNovo, type RascunhoRede, type TipoRascunho } from "@/lib/rascunhosRede";
+import { casarCabos, comCaboNovo, devolvido, ehCaboRascunho, excluirRascunho, paraRevisao, rascunhoDaCaixa, rascunhoEmBranco, salvarRascunho, semCabo, SITUACAO_LABEL, type CaboNovo, type RascunhoRede, type SituacaoRascunho, type TipoRascunho } from "@/lib/rascunhosRede";
 import { TIPOS_TROCAVEIS } from "@/lib/redeLivre";
 import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
 import { IconeElemento } from "./IconesRede";
@@ -27,7 +27,15 @@ interface Props {
   onRascunho: (r: RascunhoRede) => void;
   onRascunhoFora: (id: string) => void;
   onFechar: () => void;
+  /** Quem desenha a rede: devolve e aplica rascunhos */
+  podeAprovar: boolean;
+  /** Põe as ligações do rascunho na caixa de verdade (como mudança ainda não salva). Devolve o motivo se não deu */
+  onAplicar: (r: RascunhoRede, alvo: CaixaRede, casamento: Record<string, string>) => string | null;
 }
+
+const COR_SITUACAO: Record<SituacaoRascunho, string> = {
+  rascunho: "bg-slate-700 text-slate-300", revisao: "bg-amber-500 text-slate-900", devolvido: "bg-red-900/70 text-red-200", aplicado: "bg-emerald-800 text-emerald-100",
+};
 
 const campo = "rounded border border-slate-700 bg-[#1b1d21] px-1.5 py-1 text-slate-200 outline-none focus:border-indigo-500";
 const CABO_VAZIO: CaboNovo = { nome: "", capacidade: 12, lado: "chega" };
@@ -50,7 +58,18 @@ function LinhaCabo({ c, onMuda, onTira }: { c: CaboNovo; onMuda: (c: CaboNovo) =
   );
 }
 
-export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede, usuario, abertas, sujas, onAbrir, onFecharCaixa, onRascunho, onRascunhoFora, onFechar }: Props) {
+export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede, usuario, abertas, sujas, onAbrir, onFecharCaixa, onRascunho, onRascunhoFora, onFechar, podeAprovar, onAplicar }: Props) {
+  /** Rascunho com "devolver" ou "aplicar" aberto */
+  const [acao, setAcao] = useState<{ id: string; tipo: "devolver" | "aplicar" } | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [alvo, setAlvo] = useState("");
+  const [casamento, setCasamento] = useState<Record<string, string>>({});
+  const escolherAlvo = (rasc: RascunhoRede, chave: string) => { setAlvo(chave); setCasamento(chave ? casarCabos(rasc, chave, cabosDaRede) : {}); };
+  function abrirAplicar(rasc: RascunhoRede) {
+    setAcao({ id: rasc.id, tipo: "aplicar" });
+    const sugerida = abertasDaRede.find((c) => c.chave === rasc.origem?.chave) ?? (abertasDaRede.length === 1 ? abertasDaRede[0] : undefined);
+    escolherAlvo(rasc, sugerida?.chave ?? "");
+  }
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [nome, setNome] = useState("");
@@ -110,18 +129,84 @@ export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede,
         {rascunhos.map((r) => {
           const aberto = abertas.includes(r.caixa.chave);
           const suja = sujas.includes(r.caixa.chave);
+          const sit: SituacaoRascunho = r.situacao ?? "rascunho";
+          const alvoCx = abertasDaRede.find((c) => c.chave === alvo);
+          const candidatos = alvoCx ? cabosDaRede.filter((c) => c.caminho?.includes(alvoCx.chave) && !ehCaboRascunho(c.nome)) : [];
           return (
             <div key={r.id} className="rounded-lg border border-slate-800 bg-[#1b1d21] p-2">
               <div className="flex items-center gap-2">
                 <IconeElemento tipo={r.caixa.tipo ?? "ceo"} tamanho={18} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-slate-100">{r.nome}</p>
+                  <p className="flex items-center gap-1.5 font-semibold text-slate-100"><span className="truncate">{r.nome}</span>{sit !== "rascunho" && <span className={`shrink-0 rounded-full px-1.5 py-px text-[9px] font-bold ${COR_SITUACAO[sit]}`}>{SITUACAO_LABEL[sit]}</span>}</p>
                   <p className="truncate text-[10px] text-slate-500">{r.cabos.length} cabo{r.cabos.length !== 1 ? "s" : ""}{r.origem ? ` · cópia de ${r.origem.nome}` : ""} · {r.atualizado_por || r.criado_por || "?"} {quando(r.atualizado_em)}</p>
                 </div>
                 <button type="button" onClick={() => setDetalhe(detalhe === r.id ? null : r.id)} className="rounded-md border border-slate-700 px-1.5 py-1 text-slate-300 hover:text-white">Cabos</button>
                 <button type="button" onClick={() => (aberto ? onFecharCaixa(r.caixa.chave) : onAbrir(r.caixa.chave))} className={`rounded-md px-2 py-1 font-semibold ${aberto ? "border border-slate-700 text-slate-300" : "bg-amber-500 text-slate-900"}`}>{aberto ? "Fechar" : "Abrir"}</button>
                 <button type="button" disabled={ocupado} onClick={() => void apagar(r)} title="Apagar o rascunho" className="text-slate-500 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
               </div>
+              {/* Revisão: quem tem leitura envia; quem desenha devolve ou aplica */}
+              {sit === "devolvido" && r.revisao?.motivo && <p className="mt-1.5 rounded border border-red-900/60 bg-red-950/40 px-1.5 py-1 text-red-200"><b>{r.revisao.devolvido_por}</b> devolveu: {r.revisao.motivo}</p>}
+              {sit === "aplicado" && <p className="mt-1.5 text-emerald-300">Aplicado em <b>{r.revisao?.aplicado_na?.nome ?? "?"}</b> por {r.revisao?.aplicado_por ?? "?"} {quando(r.revisao?.aplicado_em)}. Pode apagar.</p>}
+              {sit !== "aplicado" && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {sit !== "revisao" && (
+                    <button type="button" disabled={ocupado || suja} title={suja ? "Salve o rascunho antes de enviar" : "Avisa quem desenha a rede que este rascunho está pronto"}
+                      onClick={() => void rodar(async () => { await gravar(paraRevisao(r, usuario)); })}
+                      className="flex items-center gap-1 rounded-md border border-amber-600/70 px-2 py-1 font-semibold text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"><Send className="h-3 w-3" /> Enviar para revisão</button>
+                  )}
+                  {sit === "revisao" && <span className="text-slate-500">Enviado por {r.revisao?.pedido_por ?? "?"} {quando(r.revisao?.pedido_em)}</span>}
+                  {podeAprovar && sit === "revisao" && (
+                    <button type="button" disabled={ocupado} onClick={() => { setAcao(acao?.id === r.id && acao.tipo === "devolver" ? null : { id: r.id, tipo: "devolver" }); setMotivo(""); }}
+                      className="flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 font-semibold text-slate-200 hover:bg-slate-800"><Undo2 className="h-3 w-3" /> Devolver</button>
+                  )}
+                  {podeAprovar && (
+                    <button type="button" disabled={ocupado || suja} title={suja ? "Salve ou descarte as mudanças do rascunho antes" : "Passa as ligações deste rascunho para uma caixa da rede"}
+                      onClick={() => (acao?.id === r.id && acao.tipo === "aplicar" ? setAcao(null) : abrirAplicar(r))}
+                      className="flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-1 font-bold text-white hover:bg-emerald-500 disabled:opacity-50"><Check className="h-3 w-3" /> Aplicar numa caixa</button>
+                  )}
+                </div>
+              )}
+              {acao?.id === r.id && acao.tipo === "devolver" && (
+                <div className="mt-1.5 space-y-1.5 border-t border-slate-800 pt-1.5">
+                  <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} placeholder="O que precisa corrigir (ex.: a entrada do splitter é a fibra 1 do cabo da HUB)" className={`${campo} w-full resize-none`} />
+                  <button type="button" disabled={ocupado || !motivo.trim()} onClick={() => void rodar(async () => { await gravar(devolvido(r, usuario, motivo)); setAcao(null); })}
+                    className="rounded-md bg-red-700 px-2 py-1 font-bold text-white disabled:opacity-50">Devolver para {r.criado_por || "o autor"}</button>
+                </div>
+              )}
+              {acao?.id === r.id && acao.tipo === "aplicar" && (
+                <div className="mt-1.5 space-y-1.5 border-t border-slate-800 pt-1.5">
+                  {abertasDaRede.length === 0 ? (
+                    <p className="text-slate-400">Abra no Unifilar a caixa de verdade que vai receber este desenho (busca &quot;Abrir caixa…&quot;). Se a caixa é nova, coloque-a no Mapa da rede e lance os cabos primeiro.</p>
+                  ) : (
+                    <>
+                      <select value={alvo} onChange={(e) => escolherAlvo(r, e.target.value)} className={`${campo} w-full`}>
+                        <option value="">Em qual caixa aplicar…</option>
+                        {abertasDaRede.map((c) => <option key={c.chave} value={c.chave}>{c.nome}</option>)}
+                      </select>
+                      {alvoCx && (
+                        <>
+                          <p className="text-slate-500">Cada cabo do rascunho é qual cabo de verdade desta caixa?</p>
+                          {r.cabos.map((c) => (
+                            <div key={c.chave} className="flex items-center gap-1.5">
+                              <span className="min-w-0 flex-1 truncate" title={semCodigo(c.nome)}>{semCodigo(c.nome)} <span className="text-slate-500">{c.capacidade ?? 12} FO</span></span>
+                              <span className="text-slate-600">→</span>
+                              <select value={casamento[c.chave] ?? ""} onChange={(e) => setCasamento((m) => ({ ...m, [c.chave]: e.target.value }))} className={`${campo} w-[46%] ${casamento[c.chave] ? "" : "border-amber-600"}`}>
+                                <option value="">não ligar</option>
+                                {candidatos.map((x) => <option key={x.chave} value={x.chave} disabled={Object.entries(casamento).some(([k, v]) => v === x.chave && k !== c.chave)}>{semCodigo(x.nome)} · {x.capacidade ?? "?"} FO</option>)}
+                              </select>
+                            </div>
+                          ))}
+                          {candidatos.length === 0 && <p className="text-amber-300">Esta caixa ainda não tem cabo na rede: lance os cabos no Mapa da rede antes.</p>}
+                          <p className="text-slate-500">As ligações entram na caixa como mudança ainda não salva: confira o desenho e clique em Salvar no topo. Clientes já ligados nas pernas continuam.</p>
+                          <button type="button" disabled={ocupado || !Object.values(casamento).some(Boolean)}
+                            onClick={() => { const falha = onAplicar(r, alvoCx, casamento); if (falha) setErro(falha); else setAcao(null); }}
+                            className="flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1.5 font-bold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5" /> Aplicar em {alvoCx.nome}</button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
               {detalhe === r.id && (
                 <div className="mt-2 space-y-1 border-t border-slate-800 pt-2">
                   <input key={r.id + r.nome} defaultValue={r.nome} disabled={ocupado}

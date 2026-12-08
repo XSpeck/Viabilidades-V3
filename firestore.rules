@@ -10,11 +10,32 @@ service cloud.firestore {
       return isAuth() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.nivel == 1;
     }
 
+    // Cadastro de quem está logado
+    function eu() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Só o cargo ADM (isAdmin acima vale para todo cargo menos "Usuário")
+    function ehAdm() {
+      return isAuth() && eu().get("cargo", "") == "adm";
+    }
+
+    // Vê a Rota Óptica e mexe em rascunhos
+    function veRede() {
+      return isAuth() && (eu().get("cargo", "") == "adm" || eu().get("papel_rede", "") in ["leitura", "desenho"]);
+    }
+
+    // Edita a rede em produção e aprova rascunhos
+    function desenha() {
+      return isAuth() && (eu().get("cargo", "") == "adm" || eu().get("papel_rede", "") == "desenho");
+    }
+
     // Usuários — cada um lê o próprio doc, admin lista e gerencia todos
     match /users/{uid} {
       allow get: if isAuth() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow write: if isAdmin();
+      // Só o ADM mexe em usuários (antes, qualquer cargo de nível 1 podia mudar a própria permissão)
+      allow write: if ehAdm();
     }
 
     // Viabilizações
@@ -58,45 +79,60 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Rotas ópticas (tela Rota Óptica, só ADM)
+    // ---------- Rede óptica (tela Rota Óptica) ----------
+    // Quem entra: ADM sempre; os demais pela "Permissão na Rota Óptica" do cadastro (papel_rede).
+    //   leitura = vê a rede e mexe só em rascunhos · desenho = edita a rede e aprova rascunhos
     match /rotas_opticas/{id} {
-      allow read, write: if isAdmin();
+      allow read: if veRede();
+      allow write: if desenha();
     }
 
-    // Diagrama interno das caixas (splitter e portas), editado na árvore PON — só ADM
+    // Caixas (emendas, splitters e portas)
     match /caixas_rede/{id} {
-      allow read, write: if isAdmin();
+      allow read: if veRede();
+      allow write: if desenha();
     }
 
-    // Cabos: capacidade e anotações por fibra, editados na árvore PON — só ADM
+    // Cabos (traçado, capacidade e anotações por fibra)
     match /cabos_rede/{id} {
-      allow read, write: if isAdmin();
+      allow read: if veRede();
+      allow write: if desenha();
     }
 
-    // Rotas enviadas ao técnico de campo (cópia de algumas caixas e cabos): o ADM grava, o técnico lê só as dele
-    match /rotas_tecnico/{id} {
-      allow read: if isAdmin() || (isAuth() && request.auth.uid in resource.data.tecnicos);
-      allow write: if isAdmin();
-    }
-
-    // Rascunhos de caixa (Unifilar): desenho provisório, fora da rede em produção — só ADM
-    match /rascunhos_rede/{id} {
-      allow read, write: if isAdmin();
-    }
-
-    // Cadastro de equipamentos (tipos de cabo, splitter, DIO, OLT) — só ADM
-    match /catalogo_rede/{id} {
-      allow read, write: if isAdmin();
-    }
-
-    // Prédios verticais (blocos, andares e CDOIs), editados na árvore PON — só ADM
+    // Prédios verticais (blocos, andares e CDOIs)
     match /predios_rede/{id} {
-      allow read, write: if isAdmin();
+      allow read: if veRede();
+      allow write: if desenha();
     }
 
-    // Clientes da rede (cadastro e ligação com a perna da CTO/CDOI) — só ADM
+    // Clientes da rede (cadastro e ligação com a perna da CTO/CDOI)
     match /clientes_rede/{id} {
-      allow read, write: if isAdmin();
+      allow read: if veRede();
+      allow write: if desenha();
+    }
+
+    // Cadastro de equipamentos (tipos de cabo, splitter, DIO, OLT): o técnico também lê, para o unifilar da tela Campo
+    match /catalogo_rede/{id} {
+      allow read: if isAuth();
+      allow write: if desenha();
+    }
+
+    // Rascunhos de caixa: desenho provisório, fora da rede. Quem tem leitura cria e envia para revisão
+    match /rascunhos_rede/{id} {
+      allow read, write: if veRede();
+    }
+
+    // Histórico do desenho: um registro por gravação. Ninguém altera nem apaga
+    match /historico_rede/{id} {
+      allow read: if veRede();
+      allow create: if desenha();
+      allow update, delete: if false;
+    }
+
+    // Rotas enviadas ao técnico de campo (cópia de algumas caixas e cabos): quem desenha grava, o técnico lê só as dele
+    match /rotas_tecnico/{id} {
+      allow read: if desenha() || (isAuth() && request.auth.uid in resource.data.tecnicos);
+      allow write: if desenha();
     }
 
     // Bairros de rede

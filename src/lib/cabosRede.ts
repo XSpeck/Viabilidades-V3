@@ -196,6 +196,8 @@ export async function salvarCabo(dados: Omit<CaboRede, "id" | "atualizado_em">):
     ...(dados.trechos ? { trechos: dados.trechos.map(gravarTrecho) } : {}),
   };
   await setDoc(doc(db, COLECAO, id), { ...registro, atualizado_em: serverTimestamp() }, { merge: true });
+  const { registrarHistorico, retratoCabo } = await import("./historicoRede");
+  void registrarHistorico({ alvo: "cabo", doc: id, chave: dados.chave, nome: dados.nome, acao: "gravou", retrato: retratoCabo({ ...dados, fibras }), quem: dados.atualizado_por });
   return {
     id,
     ...registro,
@@ -219,4 +221,6 @@ export async function excluirCabo(id: string): Promise<void> {
   const { doc, deleteDoc } = await import("firebase/firestore");
   const { db } = await import("./firebase");
   await deleteDoc(doc(db, COLECAO, id));
+  const { registrarHistorico } = await import("./historicoRede");
+  void registrarHistorico({ alvo: "cabo", doc: id, acao: "apagou" });
 }

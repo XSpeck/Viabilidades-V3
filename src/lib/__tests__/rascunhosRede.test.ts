@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaboRede } from "../cabosRede";
 import type { CaixaRede } from "../caixasRede";
-import { codigoCaboRascunho, comCaboNovo, ehCaboRascunho, ehChaveRascunho, idDoRascunho, rascunhoDaCaixa, rascunhoEmBranco, redeDosRascunhos, semCabo } from "../rascunhosRede";
+import { aplicado, aplicarRascunho, casarCabos, codigoCaboRascunho, comCaboNovo, devolvido, ehCaboRascunho, paraRevisao, ehChaveRascunho, idDoRascunho, rascunhoDaCaixa, rascunhoEmBranco, redeDosRascunhos, semCabo } from "../rascunhosRede";
 import { calcularSinal } from "../sinalRede";
 import { cadastroDe, ligarRede, mapaDaCaixa, montarUnifilarRede } from "../unifilarRede";
 
@@ -101,5 +101,72 @@ describe("rascunho a partir de uma caixa da rede", () => {
     expect(mod.ligacoes.filter((l) => l.tipo === "fusao").length).toBeGreaterThanOrEqual(2);
     expect(mod.ligacoes.some((l) => l.tipo === "entrada")).toBe(true);
     expect(mod.ligacoes.some((l) => l.tipo === "perna")).toBe(true);
+  });
+});
+
+describe("revisão e aplicação do rascunho na rede", () => {
+  const real: CaixaRede = {
+    id: "PT_9", chave: "PT:9", nome: "CTO 9", tipo: "cto", portas: [],
+    splitters: [{ id: "s1", relacao: "1:8", entrada: {}, portas: [{ numero: 2, status: "cliente", descricao: "João", cliente_id: "c1" }] }],
+    cordoes: [],
+  };
+  const cabosRede: CaboRede[] = [
+    { id: "CB-000001", chave: "CB-000001", nome: "12 FO entrada [CB-000001]", capacidade: 12, fibras: [], caminho: ["PT:1", "PT:9"] },
+    { id: "CB-000002", chave: "CB-000002", nome: "Ramal rua B [CB-000002]", capacidade: 6, fibras: [], caminho: ["PT:9", "PT:10"] },
+    { id: "CB-000003", chave: "CB-000003", nome: "Outro lugar [CB-000003]", capacidade: 6, fibras: [], caminho: ["PT:3", "PT:4"] },
+  ];
+  const base = rascunhoEmBranco({ nome: "CTO 9 nova", tipo: "cto", cabos: [{ nome: "12 FO entrada", capacidade: 12, lado: "chega" }, { nome: "sai pra rua", capacidade: 6, lado: "sai" }] }, [], "Ana", "abc", sorte());
+  const [entra, sai] = base.cabos;
+  const r = {
+    ...base,
+    caixa: {
+      ...base.caixa,
+      emendas: [{ de: { cabo: entra.nome, fibra: 5 }, para: { cabo: sai.nome, fibra: 1 } }],
+      splitters: [{ id: "s1", relacao: "1:8", entrada: { fibra: { cabo: entra.nome, fibra: 1 } }, portas: [
+        { numero: 1, status: "ramal" as const, saida: { cabo: sai.nome, fibra: 2 } },
+        { numero: 2, status: "ramal" as const, saida: { cabo: sai.nome, fibra: 3 } },
+      ] }],
+    },
+  };
+
+  it("casa os cabos pelo nome e, se sobrar um só candidato, pelo número de fibras", () => {
+    expect(casarCabos(r, "PT:9", cabosRede)).toEqual({ [entra.chave]: "CB-000001", [sai.chave]: "CB-000002" });
+    // dois candidatos com as mesmas fibras: não chuta
+    const dois = [...cabosRede, { ...cabosRede[1], id: "CB-000004", chave: "CB-000004", nome: "Ramal rua C [CB-000004]" }];
+    expect(casarCabos(r, "PT:9", dois)[sai.chave]).toBe("");
+  });
+
+  it("aplica as ligações com os cabos de verdade e não tira o cliente da perna", () => {
+    const { cadastro, fora } = aplicarRascunho(r, real, casarCabos(r, "PT:9", cabosRede), cabosRede);
+    expect(cadastro.emendas).toEqual([{ de: { cabo: cabosRede[0].nome, fibra: 5 }, para: { cabo: cabosRede[1].nome, fibra: 1 } }]);
+    expect(cadastro.splitters[0].entrada).toEqual({ fibra: { cabo: cabosRede[0].nome, fibra: 1 } });
+    // perna 1 ganha o ramal; a 2 tinha cliente: continua dele, e o ramal do rascunho fica de fora
+    expect(cadastro.splitters[0].portas).toEqual([
+      { numero: 1, status: "ramal", saida: { cabo: cabosRede[1].nome, fibra: 2 } },
+      { numero: 2, status: "cliente", descricao: "João", cliente_id: "c1" },
+    ]);
+    expect(fora).toBe(1);
+  });
+
+  it("cabo sem par: as ligações dele não vão", () => {
+    const { cadastro, fora } = aplicarRascunho(r, real, { [entra.chave]: "CB-000001", [sai.chave]: "" }, cabosRede);
+    expect(cadastro.emendas).toEqual([]);
+    expect(cadastro.splitters[0].portas.map((p) => p.status)).toEqual(["cliente"]);
+    expect(fora).toBe(3);
+  });
+
+  it("cabo de verdade que passa pela caixa: o lado vem de chega (antes) ou sai (depois)", () => {
+    const passa = [{ ...cabosRede[0], caminho: ["PT:1", "PT:9", "PT:20"] }, cabosRede[1]];
+    const { cadastro } = aplicarRascunho(r, real, casarCabos(r, "PT:9", passa), passa);
+    expect(cadastro.emendas[0].de).toEqual({ cabo: cabosRede[0].nome, fibra: 5, lado_cabo: "ant" });
+    expect(cadastro.emendas[0].para).toEqual({ cabo: cabosRede[1].nome, fibra: 1 });
+  });
+
+  it("a situação anda: revisão, devolvido com motivo, aplicado", () => {
+    const a = paraRevisao(r, "Ana", "2026-12-08T10:00:00Z");
+    expect(a.situacao).toBe("revisao");
+    const b = devolvido(a, "Leo", " use 1:8 ", "2026-12-08T11:00:00Z");
+    expect(b).toMatchObject({ situacao: "devolvido", revisao: { pedido_por: "Ana", devolvido_por: "Leo", motivo: "use 1:8" } });
+    expect(aplicado(a, "Leo", { chave: "PT:9", nome: "CTO 9" }, "x").revisao?.aplicado_na?.nome).toBe("CTO 9");
   });
 });

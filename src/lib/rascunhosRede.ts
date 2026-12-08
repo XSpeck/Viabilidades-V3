@@ -5,11 +5,30 @@
 // entra no mapa, no sinal ou nos relatórios: fica na coleção rascunhos_rede.
 // =====================
 
-import { chaveCabo, codigoDoCabo, comCodigo, semCodigo, type CaboRede } from "./cabosRede";
-import { registroCaixa, type CaixaRede, type PontaFibra } from "./caixasRede";
+import { chaveCabo, codigoDoCabo, comCodigo, normalizar, semCodigo, type CaboRede } from "./cabosRede";
+import { registroCaixa, type CaixaRede, type PontaFibra, type SplitterCaixa } from "./caixasRede";
+import { cadastroDe, type CadastroRede } from "./unifilarRede";
 import { caixaSemCabo, TIPOS_TROCAVEIS } from "./redeLivre";
 
 export type TipoRascunho = (typeof TIPOS_TROCAVEIS)[number];
+
+/**
+ * Onde o rascunho está no caminho até a produção: quem tem só leitura desenha e envia para revisão;
+ * quem desenha a rede devolve (com o motivo) ou aplica numa caixa de verdade.
+ */
+export type SituacaoRascunho = "rascunho" | "revisao" | "devolvido" | "aplicado";
+export const SITUACAO_LABEL: Record<SituacaoRascunho, string> = { rascunho: "Rascunho", revisao: "Para revisar", devolvido: "Devolvido", aplicado: "Aplicado" };
+
+export interface RevisaoRascunho {
+  pedido_por?: string;
+  pedido_em?: string;
+  devolvido_por?: string;
+  devolvido_em?: string;
+  motivo?: string;
+  aplicado_por?: string;
+  aplicado_em?: string;
+  aplicado_na?: { chave: string; nome: string };
+}
 
 export interface RascunhoRede {
   id: string;
@@ -20,6 +39,8 @@ export interface RascunhoRede {
   cabos: CaboRede[];
   /** Caixa da rede de onde o rascunho foi copiado */
   origem?: { chave: string; nome: string };
+  situacao?: SituacaoRascunho;
+  revisao?: RevisaoRascunho;
   criado_por?: string;
   criado_em?: string;
   atualizado_por?: string;
@@ -138,6 +159,90 @@ export function redeDosRascunhos(rascunhos: RascunhoRede[]): { caixas: CaixaRede
   return { caixas: rascunhos.map((r) => ({ ...r.caixa, nome: r.nome })), cabos: rascunhos.flatMap((r) => r.cabos) };
 }
 
+// ---------- revisão e aplicação na rede ----------
+
+export const paraRevisao = (r: RascunhoRede, quem: string, agora = new Date().toISOString()): RascunhoRede =>
+  ({ ...r, situacao: "revisao", revisao: { pedido_por: quem, pedido_em: agora } });
+export const devolvido = (r: RascunhoRede, quem: string, motivo: string, agora = new Date().toISOString()): RascunhoRede =>
+  ({ ...r, situacao: "devolvido", revisao: { ...r.revisao, devolvido_por: quem, devolvido_em: agora, motivo: motivo.trim() } });
+export const aplicado = (r: RascunhoRede, quem: string, na: { chave: string; nome: string }, agora = new Date().toISOString()): RascunhoRede =>
+  ({ ...r, situacao: "aplicado", revisao: { ...r.revisao, aplicado_por: quem, aplicado_em: agora, aplicado_na: na } });
+
+/**
+ * Para cada cabo do rascunho (pelo código dele), o cabo de verdade da caixa alvo que parece ser o mesmo:
+ * primeiro pelo nome, depois pelo número de fibras quando só sobra um candidato. "" = ninguém (quem aplica escolhe).
+ */
+export function casarCabos(r: RascunhoRede, alvo: string, cabosRede: CaboRede[]): Record<string, string> {
+  const livres = cabosRede.filter((c) => c.caminho?.includes(alvo) && !ehCaboRascunho(c.nome));
+  const par: Record<string, string> = {};
+  const usa = (rasc: CaboRede, real: CaboRede) => { par[rasc.chave] = real.chave; livres.splice(livres.indexOf(real), 1); };
+  for (const c of r.cabos) {
+    const igual = livres.find((x) => normalizar(semCodigo(x.nome)) === normalizar(semCodigo(c.nome)));
+    if (igual) usa(c, igual);
+  }
+  for (const c of r.cabos) {
+    if (par[c.chave]) continue;
+    const mesmaCap = livres.filter((x) => (x.capacidade ?? 0) === (c.capacidade ?? 0));
+    const outrosIguais = r.cabos.filter((x) => !par[x.chave] && (x.capacidade ?? 0) === (c.capacidade ?? 0)).length;
+    if (mesmaCap.length === 1 && outrosIguais === 1) usa(c, mesmaCap[0]);
+    else par[c.chave] = "";
+  }
+  return par;
+}
+
+/**
+ * As ligações do rascunho escritas com os cabos de verdade da caixa alvo.
+ * - Ligação num cabo que ficou sem par não vai (conta em `fora`).
+ * - Cliente já ligado numa perna da caixa de verdade continua lá; se o rascunho usava a mesma perna para um
+ *   ramal, o cliente ganha e a ligação conta em `fora`.
+ * - Cordões da OLT e adaptadores do DIO não são do rascunho: ficam como estão.
+ */
+export function aplicarRascunho(
+  r: RascunhoRede, alvo: CaixaRede, casamento: Record<string, string>, cabosRede: CaboRede[],
+): { cadastro: CadastroRede; fora: number } {
+  let fora = 0;
+  const real = new Map<string, CaboRede>();
+  const doRasc = new Map<string, CaboRede>();
+  for (const c of r.cabos) {
+    doRasc.set(chaveCabo(c.nome), c);
+    const x = cabosRede.find((k) => k.chave === casamento[c.chave]);
+    if (x) real.set(chaveCabo(c.nome), x);
+  }
+  const ponta = (x: PontaFibra): PontaFibra | null => {
+    const k = chaveCabo(x.cabo), para = real.get(k), de = doRasc.get(k);
+    if (!para) return null;
+    const i = para.caminho?.indexOf(alvo.chave) ?? -1;
+    const passa = i > 0 && i < (para.caminho?.length ?? 0) - 1;
+    // na ponta do cabo o lado é um só; passando pela caixa, o lado vem do rascunho (chega = antes, sai = depois)
+    const lado = passa ? x.lado_cabo ?? (de?.caminho?.[0] === r.caixa.chave ? "seg" : "ant") : undefined;
+    return { cabo: para.nome, fibra: x.fibra, ...(lado ? { lado_cabo: lado } : {}) };
+  };
+  const atual = cadastroDe(alvo);
+  const emendas = (r.caixa.emendas ?? []).flatMap((m) => { const de = ponta(m.de), para = ponta(m.para); if (de && para) return [{ ...m, de, para }]; fora++; return []; });
+  const regras_emenda = (r.caixa.regras_emenda ?? []).flatMap((g) => {
+    const de = real.get(chaveCabo(g.de)), para = real.get(chaveCabo(g.para));
+    if (de && para) return [{ de: de.nome, para: para.nome }];
+    fora++; return [];
+  });
+  const temCliente = (s: SplitterCaixa) => s.portas.some((q) => q.status === "cliente" || q.cliente_id);
+  const novos: SplitterCaixa[] = (r.caixa.splitters ?? []).map((s) => {
+    const velho = atual.splitters.find((x) => x.id === s.id);
+    const clientes = (velho?.portas ?? []).filter((q) => q.status === "cliente" || q.cliente_id);
+    const ramais = s.portas.flatMap((q) => {
+      if (!q.saida) return [];
+      const saida = ponta(q.saida);
+      if (!saida || clientes.some((c) => c.numero === q.numero)) { fora++; return []; }
+      return [{ ...q, saida }];
+    });
+    let entrada = s.entrada;
+    if (s.entrada.fibra) { const f = ponta(s.entrada.fibra); if (f) entrada = { fibra: f }; else { fora++; entrada = {}; } }
+    return { ...s, entrada, portas: [...clientes, ...ramais].sort((a, b) => a.numero - b.numero) };
+  });
+  // splitter da caixa de verdade que o rascunho não tem: só continua se tiver cliente pendurado
+  const guardados = atual.splitters.filter((x) => !novos.some((n) => n.id === x.id) && temCliente(x));
+  return { cadastro: { ...atual, emendas, regras_emenda, splitters: [...guardados, ...novos] }, fora };
+}
+
 // ---------- banco ----------
 
 const COLECAO = "rascunhos_rede";
@@ -147,7 +252,7 @@ function registro(r: RascunhoRede) {
   const { registro: caixa } = registroCaixa({ ...r.caixa, nome: r.nome });
   return JSON.parse(JSON.stringify({
     nome: r.nome, caixa: { ...caixa, layout_unifilar: r.caixa.layout_unifilar ?? {} }, cabos: r.cabos,
-    origem: r.origem ?? null, criado_por: r.criado_por ?? "", atualizado_por: r.atualizado_por ?? "",
+    origem: r.origem ?? null, situacao: r.situacao ?? "rascunho", revisao: r.revisao ?? {}, criado_por: r.criado_por ?? "", atualizado_por: r.atualizado_por ?? "",
   })) as Record<string, unknown>;
 }
 
@@ -157,9 +262,10 @@ export async function listarRascunhos(): Promise<RascunhoRede[]> {
   const snap = await getDocs(collection(db, COLECAO));
   return snap.docs.map((d) => {
     const x = d.data() as Omit<RascunhoRede, "id" | "caixa"> & { caixa: Omit<CaixaRede, "id">; origem?: RascunhoRede["origem"] | null };
+    const situacao = (["rascunho", "revisao", "devolvido", "aplicado"] as const).find((k) => k === x.situacao) ?? "rascunho";
     const chave = chaveRascunho(d.id);
     return {
-      id: d.id, nome: x.nome, cabos: x.cabos ?? [], origem: x.origem ?? undefined,
+      id: d.id, nome: x.nome, cabos: x.cabos ?? [], origem: x.origem ?? undefined, situacao, revisao: x.revisao && Object.keys(x.revisao).length ? x.revisao : undefined,
       caixa: { ...x.caixa, id: chave, chave, layout_unifilar: Object.keys(x.caixa.layout_unifilar ?? {}).length ? x.caixa.layout_unifilar : undefined },
       criado_por: x.criado_por, atualizado_por: x.atualizado_por, criado_em: x.criado_em, atualizado_em: x.atualizado_em,
     };

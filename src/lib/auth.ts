@@ -24,6 +24,7 @@ export async function getUserData(uid: string): Promise<AppUser | null> {
     cargo: data.cargo ?? (data.nivel === 1 ? "auditor" : "usuario"),
     funcoes_tecnico: inferFuncoesTecnico(data),
     papel_financeiro: data.papel_financeiro,
+    papel_rede: data.papel_rede === "leitura" || data.papel_rede === "desenho" ? data.papel_rede : undefined,
     ativo: data.ativo === false ? false : undefined,
   };
   _userCache.set(uid, user);

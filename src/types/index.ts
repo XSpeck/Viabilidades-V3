@@ -2,6 +2,12 @@ export type UserNivel = 1 | 2;
 export type UserCargo = "adm" | "auditor" | "agendamento" | "usuario" | "tecnico";
 /** Papel adicional do módulo financeiro — não substitui o cargo principal, coexiste com ele (ex: um "auditor" também pode ser "financeiro"). */
 export type PapelFinanceiro = "auditor_servico" | "financeiro";
+/**
+ * Permissão na Rota Óptica, à parte do cargo (o ADM tem tudo sem precisar dela):
+ * "leitura" vê a rede e mexe só em rascunhos; "desenho" cria, edita e apaga a rede e aprova rascunhos.
+ */
+export type PapelRede = "leitura" | "desenho";
+export const PAPEL_REDE_LABEL: Record<PapelRede, string> = { leitura: "Rede: leitura", desenho: "Rede: desenho" };
 
 export type FuncaoTecnico = "rede" | "manutencao";
 export const FUNCOES_TECNICO_LABEL: Record<FuncaoTecnico, string> = {
@@ -20,6 +26,7 @@ export interface AppUser {
   /** Só usado quando cargo === "tecnico"; um técnico pode acumular as duas funções. */
   funcoes_tecnico?: FuncaoTecnico[];
   papel_financeiro?: PapelFinanceiro;
+  papel_rede?: PapelRede;
 }
 
 export type TipoInstalacao = "FTTH" | "Prédio" | "Condomínio";

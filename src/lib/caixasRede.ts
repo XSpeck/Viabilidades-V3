@@ -315,12 +315,14 @@ function registroElemento(d: Omit<CaixaRede, "id" | "atualizado_em">) {
   };
 }
 
-export async function salvarCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">): Promise<CaixaRede> {
+export async function salvarCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">, opcoes?: { /** Vai para o histórico do desenho */ nota?: string }): Promise<CaixaRede> {
   const { doc, setDoc, serverTimestamp } = await import("firebase/firestore");
   const { db } = await import("./firebase");
   const { id, registro, caixa } = registroCaixa(dados);
   // merge: campos que esta tela não mexe (arrumação do Unifilar) continuam
   await setDoc(doc(db, COLECAO, id), { ...registro, atualizado_em: serverTimestamp() }, { merge: true });
+  const { registrarHistorico, retratoCaixa } = await import("./historicoRede");
+  void registrarHistorico({ alvo: "caixa", doc: id, chave: dados.chave, nome: dados.nome, acao: "gravou", retrato: retratoCaixa(caixa), quem: dados.atualizado_por, nota: opcoes?.nota });
   return caixa;
 }
 
@@ -381,4 +383,6 @@ export async function excluirCaixa(id: string): Promise<void> {
   const { doc, deleteDoc } = await import("firebase/firestore");
   const { db } = await import("./firebase");
   await deleteDoc(doc(db, COLECAO, id));
+  const { registrarHistorico } = await import("./historicoRede");
+  void registrarHistorico({ alvo: "caixa", doc: id, acao: "apagou" });
 }

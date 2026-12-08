@@ -1,6 +1,6 @@
 import { collection, getDocs, doc, setDoc, updateDoc, deleteField } from "firebase/firestore";
 import { db } from "./firebase";
-import type { AppUser, UserCargo, PapelFinanceiro, FuncaoTecnico } from "@/types";
+import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 
 /** Fallback pra usuários técnicos cadastrados antes da função virar checkbox (campo antigo `funcao_tecnico`, texto livre). */
 export function inferFuncoesTecnico(data: { funcoes_tecnico?: unknown; funcao_tecnico?: unknown }): FuncaoTecnico[] {
@@ -47,6 +47,7 @@ export async function listUsers(): Promise<AppUser[]> {
       cargo: u.cargo ?? (u.nivel === 1 ? "auditor" : "usuario"),
       funcoes_tecnico: inferFuncoesTecnico(u),
       papel_financeiro: u.papel_financeiro,
+      papel_rede: u.papel_rede === "leitura" || u.papel_rede === "desenho" ? u.papel_rede : undefined,
       ativo: u.ativo === false ? false : undefined,
     };
   });
@@ -84,7 +85,8 @@ export async function createUser(
   nome: string,
   cargo: UserCargo,
   funcoesTecnico?: FuncaoTecnico[],
-  papelFinanceiro?: PapelFinanceiro
+  papelFinanceiro?: PapelFinanceiro,
+  papelRede?: PapelRede
 ): Promise<void> {
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY!;
   const res = await fetch(
@@ -104,6 +106,7 @@ export async function createUser(
   const docData: Record<string, unknown> = { nome, login: email, nivel, cargo };
   if (funcoesTecnico && funcoesTecnico.length > 0) docData.funcoes_tecnico = funcoesTecnico;
   if (papelFinanceiro) docData.papel_financeiro = papelFinanceiro;
+  if (papelRede) docData.papel_rede = papelRede;
   await setDoc(doc(db, "users", localId), docData);
   bustUsersCache();
 }
@@ -115,6 +118,7 @@ export async function updateUser(
     cargo?: UserCargo;
     funcoes_tecnico?: FuncaoTecnico[] | null;
     papel_financeiro?: PapelFinanceiro | null;
+    papel_rede?: PapelRede | null;
   }
 ): Promise<void> {
   const updates: Record<string, unknown> = {};
@@ -131,6 +135,9 @@ export async function updateUser(
   }
   if (data.papel_financeiro !== undefined) {
     updates.papel_financeiro = data.papel_financeiro === null ? deleteField() : data.papel_financeiro;
+  }
+  if (data.papel_rede !== undefined) {
+    updates.papel_rede = data.papel_rede === null ? deleteField() : data.papel_rede;
   }
   await updateDoc(doc(db, "users", uid), updates);
   bustUsersCache();

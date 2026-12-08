@@ -10,7 +10,7 @@ export const PAGE_CARGOS: Record<string, UserCargo[]> = {
   "agenda-tecnica": ["adm", "agendamento"],
   relatorios:       ["adm", "auditor"],
   "analise-rede":   ["adm", "auditor"],
-  "rota-optica":    ["adm"],
+  // "rota-optica" não é por cargo: ADM sempre, os demais pela permissão de rede (podeVerRede)
   campo:            ["adm", "tecnico"],
   adm:              ["adm"],
 };
@@ -41,8 +41,19 @@ function canAccessFinanceiro(user: AppUser): boolean {
   return cargo === "adm" || cargo === "tecnico" || !!user.papel_financeiro;
 }
 
+/** Vê a Rota Óptica (mapa e unifilar) e mexe em rascunhos */
+export function podeVerRede(user: AppUser | null | undefined): boolean {
+  return !!user && (getCargo(user) === "adm" || !!user.papel_rede);
+}
+
+/** Cria, edita e apaga a rede em produção, e aprova rascunhos */
+export function podeDesenhar(user: AppUser | null | undefined): boolean {
+  return !!user && (getCargo(user) === "adm" || user.papel_rede === "desenho");
+}
+
 export function canAccess(user: AppUser | null, page: string): boolean {
   if (!user) return false;
+  if (page === "rota-optica") return podeVerRede(user);
   if (!MODULOS.agendamento && PAGINAS_AGENDAMENTO.includes(page)) return false;
   if (!MODULOS.financeiro && PAGINAS_FINANCEIRO.includes(page)) return false;
   if (page === "financeiro") return canAccessFinanceiro(user);

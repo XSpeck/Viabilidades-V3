@@ -3,8 +3,8 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { listUsers, createUser, updateUser, changeUserPassword, definirUsuarioAtivo } from "@/lib/users";
-import type { AppUser, UserCargo, PapelFinanceiro, FuncaoTecnico } from "@/types";
-import { FUNCOES_TECNICO_LABEL } from "@/types";
+import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
+import { FUNCOES_TECNICO_LABEL, PAPEL_REDE_LABEL } from "@/types";
 import { MODULOS } from "@/lib/modulos";
 import { Loader2, AlertTriangle, Users, Plus, Pencil, UserX, UserCheck, Search, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -42,7 +42,7 @@ export default function GestaoUsuarios() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<ModalState | null>(null);
-  const [form, setForm] = useState({ nome: "", email: "", senha: "", cargo: "usuario" as UserCargo, funcoesTecnico: [] as FuncaoTecnico[], papelFinanceiro: "" as PapelFinanceiro | "" });
+  const [form, setForm] = useState({ nome: "", email: "", senha: "", cargo: "usuario" as UserCargo, funcoesTecnico: [] as FuncaoTecnico[], papelFinanceiro: "" as PapelFinanceiro | "", papelRede: "" as PapelRede | "" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AppUser | null>(null);
@@ -65,7 +65,7 @@ export default function GestaoUsuarios() {
   useEffect(() => { load(); }, []);
 
   function openCreate() {
-    setForm({ nome: "", email: "", senha: "", cargo: "usuario", funcoesTecnico: [], papelFinanceiro: "" });
+    setForm({ nome: "", email: "", senha: "", cargo: "usuario", funcoesTecnico: [], papelFinanceiro: "", papelRede: "" });
     setFormError(null);
     setModal({ mode: "create" });
   }
@@ -78,6 +78,7 @@ export default function GestaoUsuarios() {
       cargo: u.cargo ?? (u.nivel === 1 ? "auditor" : "usuario"),
       funcoesTecnico: u.funcoes_tecnico ?? [],
       papelFinanceiro: u.papel_financeiro ?? "",
+      papelRede: u.papel_rede ?? "",
     });
     setFormError(null);
     setModal({ mode: "edit", user: u });
@@ -94,14 +95,17 @@ export default function GestaoUsuarios() {
     try {
       const funcoesTecnico = form.cargo === "tecnico" ? form.funcoesTecnico : undefined;
       const papelFinanceiro = form.cargo !== "tecnico" ? form.papelFinanceiro || undefined : undefined;
+      // o ADM já tem tudo na rede: a permissão só vale para os outros cargos
+      const papelRede = form.cargo !== "adm" ? form.papelRede || undefined : undefined;
       if (modal?.mode === "create") {
-        await createUser(form.email, form.senha, form.nome, form.cargo, funcoesTecnico, papelFinanceiro);
+        await createUser(form.email, form.senha, form.nome, form.cargo, funcoesTecnico, papelFinanceiro, papelRede);
       } else if (modal?.mode === "edit") {
         await updateUser(modal.user.uid, {
           nome: form.nome,
           cargo: form.cargo,
           funcoes_tecnico: form.cargo === "tecnico" ? (funcoesTecnico ?? null) : null,
           papel_financeiro: papelFinanceiro ?? null,
+          papel_rede: papelRede ?? null,
         });
       }
       setModal(null);
@@ -230,6 +234,11 @@ export default function GestaoUsuarios() {
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${CARGO_COLOR[cargo]}`}>
                               {CARGO_LABEL[cargo]}
                             </span>
+                            {u.papel_rede && u.cargo !== "adm" && (
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.papel_rede === "desenho" ? "bg-indigo-100 text-indigo-700" : "bg-sky-100 text-sky-700"}`}>
+                                {PAPEL_REDE_LABEL[u.papel_rede]}
+                              </span>
+                            )}
                             {MODULOS.financeiro && u.papel_financeiro && (
                               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${PAPEL_FINANCEIRO_COLOR[u.papel_financeiro]}`}>
                                 {PAPEL_FINANCEIRO_LABEL[u.papel_financeiro]}
@@ -395,6 +404,22 @@ export default function GestaoUsuarios() {
                 </div>
               )}
             </div>
+            {form.cargo !== "adm" && (
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">
+                  Permissão na Rota Óptica <span className="font-normal">(além do cargo acima)</span>
+                </label>
+                <select
+                  value={form.papelRede}
+                  onChange={(e) => setForm((f) => ({ ...f, papelRede: e.target.value as PapelRede | "" }))}
+                  className="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                >
+                  <option value="">Nenhuma (não vê a rede)</option>
+                  <option value="leitura">Leitura: vê a rede e faz rascunhos</option>
+                  <option value="desenho">Desenho: edita a rede e aprova rascunhos</option>
+                </select>
+              </div>
+            )}
             {formError && (
               <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
                 <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
