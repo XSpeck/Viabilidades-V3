@@ -1061,7 +1061,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             {painelRasc && (
               <PainelRascunhos rascunhos={rascunhos} usuario={usuario} abertas={abertas} sujas={sujas} cabosDaRede={cabosRede}
                 abertasDaRede={abertas.filter((k) => !ehChaveRascunho(k)).map((k) => cadDe.get(k)).filter((c): c is CaixaRede => !!c && ["ceo", "ct", "hub", "cto"].includes(c.tipo ?? ""))}
-                onAbrir={(k) => { irParaCaixa(k); setModo("editar"); setPainelRasc(false); }}
+                onAbrir={(k) => { irParaCaixa(k); setModo("editar"); setPainelRasc(false); setErro(null); }}
                 onFecharCaixa={(k) => setAbertas((a) => a.filter((x) => x !== k))}
                 onRascunho={onRascunho} onRascunhoFora={(id) => onRascunhoFora?.(id)} onFechar={() => setPainelRasc(false)} podeAprovar={!soRascunhos} onAplicar={aplicarNoDesenho} />
             )}
