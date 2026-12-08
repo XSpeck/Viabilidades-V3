@@ -117,7 +117,7 @@ export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede,
     <div className="absolute left-3 top-full z-30 mt-1 max-h-[70vh] w-[430px] max-w-[calc(100%-1.5rem)] space-y-3 overflow-y-auto rounded-xl border border-slate-700 bg-[#14161a] p-3 text-[11px] text-slate-300 shadow-2xl">
       <div className="flex items-start gap-2">
         <PencilRuler className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-        <p className="min-w-0 flex-1 text-slate-400"><b className="text-amber-300">Rascunhos de caixa.</b> Desenho provisório, fora da rede: não aparece no mapa, não leva sinal e não muda nada em produção. Depois abra ao lado da caixa de verdade e copie as ligações.</p>
+        <p className="min-w-0 flex-1 text-slate-400"><b className="text-amber-300">Rascunhos de caixa.</b> Desenho provisório, fora da rede: não aparece no mapa, não leva sinal e não muda nada em produção. Quando estiver pronto, envie para revisão: quem desenha a rede devolve ou aplica numa caixa de verdade.</p>
         <button type="button" onClick={onFechar} className="text-slate-500 hover:text-slate-200"><X className="h-4 w-4" /></button>
       </div>
       {erro && <p className="rounded-lg border border-red-900 bg-red-950/60 px-2 py-1.5 text-red-300">{erro}</p>}
