@@ -30,7 +30,7 @@ export default function MapaRotaTecnico({ rota }: { rota: RotaTecnico }) {
   const todos = [...pontos.map(ll), ...linhas.filter((l) => l.entre).flatMap((l) => l.pontos.map(ll))];
   if (!todos.length) return <p className="rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-sm text-gray-500">As caixas desta rota não têm lugar marcado no mapa.</p>;
   return (
-    <MapContainer center={todos[0]} zoom={16} className="h-72 w-full rounded-xl" scrollWheelZoom={false}>
+    <MapContainer center={todos[0]} zoom={16} className="relative isolate z-0 h-72 w-full rounded-xl" scrollWheelZoom={false}>
       <TileLayer attribution="&copy; OpenStreetMap" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
       <Enquadrar pts={todos} />
       {linhas.map((l, i) => (
