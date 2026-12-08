@@ -73,6 +73,11 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Rascunhos de caixa (Unifilar): desenho provisório, fora da rede em produção — só ADM
+    match /rascunhos_rede/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // Cadastro de equipamentos (tipos de cabo, splitter, DIO, OLT) — só ADM
     match /catalogo_rede/{id} {
       allow read, write: if isAdmin();

@@ -21,6 +21,7 @@ import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { listarPredios } from "@/lib/prediosRede";
 import VerificarDados from "@/components/rota-optica/VerificarDados";
 import { listarClientes, type ClienteRede } from "@/lib/clientesRede";
+import { listarRascunhos, type RascunhoRede } from "@/lib/rascunhosRede";
 import ClientesRede from "@/components/rota-optica/ClientesRede";
 import { apagarRedeDesenhada, contarRedeDesenhada } from "@/lib/redeLivre";
 import { calcularSinal } from "@/lib/sinalRede";
@@ -56,6 +57,8 @@ export default function RotaOpticaPage() {
   const { user } = useAuth();
   const [caixas, setCaixas] = useState<CaixaRede[]>([]);
   const [cabos, setCabos] = useState<CaboRede[]>([]);
+  /** Rascunhos de caixa (Unifilar): desenho provisório, fora da rede */
+  const [rascunhos, setRascunhos] = useState<RascunhoRede[]>([]);
   const [catalogo, setCatalogo] = useState<ItemCatalogo[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -124,6 +127,9 @@ export default function RotaOpticaPage() {
     listarClientes()
       .then((cl) => { if (ativo) setClientes(cl); })
       .catch((e) => console.warn("Não foi possível carregar os clientes (publique a regra clientes_rede):", e));
+    listarRascunhos()
+      .then((rs) => { if (ativo) setRascunhos(rs); })
+      .catch((e) => console.warn("Não foi possível carregar os rascunhos (publique a regra rascunhos_rede):", e));
     listarCaixas()
       .then((cx) => { if (ativo) setCaixas(cx); })
       .catch((e) => ativo && setErro(e instanceof Error ? e.message : "Erro ao carregar a rede."))
@@ -396,6 +402,9 @@ export default function RotaOpticaPage() {
               usuario={user?.nome ?? ""}
               onCaixaSalva={(c) => setCaixas((cs) => [...cs.filter((x) => x.id !== c.id), c])}
               onCaboSalvo={(c) => setCabos((l) => [...l.filter((x) => x.chave !== c.chave), c])}
+              rascunhos={rascunhos}
+              onRascunho={(r) => setRascunhos((l) => [r, ...l.filter((x) => x.id !== r.id)])}
+              onRascunhoFora={(id) => setRascunhos((l) => l.filter((x) => x.id !== id))}
             />
           ) : (
             <div className="space-y-2">

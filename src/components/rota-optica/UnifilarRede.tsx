@@ -2,13 +2,15 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
-import { idCaixa, portasPara, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
+import { idCaixa, portasPara, registroCaixa, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
 import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
+import { ehCaboRascunho, ehChaveRascunho, idDoRascunho, redeDosRascunhos, salvarRascunho, type RascunhoRede } from "@/lib/rascunhosRede";
+import PainelRascunhos from "./PainelRascunhos";
 import { cadastroDe, desligarRede, ligarRede, mapaDaCaixa, montarUnifilarRede, moverCordao, tipoEntreRede, type CadastroRede } from "@/lib/unifilarRede";
 import { RELACOES_SPLITTER, type ItemCatalogo } from "@/lib/catalogoRede";
 import {
@@ -48,7 +50,13 @@ interface Props {
   inicial?: string | string[];
   /** Volta ao Mapa da rede com a caixa ou o cabo escolhido e zoom nele */
   onVerNoMapa?: (k: "el" | "cabo", chave: string) => void;
+  /** Rascunhos de caixa (desenho provisório, fora da rede): entram no desenho, gravam na coleção deles */
+  rascunhos?: RascunhoRede[];
+  onRascunho?: (r: RascunhoRede) => void;
+  onRascunhoFora?: (id: string) => void;
 }
+
+const SEM_RASCUNHOS: RascunhoRede[] = [];
 
 const ROW = 15, HEAD = 30, HEAD_CABO = 26, BW = 158, TOPO = 40, GAP_CAIXA = 120, LAR = "#f97316";
 /** Altura de cada fibra no bloco do cabo */
@@ -123,23 +131,32 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa }: Props) {
+export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora }: Props) {
   const [salvo] = useState(lerEstado);
+  // a rede e os rascunhos no mesmo desenho (o rascunho não tem OLT: nenhuma luz entra nem sai dele)
+  const { caixas, cabos } = useMemo(() => {
+    const r = redeDosRascunhos(rascunhos);
+    return { caixas: [...caixasRede, ...r.caixas], cabos: [...cabosRede, ...r.cabos] };
+  }, [caixasRede, cabosRede, rascunhos]);
+  const rascunhoDe = (chave: string) => { const id = idDoRascunho(chave); return id ? rascunhos.find((r) => r.id === id) : undefined; };
+  const [painelRasc, setPainelRasc] = useState(false);
   const [modoAnim] = useModoAnimacao();
   const cadDe = useMemo(() => new Map(caixas.map((c) => [c.chave, c])), [caixas]);
   /** Todos os elementos da rede (a OLT também), para começar */
   const todasCaixas = useMemo(
-    () => caixas.filter((c) => c.tipo).map((c) => ({ chave: c.chave, nome: c.nome, tipo: c.tipo as TipoElementoRota, equip: c.equipamento_id })),
+    () => caixas.filter((c) => c.tipo).map((c) => ({ chave: c.chave, nome: ehChaveRascunho(c.chave) ? `Rascunho · ${c.nome}` : c.nome, tipo: c.tipo as TipoElementoRota, equip: c.equipamento_id })),
     [caixas],
   );
   const infoDe = useMemo(() => new Map(todasCaixas.map((c) => [c.chave, c])), [todasCaixas]);
 
   // o que já estava aberto continua; a caixa pedida por outra tela entra junto
-  const [abertas, setAbertas] = useState<string[]>(() => {
+  const [abertasTodas, setAbertas] = useState<string[]>(() => {
     const pedidas = Array.isArray(inicial) ? inicial : inicial ? [inicial] : [];
     const antes = (salvo.abertas ?? []).filter((k) => typeof k === "string");
     return [...antes, ...pedidas.filter((k) => !antes.includes(k))];
   });
+  // rascunho que ainda não carregou (ou foi apagado por outra pessoa) não se desenha; continua guardado como aberto
+  const abertas = useMemo(() => abertasTodas.filter((k) => !ehChaveRascunho(k) || rascunhos.some((r) => r.caixa.chave === k)), [abertasTodas, rascunhos]);
   const [busca, setBusca] = useState("");
   const [modo, setModo] = useState<"navegar" | "editar" | "clientes">(salvo.modo ?? "navegar");
   /** Modo Clientes: a perna escolhida; Editar: o splitter escolhido (para remover) */
@@ -233,11 +250,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
   useEffect(() => {
     try {
       const estado: EstadoGuardado = {
-        abertas, boxOff, eds, atds, cabosAbertos: [...cabosAbertos], zoom, modo, inicioTraco, fibraTraco, rotaIdx, rolagem: rolagem.current,
+        abertas: abertasTodas, boxOff, eds, atds, cabosAbertos: [...cabosAbertos], zoom, modo, inicioTraco, fibraTraco, rotaIdx, rolagem: rolagem.current,
       };
       window.localStorage.setItem(CHAVE_ESTADO, JSON.stringify(estado));
     } catch { /* navegador sem espaço ou bloqueado: segue sem guardar */ }
-  }, [abertas, boxOff, eds, atds, cabosAbertos, zoom, modo, inicioTraco, fibraTraco, rotaIdx]);
+  }, [abertasTodas, boxOff, eds, atds, cabosAbertos, zoom, modo, inicioTraco, fibraTraco, rotaIdx]);
   // volta para onde estava rolado (se não veio pedir uma caixa)
   useEffect(() => {
     if (irPara.current) return;
@@ -612,6 +629,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const cad = cadDe.get(chave);
     // caixa que não existe mais (apagada em outra tela): não cria registro solto só com a arrumação
     if (!cad) return;
+    const rasc = rascunhoDe(chave);
+    if (rasc) {
+      const novo = { ...rasc, caixa: { ...rasc.caixa, layout_unifilar: Object.keys(layout).length ? layout : undefined } };
+      onRascunho?.(novo);
+      salvarRascunho({ ...novo, atualizado_por: usuario }).catch((e) => setErro(e instanceof Error ? `Arrumação não gravada: ${e.message}` : "Arrumação não gravada."));
+      return;
+    }
     const nome = infoDe.get(chave)?.nome ?? cad?.nome ?? chave;
     onCaixaSalva({ ...(cad ?? { id: idCaixa(chave), chave, nome, portas: [] }), layout_unifilar: Object.keys(layout).length ? layout : undefined });
     salvarLayoutUnifilar(chave, nome, layout).catch((e) => setErro(e instanceof Error ? `Arrumação não gravada: ${e.message}` : "Arrumação não gravada."));
@@ -798,7 +822,9 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
     const nova: FibraCabo | null = muda ? { ...atual, ...muda } : null;
     const fibras = nova && (nova.status !== "livre" || nova.descricao?.trim()) ? [...outras, nova] : outras;
     try {
-      onCaboSalvo?.(await salvarCabo({ ...cb, fibras, atualizado_por: usuario }));
+      const rasc = rascunhos.find((r) => r.cabos.some((x) => x.chave === cb.chave));
+      if (rasc) onRascunho?.(await salvarRascunho({ ...rasc, cabos: rasc.cabos.map((x) => (x.chave === cb.chave ? { ...x, fibras } : x)), atualizado_por: usuario }));
+      else onCaboSalvo?.(await salvarCabo({ ...cb, fibras, atualizado_por: usuario }));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível marcar a fibra.");
     }
@@ -903,8 +929,10 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
         const cad = cadDe.get(k);
         const ed = edDe(k);
         const temSpl = comSpl(k);
-        if (temSpl && ed.splitters.some((s) => !s.entrada.fibra && !s.entrada.splitter)) throw new Error(`${infoDe.get(k)?.nome ?? k}: um splitter está sem entrada.`);
-        const c = await salvarCaixa({
+        const rasc = rascunhoDe(k);
+        // no rascunho o splitter pode ficar sem entrada (desenho pela metade)
+        if (!rasc && temSpl && ed.splitters.some((s) => !s.entrada.fibra && !s.entrada.splitter)) throw new Error(`${infoDe.get(k)?.nome ?? k}: um splitter está sem entrada.`);
+        const dados = {
           ...(cad ?? { chave: k, nome: infoDe.get(k)?.nome ?? k, portas: [] }),
           emendas: ed.emendas, regras_emenda: ed.regras_emenda, cordoes: ed.cordoes, adaptadores: ed.adaptadores,
           splitters: temSpl ? ed.splitters : cad?.splitters,
@@ -912,8 +940,11 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
           portas: temSpl ? [] : cad?.portas ?? [],
           atendimento: atds[k] ?? cad?.atendimento,
           atualizado_por: usuario,
-        });
-        onCaixaSalva(c);
+        };
+        if (rasc) {
+          const cx = registroCaixa({ ...dados, nome: rasc.nome }).caixa;
+          onRascunho?.(await salvarRascunho({ ...rasc, caixa: { ...cx, tipo: rasc.caixa.tipo, layout_unifilar: rasc.caixa.layout_unifilar }, atualizado_por: usuario }));
+        } else onCaixaSalva(await salvarCaixa(dados));
       }
       setEds({});
       setAtds({});
@@ -979,6 +1010,21 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
             </ul>
           )}
         </div>
+        {onRascunho && (
+          <div className="relative">
+            <button type="button" onClick={() => setPainelRasc((v) => !v)} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1.5 font-semibold ${painelRasc ? "border-amber-500 bg-amber-500 text-slate-900" : "border-amber-700/60 text-amber-300 hover:bg-amber-500/10"}`}>
+              <PencilRuler className="h-3.5 w-3.5" /> Rascunhos{rascunhos.length ? ` (${rascunhos.length})` : ""}
+            </button>
+            {painelRasc && (
+              <PainelRascunhos rascunhos={rascunhos} usuario={usuario} abertas={abertas} sujas={sujas} cabosDaRede={cabosRede}
+                abertasDaRede={abertas.filter((k) => !ehChaveRascunho(k)).map((k) => cadDe.get(k)).filter((c): c is CaixaRede => !!c && ["ceo", "ct", "hub", "cto"].includes(c.tipo ?? ""))}
+                onAbrir={(k) => { irParaCaixa(k); setModo("editar"); }}
+                onFecharCaixa={(k) => setAbertas((a) => a.filter((x) => x !== k))}
+                onRascunho={onRascunho} onRascunhoFora={(id) => onRascunhoFora?.(id)} onFechar={() => setPainelRasc(false)} />
+            )}
+          </div>
+        )}
         <div className="inline-flex overflow-hidden rounded-lg border border-slate-700">
           {([["navegar", "Navegar e traçar"], ["editar", "Editar conexões"], ["clientes", "Clientes nas portas"]] as const).map(([k, r]) => (
             <button key={k} type="button" onClick={() => { setModo(k); setSel(null); setSelLig(null); setPernaSel(null); setSplSel(null); setFibraCt(null); }}
@@ -1066,13 +1112,13 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                 const ocup = new Set(m.ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
                 return (
                   <g key={cx.chave} data-caixa={cx.chave}>
-                    <rect x={cx.x} y={cx.y} width={cx.w} height={cx.h} rx={10} fill="#1d2025" stroke={destaque === cx.chave ? "#facc15" : COR_TIPO[t] ?? "#475569"} strokeWidth={destaque === cx.chave ? 4 : 1.4} />
+                    <rect x={cx.x} y={cx.y} width={cx.w} height={cx.h} rx={10} fill="#1d2025" stroke={destaque === cx.chave ? "#facc15" : ehChaveRascunho(cx.chave) ? "#f59e0b" : COR_TIPO[t] ?? "#475569"} strokeWidth={destaque === cx.chave ? 4 : ehChaveRascunho(cx.chave) ? 2 : 1.4} strokeDasharray={ehChaveRascunho(cx.chave) ? "7 5" : undefined} />
                     <rect x={cx.x} y={cx.y} width={cx.w} height={30} rx={10} fill={COR_TIPO[t] ?? "#475569"} opacity={0.9} {...arrastavel(cx.chave, "box")}>
                       <title>Arraste para mover a caixa</title>
                     </rect>
                     <g transform={`translate(${cx.x + 8} ${cx.y + 4})`} pointerEvents="none" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 22) }} />
                     <text x={cx.x + 36} y={cx.y + 13} fontSize={10} fontWeight={800} fill="#fff" pointerEvents="none">{curto(info?.nome ?? cx.chave, 40)}</text>
-                    <text x={cx.x + 36} y={cx.y + 24} fontSize={8} fill="#f1f5f9" opacity={0.85} pointerEvents="none">{TIPO_ELEMENTO_LABEL[t]}{onVerNoMapa ? (
+                    <text x={cx.x + 36} y={cx.y + 24} fontSize={8} fill="#f1f5f9" opacity={0.85} pointerEvents="none">{TIPO_ELEMENTO_LABEL[t]}{ehChaveRascunho(cx.chave) ? " · provisória, fora da rede" : onVerNoMapa ? (
                         <tspan pointerEvents="auto" className="cursor-pointer" fill="#fde68a" fontWeight={700} textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("el", cx.chave); }}>
                           <title>Ver esta caixa no Mapa da rede</title>{` · ⌖ ${cx.chave.startsWith("PT:") ? cx.chave.slice(3) : "no mapa"}`}
                         </tspan>
@@ -1511,7 +1557,7 @@ export default function UnifilarRede({ cabos, caixas, catalogo, usuario, onCaixa
                       <title>{viz && !aberta ? `Clique para abrir ${viz.nome}` : ehE ? "Cabo que chega nesta caixa" : "Cabo que sai desta caixa"}</title>
                       <tspan fontWeight={800} fill={ehE ? "#6ee7b7" : "#93c5fd"}>{ehE ? "◀ chega" : "sai ▶"}{viz ? (ehE ? " de " : " para ") : ""}</tspan>
                       {viz && <tspan fill={!aberta ? "#60a5fa" : "#cbd5e1"} textDecoration={!aberta ? "underline" : undefined}>{curto(viz.nome, onVerNoMapa ? 10 : 14)}</tspan>}
-                      {onVerNoMapa ? (
+                      {ehCaboRascunho(c.nome) ? <tspan fill="#fcd34d"> {curto(semCodigo(c.nome), 22)} · {c.capacidade}f</tspan> : onVerNoMapa ? (
                         <><tspan fill="#64748b"> · </tspan><tspan className="cursor-pointer" fill="#fbbf24" textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("cabo", chaveCabo(c.nome)); }}>
                           <title>Ver este cabo no Mapa da rede</title>{codigoDoCabo(c.nome) ?? "no mapa"}
                         </tspan><tspan fill="#64748b"> · {c.capacidade}f</tspan></>
