@@ -79,6 +79,9 @@ function CartaoDemanda({ d }: { d: DemandaRede }) {
 }
 
 function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; catalogo: ItemCatalogo[]; usuario: string; onVoltar: () => void }) {
+  // tudo na ordem em que o cabo passa pelas caixas: o número do mapa, a lista e o unifilar
+  const ordem = ordemPelosCabos(rota.caixas, rota.cabos);
+  const emOrdem = [...rota.caixas].sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
   return (
     <div className="space-y-4">
       <button type="button" onClick={onVoltar} className="flex items-center gap-1.5 text-sm font-semibold text-indigo-700"><ArrowLeft className="h-4 w-4" /> Rotas</button>
@@ -88,12 +91,13 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; 
         {rota.obs && <p className="mt-2 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-900">{rota.obs}</p>}
       </div>
 
-      <MapaRotaTecnico rota={rota} />
+      <MapaRotaTecnico rota={rota} ordem={ordem} />
 
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Caixas ({rota.caixas.length})</p>
-        {rota.caixas.map((c) => (
+        {emOrdem.map((c, i) => (
           <div key={c.chave} className="flex items-center gap-2.5 rounded-xl border border-gray-200 bg-white p-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-900 text-xs font-bold text-white">{i + 1}</span>
             <IconeElemento tipo={c.tipo ?? "ceo"} tamanho={26} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-gray-900">{c.nome}</p>
@@ -112,7 +116,7 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; 
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Unifilar</p>
         <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
         <div className="overflow-hidden rounded-xl">
-          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordemPelosCabos(rota.caixas, rota.cabos)} />
+          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />
         </div>
       </div>
     </div>

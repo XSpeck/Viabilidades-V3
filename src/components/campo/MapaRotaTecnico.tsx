@@ -24,7 +24,7 @@ function Enquadrar({ pts }: { pts: [number, number][] }) {
   return null;
 }
 
-export default function MapaRotaTecnico({ rota }: { rota: RotaTecnico }) {
+export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /** Chaves das caixas na ordem do cabo: vira o número de cada uma */ ordem?: string[] }) {
   const { pontos, linhas } = mapaDaRota(rota);
   const ll = (p: { lat: number; lon: number }) => [p.lat, p.lon] as [number, number];
   const todos = [...pontos.map(ll), ...linhas.filter((l) => l.entre).flatMap((l) => l.pontos.map(ll))];
@@ -35,15 +35,16 @@ export default function MapaRotaTecnico({ rota }: { rota: RotaTecnico }) {
       <Enquadrar pts={todos} />
       {linhas.map((l, i) => (
         <Fragment key={i}>
-          {l.entre && <Polyline positions={l.pontos.map(ll)} pathOptions={{ color: "#0f172a", weight: 8, opacity: 0.7 }} />}
-          <Polyline positions={l.pontos.map(ll)} pathOptions={l.entre ? { color: "#f97316", weight: 4 } : { color: "#64748b", weight: 3, dashArray: "5 7", opacity: 0.8 }}>
+          {/* magenta com contorno branco: não existe rua dessa cor no mapa, então o cabo não some em cima de avenida */}
+          {l.entre && <Polyline positions={l.pontos.map(ll)} pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.95 }} />}
+          <Polyline positions={l.pontos.map(ll)} pathOptions={l.entre ? { color: "#c026d3", weight: 5 } : { color: "#64748b", weight: 3, dashArray: "5 7", opacity: 0.8 }}>
             <Tooltip sticky>{semCodigo(l.nome)}</Tooltip>
           </Polyline>
         </Fragment>
       ))}
       {pontos.map((p) => (
         <Marker key={p.chave} position={ll(p)} icon={icone(p.tipo ?? "ceo")}>
-          <Tooltip direction="top" offset={[0, -14]} permanent>{p.nome}</Tooltip>
+          <Tooltip direction="top" offset={[0, -14]} permanent>{ordem && ordem.indexOf(p.chave) >= 0 ? `${ordem.indexOf(p.chave) + 1} · ` : ""}{p.nome}</Tooltip>
         </Marker>
       ))}
     </MapContainer>

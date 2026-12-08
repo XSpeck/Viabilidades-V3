@@ -253,7 +253,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const [obsFibra, setObsFibra] = useState("");
   /** Bandejas de pigtails do DIO abertas ("<caixa>|<grupo>") */
   const [bandejasAbertas, setBandejasAbertas] = useState<Set<string>>(new Set());
-  const [zoom, setZoom] = useState(typeof salvo.zoom === "number" ? salvo.zoom : 1);
+  // Só ver (técnico no celular): abre com uma caixa inteira cabendo na largura da tela
+  const [zoom, setZoom] = useState(() => (typeof salvo.zoom === "number" ? salvo.zoom : somenteVer && typeof window !== "undefined" ? Math.min(1, Math.max(0.5, +((window.innerWidth - 36) / 600).toFixed(2))) : 1));
   const [cheia, setCheia] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -679,7 +680,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     if (Object.keys(layoutDe(chave)).length) gravarLayout(chave, {});
   }
   /** Props de um item arrastável (cabeçalho ou fundo dele) */
-  const arrastavel = (chave: string, id: string) => ({
+  const arrastavel = (chave: string, id: string) => somenteVer ? {} : ({
     className: "cursor-move",
     onPointerDown: (e: React.PointerEvent<SVGElement>) => {
       if (e.button !== 0) return;
@@ -1035,7 +1036,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
 @media (prefers-reduced-motion: reduce) { .fh-fluxo, .fh-led, .fh-anel { animation: none; } }`}</style>
       {/* Barra */}
       <div className="relative flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0f1115] px-3 py-2 text-xs">
-        <div className="relative">
+        {!somenteVer && <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Abrir caixa…" className="w-56 rounded-lg border border-slate-700 bg-[#1b1d21] py-1.5 pl-7 pr-2 text-xs text-slate-200 outline-none focus:border-indigo-500" />
           {busca.trim() && (
@@ -1050,7 +1051,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               {filtradas.length === 0 && <li className="px-2.5 py-2 text-slate-500">Nenhuma caixa.</li>}
             </ul>
           )}
-        </div>
+        </div>}
         {onRascunho && (
           <div>
             <button type="button" onClick={() => { setPainelRasc((v) => !v); setPainelTec(false); }} title="Caixas provisórias: desenhar rápido, fora da rede, e copiar depois"
@@ -1194,14 +1195,14 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         <text x={cx.x + cx.w - (cx.arrumada ? 154 : 72)} y={cx.y + 18} fontSize={8.5} fontWeight={800} fill="#0f172a" textAnchor="middle">+ Splitter</text>
                       </g>
                     )}
-                    {cx.arrumada && (
+                    {cx.arrumada && !somenteVer && (
                       <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); reorganizar(cx.chave); }}>
                         <title>Reorganizar: volta ao desenho automático</title>
                         <rect x={cx.x + cx.w - 104} y={cx.y + 7} width={78} height={16} rx={8} fill="#00000040" />
                         <text x={cx.x + cx.w - 65} y={cx.y + 18} fontSize={8} fontWeight={700} fill="#fff" textAnchor="middle">↺ Reorganizar</text>
                       </g>
                     )}
-                    <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setAbertas((a) => a.filter((x) => x !== cx.chave)); }}>
+                    {!somenteVer && <><g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setAbertas((a) => a.filter((x) => x !== cx.chave)); }}>
                       <title>Fechar esta caixa</title>
                       <circle cx={cx.x + cx.w - 14} cy={cx.y + 15} r={8} fill="#00000033" />
                       <path d={`M${cx.x + cx.w - 18} ${cx.y + 11} l8 8 M${cx.x + cx.w - 10} ${cx.y + 11} l-8 8`} stroke="#fff" strokeWidth={1.6} />
@@ -1210,7 +1211,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <title>Arraste para mudar o tamanho da caixa (Reorganizar volta ao automático)</title>
                       <rect x={cx.x + cx.w - 22} y={cx.y + cx.h - 22} width={22} height={22} fill="transparent" />
                       <path d={`M${cx.x + cx.w - 5} ${cx.y + cx.h - 15} L${cx.x + cx.w - 15} ${cx.y + cx.h - 5} M${cx.x + cx.w - 5} ${cx.y + cx.h - 10} L${cx.x + cx.w - 10} ${cx.y + cx.h - 5}`} stroke={COR_TIPO[t] ?? "#94a3b8"} strokeWidth={1.8} strokeLinecap="round" />
-                    </g>
+                    </g></>}
 
                     {([[cx.bandeja, cx.bandejaEnt ? "BANDEJA DE SAÍDA" : "BANDEJA DE EMENDAS"], [cx.bandejaEnt, "BANDEJA DE ENTRADA"]] as const).map(([b, titulo]) => b && (
                       <g key={titulo} pointerEvents="none">

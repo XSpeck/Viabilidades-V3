@@ -173,6 +173,12 @@ export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRe
         </div>
       </div>
 
+      {tecnicosNoMapa.length > 0 && (
+        <p className="text-xs text-gray-500">
+          <b>Gota com a inicial</b> = onde o técnico estava da última vez com a tela Campo aberta (passe o mouse para ver há quanto tempo). <b>Cinza</b> = há mais de 30 minutos, pode não estar mais lá.
+        </p>
+      )}
+
       {/* Aviso demandas sem localização */}
       {semLocal > 0 && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">

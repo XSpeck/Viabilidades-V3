@@ -212,7 +212,7 @@ export default function RotaOpticaPage() {
               <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50">
                 <Boxes className="w-4 h-4" /> Mais ▾
               </summary>
-              <div className="absolute right-0 z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
+              <div className="absolute left-0 z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl sm:left-auto sm:right-0">
                 {desenha && (
                 <button
                   type="button"
@@ -411,7 +411,7 @@ export default function RotaOpticaPage() {
               </button>
             ))}
           </div>
-          <p className="min-w-0 flex-1 text-xs text-slate-500">{FRASE_VISTA[vista]}</p>
+          <p className="hidden min-w-0 flex-1 text-xs text-slate-500 md:block">{FRASE_VISTA[vista]}</p>
           <button
             type="button"
             onClick={() => setAjuda({ x: Math.max(8, (window.innerWidth - 820) / 2), y: 72 })}
