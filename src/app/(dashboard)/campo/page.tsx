@@ -78,20 +78,25 @@ function CartaoDemanda({ d }: { d: DemandaRede }) {
   );
 }
 
-function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; catalogo: ItemCatalogo[]; usuario: string; onVoltar: () => void }) {
+function RotaAberta({ rota, catalogo, usuario, onVoltar, onAtualizar, carregando }: { rota: RotaTecnico; catalogo: ItemCatalogo[]; usuario: string; onVoltar: () => void; onAtualizar: () => void; carregando: boolean }) {
   // tudo na ordem em que o cabo passa pelas caixas: o número do mapa, a lista e o unifilar
   const ordem = ordemPelosCabos(rota.caixas, rota.cabos);
   const emOrdem = [...rota.caixas].sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onVoltar} className="flex items-center gap-1.5 text-sm font-semibold text-indigo-700"><ArrowLeft className="h-4 w-4" /> Rotas</button>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={onVoltar} className="flex items-center gap-1.5 py-1.5 text-sm font-semibold text-indigo-700"><ArrowLeft className="h-4 w-4" /> Rotas</button>
+        <button type="button" onClick={onAtualizar} disabled={carregando} title="Busca de novo esta rota, caso a central tenha atualizado o desenho" className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50">
+          <RefreshCw className={`h-4 w-4 ${carregando ? "animate-spin" : ""}`} /> Atualizar
+        </button>
+      </div>
       <div>
         <h2 className="text-lg font-bold text-gray-900">{rota.titulo}</h2>
         <p className="text-xs text-gray-500">Enviada por {rota.criado_por || "ADM"} · atualizada em {quando(rota.atualizado_em)}</p>
         {rota.obs && <p className="mt-2 whitespace-pre-wrap rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-900">{rota.obs}</p>}
       </div>
 
-      <MapaRotaTecnico rota={rota} ordem={ordem} />
+      <MapaRotaTecnico key={`${rota.id}|${rota.atualizado_em ?? ""}`} rota={rota} ordem={ordem} />
 
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Caixas ({rota.caixas.length})</p>
@@ -116,7 +121,7 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar }: { rota: RotaTecnico; 
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Unifilar</p>
         <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
         <div className="overflow-hidden rounded-xl">
-          <UnifilarRede key={rota.id} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />
+          <UnifilarRede key={`${rota.id}|${rota.atualizado_em ?? ""}`} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />
         </div>
       </div>
     </div>
@@ -155,7 +160,7 @@ export default function CampoPage() {
   const aberta = rotas?.find((r) => r.id === abertaId);
   // só o técnico compartilha a posição (o ADM olhando esta tela, não)
   const posicao = user && getCargo(user) === "tecnico" ? <PosicaoDoTecnico uid={user.uid} nome={user.nome} /> : null;
-  if (aberta) return <div className="space-y-3">{posicao}<RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} /></div>;
+  if (aberta) return <div className="space-y-3">{posicao}<RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} onAtualizar={() => void carregar()} carregando={carregando} /></div>;
 
   const abas = [
     { k: "demandas" as const, rotulo: "Demandas", n: demandas?.length, icone: ClipboardList },
