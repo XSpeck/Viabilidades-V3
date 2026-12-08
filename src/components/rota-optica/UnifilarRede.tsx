@@ -471,7 +471,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           continue;
         }
         const fibras = vis(c);
-        const h = HEAD_CABO + fibras.length * RC + (fibras.length < c.capacidade ? RC : 0) + 8;
+        const h = HEAD_CABO + fibras.length * RC + (fibras.length < c.capacidade || cabosAbertos.has(`${chave}|${c.id}`) ? RC : 0) + 8;
         const id = `c:${c.lado}:${c.chave}`;
         const o = off(chave, id);
         const bx = x + o.dx, by = y + o.dy;
@@ -1689,6 +1689,12 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <text x={x + BW / 2} y={y + HEAD_CABO + fibras.length * RC + 12} fontSize={8} fill="#60a5fa" textAnchor="middle" className="cursor-pointer"
                         onClick={(e) => { e.stopPropagation(); setCabosAbertos((s) => new Set([...s, `${chave}|${c.id}`])); }}>
                         + {c.capacidade - fibras.length} fibras escondidas
+                      </text>
+                    )}
+                    {fibras.length >= c.capacidade && cabosAbertos.has(`${chave}|${c.id}`) && (
+                      <text x={x + BW / 2} y={y + HEAD_CABO + fibras.length * RC + 12} fontSize={8} fill="#60a5fa" textAnchor="middle" className="cursor-pointer"
+                        onClick={(e) => { e.stopPropagation(); setCabosAbertos((s) => { const n = new Set(s); n.delete(`${chave}|${c.id}`); return n; }); }}>
+                        − esconder as fibras sem uso
                       </text>
                     )}
                   </g>
