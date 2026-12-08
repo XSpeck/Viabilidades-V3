@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, Download, History, Loader2, Search } from "lucide-react";
 import { formatDateTime, locationToPlusCode } from "@/lib/pluscode";
 import { semAcento } from "@/lib/localizacao";
-import { ehUtp, statusDe, vistaDoPedido } from "@/lib/statusViabilizacao";
+import { ehUtp, recusaVale, statusDe, vistaDoPedido } from "@/lib/statusViabilizacao";
 import type { TipoInstalacao, Viabilizacao } from "@/types";
 import DadosAprovados from "./DadosAprovados";
 
@@ -41,7 +41,7 @@ type Coluna = "data" | "cliente" | "tipo" | "status" | "auditor" | "dt_audit";
 
 const tipoDe = (v: Viabilizacao) => (ehUtp(v) ? "UTP" : v.tipo_instalacao === "FTTH" ? "Casa" : v.tipo_instalacao);
 const caixaDe = (v: Viabilizacao) => v.cdoi ?? v.cto_numero ?? "-";
-const motivoDe = (v: Viabilizacao) => v.motivo_rejeicao ?? v.motivo_desistencia ?? "-";
+const motivoDe = (v: Viabilizacao) => (recusaVale(v) ? v.motivo_rejeicao : undefined) ?? v.motivo_desistencia ?? "-";
 
 /** Histórico completo (inclusive finalizados): filtros, tabela no computador, cartões no celular, CSV */
 export default function HistoricoResultados({ carregar, nomeArquivo }: { carregar: () => Promise<Viabilizacao[]>; nomeArquivo: string }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decisaoDoAuditor, ehResultadoFinal, ordenarResultados, podeMexerNaFila, resultadoVencido, statusDe, vistaDoPedido } from "../statusViabilizacao";
+import { decisaoDoAuditor, ehResultadoFinal, ehUtp, foiAprovado, ordenarResultados, podeMexerNaFila, resultadoVencido, statusDe, vistaDoPedido } from "../statusViabilizacao";
 import type { Viabilizacao } from "@/types";
 
 const v = (x: Partial<Viabilizacao>): Viabilizacao =>
@@ -93,5 +93,23 @@ describe("resultado vencido (7 dias)", () => {
     expect(ehResultadoFinal(v({ status: "em_auditoria" }))).toBe(false);
     expect(resultadoVencido(v({ status: "em_revisao", revisao_tipo: "devolvido", data_auditoria: "2026-10-01T10:00:00Z" }), agora)).toBe(false);
     expect(resultadoVencido(v({ status: "aprovado", tipo_instalacao: "Prédio", status_predio: "aguardando_dados", data_auditoria: "2026-10-01T10:00:00Z" }), agora)).toBe(false);
+  });
+});
+
+describe("recusado, contestado e depois aprovado", () => {
+  // o motivo da recusa antiga pode ter ficado gravado: aprovado, ele não conta
+  const p = v({ status: "aprovado", motivo_rejeicao: "Não temos projeto neste ponto.", cto_numero: "CTO 12", revisao_tipo: "contestado", status_anterior: "rejeitado" });
+  it("conta como aprovado para o atendente e para o auditor", () => {
+    expect(foiAprovado(p)).toBe(true);
+    expect(statusDe(p).chave).toBe("aprovado");
+    expect(decisaoDoAuditor(p).rotulo).toBe("Aprovado");
+  });
+  it("UTP antigo não vale depois de aprovado", () => {
+    expect(ehUtp(v({ status: "aprovado", motivo_rejeicao: "Atendemos UTP", cto_numero: "CTO 12" }))).toBe(false);
+    expect(ehUtp(v({ status: "finalizado", motivo_rejeicao: "Atendemos UTP" }))).toBe(true);
+  });
+  it("recusa de verdade continua recusa", () => {
+    expect(foiAprovado(v({ status: "rejeitado", motivo_rejeicao: "Sem rede", cto_numero: "CTO 12" }))).toBe(false);
+    expect(foiAprovado(v({ status: "finalizado", motivo_rejeicao: "Sem rede", cto_numero: "CTO 12" }))).toBe(false);
   });
 });

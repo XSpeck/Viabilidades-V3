@@ -21,6 +21,7 @@ import type { Viabilizacao, AppUser } from "@/types";
 import { RefreshCw, Loader2, Wrench, Search, ChevronDown, ChevronUp, History, Download, LayoutGrid, LayoutList, Pencil } from "lucide-react";
 import { canAccess } from "@/lib/access";
 import TempoDecorrido from "@/components/TempoDecorrido";
+import { ehUtp } from "@/lib/statusViabilizacao";
 
 type FilterKey = "todos" | "proposta_enviada" | "aguardando_confirmacao" | "agendado" | "instalado";
 
@@ -89,7 +90,7 @@ export default function AgendaTecnicaPage() {
 
   if (!canAccess(user ?? null, "agenda-tecnica")) return <div className="text-center py-20 text-red-500">🚫 Acesso restrito.</div>;
 
-  const isUTPItem    = (v: Viabilizacao) => v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP";
+  const isUTPItem    = (v: Viabilizacao) => ehUtp(v);
   const isFtthLike   = (v: Viabilizacao) => (v.tipo_instalacao === "FTTH" || v.tipo_instalacao === "Condomínio") && !isUTPItem(v);
   const itemsFtth    = items.filter(isFtthLike);
   const itemsFttaUtp = items.filter((v) => !isFtthLike(v));
@@ -890,7 +891,7 @@ function ArquivadoCard({ v }: { v: Viabilizacao }) {
   const isDesistencia = !!v.motivo_desistencia;
 
   const isFTTH = v.tipo_instalacao === "FTTH";
-  const isUTP = v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP";
+  const isUTP = ehUtp(v);
 
   const tipoBadge = isUTP
     ? { icon: "📡", label: "UTP",        color: "bg-purple-100 text-purple-700" }

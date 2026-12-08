@@ -379,6 +379,12 @@ export async function deleteViabilizacao(id: string): Promise<void> {
   bustCache("viab_all_viabilizacoes_v1", "viab_user_v1", "viab_audit_v1", "viab_instalacoes_pendentes_v1", "viab_instalacoes_arquivadas_v1");
 }
 
+/**
+ * Aprovar apaga o motivo de uma recusa anterior (pedido recusado, contestado e revisto): com o motivo
+ * gravado, o atendente não via os dados aprovados e o histórico contava como "Sem viabilidade".
+ */
+const SEM_RECUSA = { motivo_rejeicao: deleteField() } as unknown as Partial<Viabilizacao>;
+
 export async function aprovarFTTH(
   id: string,
   dados: {
@@ -403,6 +409,7 @@ export async function aprovarFTTH(
     auditado_por_id: auditorId,
     data_auditoria: new Date().toISOString(),
     ...dados,
+    ...SEM_RECUSA,
   });
 }
 
@@ -429,6 +436,7 @@ export async function aprovarFTTA(
     auditado_por_id: auditorId,
     data_auditoria: new Date().toISOString(),
     ...dados,
+    ...SEM_RECUSA,
   });
 }
 
@@ -521,10 +529,17 @@ export async function desarquivarResultado(v: Viabilizacao): Promise<void> {
   bustCacheRelatorios();
 }
 
+/** Pedido aprovado que ainda guarda o motivo de uma recusa anterior (aprovado antes da correção): limpa ao arquivar */
+async function recusaAntiga(id: string): Promise<Partial<Viabilizacao>> {
+  const v = (await getDoc(doc(db, "viabilizacoes", id))).data() as Partial<Viabilizacao> | undefined;
+  return v?.status === "aprovado" && v.motivo_rejeicao ? SEM_RECUSA : {};
+}
+
 export async function finalizarViabilizacao(id: string): Promise<void> {
   await updateViabilizacao(id, {
     status: "finalizado" as StatusViabilizacao,
     data_finalizacao: new Date().toISOString(),
+    ...(await recusaAntiga(id)),
   });
 }
 
@@ -533,6 +548,7 @@ export async function arquivarPorDesistencia(id: string, obs?: string): Promise<
     status: "finalizado" as StatusViabilizacao,
     motivo_desistencia: obs?.trim() || "Desistência do cliente",
     data_finalizacao: new Date().toISOString(),
+    ...(await recusaAntiga(id)),
   });
 }
 

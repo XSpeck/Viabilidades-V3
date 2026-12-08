@@ -9,7 +9,7 @@ import type { Viabilizacao, PredioAtendido, PredioSemViabilidade } from "@/types
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { Loader2, Download, Search, RefreshCw, MapPin } from "lucide-react";
 import { canAccess, getCargo } from "@/lib/access";
-import { foiAprovado, vistaDoPedido } from "@/lib/statusViabilizacao";
+import { ehUtp, foiAprovado, vistaDoPedido } from "@/lib/statusViabilizacao";
 import dynamic from "next/dynamic";
 import type { MapPoint } from "@/components/relatorios/RelatorioMapa";
 
@@ -102,7 +102,7 @@ export default function RelatoriosPage() {
     }
 
     const points: MapPoint[] = [];
-    const isUTP = (v: Viabilizacao) => v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP";
+    const isUTP = (v: Viabilizacao) => ehUtp(v);
 
     // FTTH aprovadas (excluindo UTP e rejeitadas arquivadas)
     viabs.filter((v) => v.tipo_instalacao === "FTTH" && !isUTP(v) && foiAprovado(v)).forEach((v) => {
@@ -211,7 +211,7 @@ export default function RelatoriosPage() {
 
   // ── Derived data ─────────────────────────────────────────────
   // FTTH
-  const ehUtpRel = (v: Viabilizacao) => v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP";
+  const ehUtpRel = (v: Viabilizacao) => ehUtp(v);
   // aprovada = teve CTO/CDOI aprovada (pedido cancelado ou desistido sem aprovação não conta)
   const ftthAprovadas  = filtrado.filter((v) => v.tipo_instalacao === "FTTH" && !ehUtpRel(v) && foiAprovado(v));
   const ftthRejeitadas = filtrado.filter((v) => v.tipo_instalacao === "FTTH" && (
@@ -242,7 +242,7 @@ export default function RelatoriosPage() {
   // Tabs de detalhe FTTA: aprovados = estruturados; rejeitados = tab separado
   const prediosViab     = filtrado.filter((v) => v.tipo_instalacao === "Prédio" && aprovadoPredio(v));
   const condominiosViab = filtrado.filter((v) => v.tipo_instalacao === "Condomínio" && aprovadoPredio(v));
-  const utpFiltrado     = filtrado.filter((v) => v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP");
+  const utpFiltrado     = filtrado.filter((v) => ehUtp(v));
 
   const atendidosFiltrados = atendidos;
   const semViabFiltrados = semViab;
@@ -310,7 +310,7 @@ export default function RelatoriosPage() {
     _id:         v.id,
     _arquivado:  v.status === "finalizado" || !!v.data_finalizacao,
     Data:        formatDateTime(v.data_estruturacao ?? v.data_auditoria ?? v.data_solicitacao),
-    Tipo:        (v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP") ? "UTP" : v.tipo_instalacao,
+    Tipo:        ehUtp(v) ? "UTP" : v.tipo_instalacao,
     "Prédio/Cond.": v.predio_ftta ?? "-",
     "Casa/Apto": v.andar_predio ?? "-",
     Bloco:       v.bloco_predio ?? "-",

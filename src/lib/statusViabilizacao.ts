@@ -42,22 +42,29 @@ export function vistaDoPedido<T extends Pick<Viabilizacao, "status_instalacao">>
   return { ...v, status_instalacao: undefined };
 }
 
+/**
+ * A recusa (ou o UTP) ainda vale? Pedido recusado, contestado e depois aprovado pode ter ficado com o
+ * motivo antigo gravado: aprovado, o motivo não conta mais.
+ */
+export const recusaVale = (v: Pick<Viabilizacao, "status" | "motivo_rejeicao">) =>
+  !!v.motivo_rejeicao && v.status !== "aprovado";
+
 export const ehUtp = (v: Pick<Viabilizacao, "status" | "motivo_rejeicao">) =>
-  v.status === "utp" || v.motivo_rejeicao === "Atendemos UTP";
+  v.status === "utp" || (recusaVale(v) && v.motivo_rejeicao === "Atendemos UTP");
 
 export const ehCancelado = (v: Pick<Viabilizacao, "motivo_desistencia">) =>
   !!v.motivo_desistencia?.startsWith("Cancelado pelo");
 
 /** Teve viabilidade aprovada (mesmo depois de finalizado pelo atendente) */
 export const foiAprovado = (v: Pick<Viabilizacao, "status" | "cto_numero" | "cdoi" | "motivo_rejeicao">) =>
-  !v.motivo_rejeicao && (v.status === "aprovado" || !!v.cto_numero || !!v.cdoi);
+  !recusaVale(v) && (v.status === "aprovado" || !!v.cto_numero || !!v.cdoi);
 
 /** A decisão que o auditor tomou (para o histórico dele) */
 export function decisaoDoAuditor(v: Viabilizacao): { rotulo: string; cor: string } {
   if (v.status === "em_auditoria" && v.revisao_tipo === "reaberto") return { rotulo: "Reaberto", cor: AMARELO };
   if (ehUtp(v)) return { rotulo: "UTP", cor: ROXO };
   if (v.status_predio === "estruturado") return { rotulo: "Estruturado", cor: VERDE };
-  if (v.motivo_rejeicao) return { rotulo: "Sem viabilidade", cor: VERMELHO };
+  if (recusaVale(v)) return { rotulo: "Sem viabilidade", cor: VERMELHO };
   if (["aguardando_dados", "pronto_auditoria", "proposta_visita", "agendado"].includes(v.status_predio ?? "")) return { rotulo: "Pediu estrutura", cor: AZUL };
   if (ehCancelado(v)) return { rotulo: "Cancelado", cor: CINZA };
   if (foiAprovado(v)) return { rotulo: "Aprovado", cor: VERDE };
