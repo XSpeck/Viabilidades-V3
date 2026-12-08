@@ -4,7 +4,7 @@
 
 import { Fragment, useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { semCodigo } from "@/lib/cabosRede";
 import { mapaDaRota, type RotaTecnico } from "@/lib/rotasTecnico";
@@ -44,7 +44,9 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
       ))}
       {pontos.map((p) => (
         <Marker key={p.chave} position={ll(p)} icon={icone(p.tipo ?? "ceo")}>
-          <Tooltip direction="top" offset={[0, -14]} permanent>{ordem && ordem.indexOf(p.chave) >= 0 ? `${ordem.indexOf(p.chave) + 1} · ` : ""}{p.nome}</Tooltip>
+          {/* no mapa só o número (com muitas caixas os nomes se empilham); o nome está na lista de baixo e no toque */}
+          <Tooltip direction="top" offset={[0, -14]} permanent><b>{ordem && ordem.indexOf(p.chave) >= 0 ? ordem.indexOf(p.chave) + 1 : p.nome}</b></Tooltip>
+          <Popup>{ordem && ordem.indexOf(p.chave) >= 0 ? `${ordem.indexOf(p.chave) + 1} · ` : ""}{p.nome}</Popup>
         </Marker>
       ))}
     </MapContainer>
