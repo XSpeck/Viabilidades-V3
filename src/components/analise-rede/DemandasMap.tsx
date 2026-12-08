@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { DemandaRede, PrioridadeDemanda } from "@/types";
 import { interpretarLocalizacao } from "@/lib/localizacao";
+import { haQuanto, listarPosicoes, posicoesNoMapa, type PosicaoTecnico } from "@/lib/posicoesTecnico";
 import { corTecnicoHex } from "./constantes";
 
 const REFERENCE_LAT = -28.6775;
@@ -57,6 +58,17 @@ function makeIcon(color: string, size: number): L.DivIcon {
   });
 }
 
+/** Técnico no mapa: gota com a inicial, na cor dele; apagada quando a posição já é velha */
+function iconeTecnico(color: string, nome: string, recente: boolean): L.DivIcon {
+  const letra = (nome.trim()[0] ?? "?").toUpperCase();
+  return L.divIcon({
+    className: "",
+    html: `<div style="width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${recente ? color : "#9ca3af"};border:2.5px solid white;box-shadow:0 2px 8px rgba(0,0,0,.45);opacity:${recente ? 1 : 0.75};display:flex;align-items:center;justify-content:center"><span style="transform:rotate(45deg);color:white;font:700 13px system-ui">${letra}</span></div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 30],
+  });
+}
+
 interface Pin { demanda: DemandaRede; lat: number; lon: number; }
 
 function FitBounds({ pins }: { pins: Pin[] }) {
@@ -76,6 +88,20 @@ function FitBounds({ pins }: { pins: Pin[] }) {
 export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRede[]; onAbrir?: (id: string) => void }) {
   const [satellite, setSatellite]   = useState(false);
   const [hidden, setHidden]         = useState<Set<string>>(new Set());
+  // Onde cada técnico estava da última vez que abriu a tela Campo. Lê uma vez ao abrir o mapa e quando pedem (banco gratuito)
+  const [posicoes, setPosicoes]     = useState<PosicaoTecnico[]>([]);
+  const [lidoEm, setLidoEm]         = useState(0);
+  const [lendo, setLendo]           = useState(false);
+  const lerPosicoes = () => {
+    setLendo(true);
+    listarPosicoes().then((ps) => { setPosicoes(ps); setLidoEm(Date.now()); }).catch((e) => console.warn("Não deu para ler a posição dos técnicos (publique a regra posicoes_tecnico):", e)).finally(() => setLendo(false));
+  };
+  useEffect(() => {
+    let vivo = true;
+    listarPosicoes().then((ps) => { if (vivo) { setPosicoes(ps); setLidoEm(Date.now()); } }).catch((e) => console.warn("Não deu para ler a posição dos técnicos (publique a regra posicoes_tecnico):", e));
+    return () => { vivo = false; };
+  }, []);
+  const tecnicosNoMapa = posicoesNoMapa(posicoes, lidoEm);
 
   const allPins: Pin[] = demandas
     .filter((d) => !!d.local)
@@ -133,6 +159,10 @@ export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRe
               </span>
             ))}
           </span>
+          <button onClick={lerPosicoes} disabled={lendo} title="Onde cada técnico estava da última vez que abriu a tela Campo. Clique para atualizar."
+            className="px-3 py-1.5 rounded-full text-xs font-semibold border bg-white text-gray-600 border-gray-300 hover:bg-gray-50 disabled:opacity-50">
+            {lendo ? "Atualizando…" : `Técnicos no mapa (${tecnicosNoMapa.length}) ↻`}
+          </button>
           <button onClick={() => setSatellite((s) => !s)}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
               satellite ? "bg-gray-800 text-white border-gray-800"
@@ -151,7 +181,7 @@ export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRe
       )}
 
       {/* Estado vazio */}
-      {allPins.length === 0 ? (
+      {allPins.length === 0 && tecnicosNoMapa.length === 0 ? (
         <div className="text-center py-12 text-gray-400">
           <p className="text-3xl mb-2">📍</p>
           <p className="text-sm">Nenhuma demanda com localização cadastrada.</p>
@@ -177,6 +207,19 @@ export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRe
             )}
 
             <FitBounds pins={visible} />
+
+            {tecnicosNoMapa.map((t) => (
+              <Marker key={`tec-${t.uid}`} position={[t.lat, t.lon]} icon={iconeTecnico(corTecnicoHex(t.nome), t.nome, t.recente)} zIndexOffset={1000}>
+                <Tooltip direction="top" offset={[0, -30]}>{t.nome} · {haQuanto(t.quando, lidoEm)}</Tooltip>
+                <Popup>
+                  <div style={{ fontFamily: "inherit", fontSize: 12 }}>
+                    <p style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{t.nome}</p>
+                    <p>Visto aqui {haQuanto(t.quando, lidoEm)}{t.precisao ? ` · margem de ${t.precisao} m` : ""}</p>
+                    <p style={{ color: "#6b7280" }}>Última posição com a tela Campo aberta{t.recente ? "" : " (pode não estar mais aqui)"}.</p>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
 
             {visible.map((p) => {
               const color = corDe(tecnicosDe(p.demanda)[0]);

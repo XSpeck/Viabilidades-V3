@@ -14,6 +14,7 @@ import { demandasDoTecnico, listarRotasTecnico, ordemPelosCabos, rotasDoTecnico,
 import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
 import { FotoLightbox } from "@/components/analise-rede/Fotos";
+import PosicaoDoTecnico from "@/components/campo/PosicaoDoTecnico";
 import { IconeElemento } from "@/components/rota-optica/IconesRede";
 import { linkMaps } from "@/components/rota-optica/EnviarTecnico";
 import type { DemandaRede, StatusDemanda } from "@/types";
@@ -148,7 +149,9 @@ export default function CampoPage() {
   if (!pode) return <div className="py-20 text-center text-red-500">🚫 Acesso restrito.</div>;
 
   const aberta = rotas?.find((r) => r.id === abertaId);
-  if (aberta) return <RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} />;
+  // só o técnico compartilha a posição (o ADM olhando esta tela, não)
+  const posicao = user && getCargo(user) === "tecnico" ? <PosicaoDoTecnico uid={user.uid} nome={user.nome} /> : null;
+  if (aberta) return <div className="space-y-3">{posicao}<RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} /></div>;
 
   const abas = [
     { k: "demandas" as const, rotulo: "Demandas", n: demandas?.length, icone: ClipboardList },
@@ -166,6 +169,8 @@ export default function CampoPage() {
           <RefreshCw className={`h-4 w-4 ${carregando ? "animate-spin" : ""}`} />
         </button>
       </div>
+
+      {posicao}
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
         {abas.map(({ k, rotulo, n, icone: Icone }) => (
