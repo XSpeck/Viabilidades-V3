@@ -4,6 +4,7 @@ import { avisar } from "@/lib/dialogo";
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { canAccess, getCargo } from "@/lib/access";
+import { MODULOS } from "@/lib/modulos";
 import {
   listTiposServico, createTipoServico, updateTipoServico, deleteTipoServico,
   criarServicoFinanceiro, updateServicoFinanceiro, deleteServicoFinanceiro,
@@ -83,6 +84,9 @@ const STATUS_COLOR: Record<StatusServicoFinanceiro, string> = {
 export default function FinanceiroPage() {
   const { user } = useAuth();
 
+  if (!MODULOS.financeiro) {
+    return <div className="py-20 text-center text-sm text-gray-500">Esta área está sendo refeita e volta em breve.</div>;
+  }
   if (!canAccess(user ?? null, "financeiro")) {
     return <div className="text-center py-20 text-red-500">🚫 Acesso restrito.</div>;
   }

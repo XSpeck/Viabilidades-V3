@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { listUsers, createUser, updateUser, changeUserPassword, definirUsuarioAtivo } from "@/lib/users";
 import type { AppUser, UserCargo, PapelFinanceiro, FuncaoTecnico } from "@/types";
 import { FUNCOES_TECNICO_LABEL } from "@/types";
+import { MODULOS } from "@/lib/modulos";
 import { Loader2, AlertTriangle, Users, Plus, Pencil, UserX, UserCheck, Search, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 
 // =====================
@@ -229,7 +230,7 @@ export default function GestaoUsuarios() {
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${CARGO_COLOR[cargo]}`}>
                               {CARGO_LABEL[cargo]}
                             </span>
-                            {u.papel_financeiro && (
+                            {MODULOS.financeiro && u.papel_financeiro && (
                               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${PAPEL_FINANCEIRO_COLOR[u.papel_financeiro]}`}>
                                 {PAPEL_FINANCEIRO_LABEL[u.papel_financeiro]}
                               </span>
@@ -351,7 +352,7 @@ export default function GestaoUsuarios() {
                 >
                   <option value="usuario">Usuário</option>
                   <option value="auditor">Auditor</option>
-                  <option value="agendamento">Agendamento</option>
+                  {(MODULOS.agendamento || form.cargo === "agendamento") && <option value="agendamento">Agendamento</option>}
                   <option value="tecnico">Técnico</option>
                   <option value="adm">ADM</option>
                 </select>
@@ -377,7 +378,7 @@ export default function GestaoUsuarios() {
                     ))}
                   </div>
                 </div>
-              ) : (
+              ) : MODULOS.financeiro && (
                 <div>
                   <label className="block text-xs text-gray-500 mb-1">
                     Papel financeiro <span className="font-normal">(opcional, além do cargo acima)</span>

@@ -25,6 +25,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { canAccess, getCargo, CARGO_LABEL } from "@/lib/access";
+import { MODULOS } from "@/lib/modulos";
 import { ouvirEstruturasNovas } from "@/lib/firestore";
 import type { UserCargo, PapelFinanceiro } from "@/types";
 
@@ -157,7 +158,7 @@ export default function Sidebar() {
                   <span className={`text-xs font-medium ${CARGO_BADGE_COLOR[getCargo(user)]}`}>
                     {CARGO_LABEL[getCargo(user)]}
                   </span>
-                  {user.papel_financeiro && (
+                  {MODULOS.financeiro && user.papel_financeiro && (
                     <span className="text-xs font-medium text-emerald-400">
                       · {PAPEL_FINANCEIRO_LABEL[user.papel_financeiro]}
                     </span>

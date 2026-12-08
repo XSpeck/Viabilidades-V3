@@ -10,7 +10,15 @@ export const MODULOS = {
    * O código continua no projeto para ser religado depois.
    */
   agendamento: false,
+  /**
+   * Financeiro (serviços prestados, auditoria e pagamento de técnicos). Desligado: a tela some do menu,
+   * o técnico não tem área própria e o "papel financeiro" some do cadastro de usuários. Vai ser refeito.
+   */
+  financeiro: false,
 } as const;
 
 /** Telas que só existem com o módulo de agendamento ligado */
 export const PAGINAS_AGENDAMENTO = ["agenda", "agenda-tecnica"];
+
+/** Telas que só existem com o módulo financeiro ligado */
+export const PAGINAS_FINANCEIRO = ["financeiro"];
