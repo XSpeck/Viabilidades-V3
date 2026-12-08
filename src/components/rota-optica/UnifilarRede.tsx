@@ -1088,7 +1088,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             </button>
           ))}
         </div>}
-        {abertas.length > 0 && <button type="button" onClick={() => { setAbertas([]); setTraco(null); setFibraTraco(null); setBoxOff({}); setCabosAbertos(new Set()); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-400 hover:text-slate-200">Limpar</button>}
+        {abertas.length > 0 && !somenteVer && <button type="button" onClick={() => { setAbertas([]); setTraco(null); setFibraTraco(null); setBoxOff({}); setCabosAbertos(new Set()); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-400 hover:text-slate-200">Limpar</button>}
         {pendentes > 0 && (
           <>
             <button type="button" disabled={!hist.length} onClick={() => { const volta = hist[hist.length - 1]; setEds(volta); setHist((h) => h.slice(0, -1)); setAplicando((ap) => Object.fromEntries(Object.entries(ap).filter(([k]) => k in volta))); }} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-slate-300 disabled:opacity-40"><Undo2 className="h-3.5 w-3.5" /> Desfazer</button>
