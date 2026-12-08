@@ -60,11 +60,15 @@ type Ponto = { lat: number; lon: number };
 export function mapaDaRota(r: Pick<RotaTecnico, "caixas" | "cabos">): { pontos: (Ponto & { chave: string; nome: string; tipo?: CaixaRede["tipo"] })[]; linhas: { nome: string; pontos: Ponto[]; entre: boolean }[] } {
   const dentro = new Set(r.caixas.map((c) => c.chave));
   const pontos = r.caixas.flatMap((c) => (typeof c.lat === "number" && typeof c.lon === "number" ? [{ chave: c.chave, nome: c.nome, tipo: c.tipo, lat: c.lat, lon: c.lon }] : []));
+  const lugar = new Map(pontos.map((p) => [p.chave, { lat: p.lat, lon: p.lon }]));
   const linhas = r.cabos.flatMap((c) => (c.trechos ?? []).flatMap((t, i) => {
     const a = c.caminho?.[i], b = c.caminho?.[i + 1];
-    if (!a || !b || t.pontos.length < 2 || (!dentro.has(a) && !dentro.has(b))) return [];
+    if (!a || !b || (!dentro.has(a) && !dentro.has(b))) return [];
+    // o trecho guarda só as curvas do meio: as pontas são o lugar das duas caixas (a de fora da rota não vem, fica sem ponta)
+    const linha = [...(lugar.has(a) ? [lugar.get(a)!] : []), ...(t.pontos ?? []), ...(lugar.has(b) ? [lugar.get(b)!] : [])];
+    if (linha.length < 2) return [];
     // entre duas caixas da rota: linha cheia; trecho que sai para fora da rota: tracejado
-    return [{ nome: c.nome, pontos: t.pontos, entre: dentro.has(a) && dentro.has(b) }];
+    return [{ nome: c.nome, pontos: linha, entre: dentro.has(a) && dentro.has(b) }];
   }));
   return { pontos, linhas };
 }

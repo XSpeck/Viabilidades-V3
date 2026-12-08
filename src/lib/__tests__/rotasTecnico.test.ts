@@ -34,6 +34,14 @@ describe("rotasTecnico", () => {
   });
 });
 
+describe("mapaDaRota: cabo reto", () => {
+  it("cabo sem curva no meio vira linha de uma caixa à outra", () => {
+    const reto: CaboRede = { id: "r", chave: "r", nome: "Reto", fibras: [], caminho: ["PT:1", "PT:2"], trechos: [{ pontos: [] }] };
+    const m = mapaDaRota({ caixas: [cx("1", 1), cx("2", 2)], cabos: [reto] });
+    expect(m.linhas).toEqual([{ nome: "Reto", entre: true, pontos: [{ lat: 1, lon: 1 }, { lat: 2, lon: 2 }] }]);
+  });
+});
+
 describe("ordemPelosCabos", () => {
   const cx = (...ks: string[]) => ks.map((chave) => ({ chave }));
   it("põe as caixas na ordem do cabo, não na ordem da lista", () => {
