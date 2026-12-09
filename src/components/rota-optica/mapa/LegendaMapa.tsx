@@ -22,7 +22,56 @@ const Item = ({ cor, texto, linha, tracejado }: { cor: string; texto: string; li
 );
 
 /** Legenda do tema escolhido (canto do mapa) */
-export default function LegendaMapa({ tema, pons, alertas }: { tema: TemaMapa; pons: { chave: string; rotulo: string; cor: string }[]; alertas: boolean }) {
+type PonLegenda = { chave: string; rotulo: string; cor: string };
+
+/** Porta PON: poucas, lista simples; muitas, grade compacta por OLT com rolagem. Tocar numa PON mostra só ela */
+function LegendaPons({ pons, ponSel, onPon }: { pons: PonLegenda[]; ponSel?: string; onPon?: (chave: string) => void }) {
+  const porta = (p: PonLegenda) => p.rotulo.replace(/^.*· /, "").replace(/^PON\s*/i, "");
+  const sel = ponSel ? pons.find((p) => p.chave === ponSel) : undefined;
+  if (sel) return (
+    <>
+      <Item cor={sel.cor} texto={sel.rotulo} />
+      {onPon && <li><button type="button" onClick={() => onPon("")} className="font-semibold text-indigo-700 hover:underline">× ver todas as {pons.length} PONs</button></li>}
+    </>
+  );
+  if (pons.length <= 8) return (
+    <>
+      {pons.map((p) => (
+        <li key={p.chave}>
+          <button type="button" onClick={() => onPon?.(p.chave)} className="flex items-center gap-1.5 hover:underline" title="Mostrar só esta PON">
+            <span className="inline-block h-3 w-3 rounded-full border-[3px] bg-white" style={{ borderColor: p.cor }} />{p.rotulo.replace(/^.*· /, "")}
+          </button>
+        </li>
+      ))}
+    </>
+  );
+  const olts = [...new Set(pons.map((p) => p.rotulo.split(" · ")[0]))];
+  return (
+    <li>
+      <p className="text-slate-500">{pons.length} PONs · toque numa para ver só ela</p>
+      <div className="mt-0.5 max-h-36 space-y-1 overflow-y-auto overscroll-contain pr-1">
+        {olts.map((o) => {
+          const daOlt = pons.filter((p) => p.rotulo.split(" · ")[0] === o).sort((a, b) => porta(a).localeCompare(porta(b), "pt-BR", { numeric: true }));
+          return (
+            <div key={o}>
+              {olts.length > 1 && <p className="text-[9.5px] font-bold text-slate-500">{o}</p>}
+              <div className="grid grid-cols-3 gap-x-1.5 gap-y-0.5">
+                {daOlt.map((p) => (
+                  <button key={p.chave} type="button" onClick={() => onPon?.(p.chave)} title={`Mostrar só a ${p.rotulo}`}
+                    className="flex items-center gap-1 rounded px-0.5 text-left tabular-nums hover:bg-slate-100">
+                    <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border-[2.5px] bg-white" style={{ borderColor: p.cor }} />{porta(p)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </li>
+  );
+}
+
+export default function LegendaMapa({ tema, pons, alertas, ponSel, onPon }: { tema: TemaMapa; pons: PonLegenda[]; alertas: boolean; ponSel?: string; onPon?: (chave: string) => void }) {
   return (
     <div className="pointer-events-auto max-w-[220px] rounded-xl border border-slate-200 bg-white/95 px-2.5 py-2 text-[10.5px] text-slate-700 shadow-lg backdrop-blur">
       <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{TEMAS.find((t) => t.k === tema)?.rotulo}</p>
@@ -36,9 +85,9 @@ export default function LegendaMapa({ tema, pons, alertas }: { tema: TemaMapa; p
         )}
         {tema === "pon" && (
           <>
-            {pons.map((p) => <Item key={p.chave} cor={p.cor} texto={p.rotulo.replace(/^.*· /, "")} />)}
-            <Item cor="#64748b" texto="caixa de várias PONs" />
-            <Item cor="#64748b" texto="cabo de várias PONs" linha tracejado />
+            <LegendaPons pons={pons} ponSel={ponSel} onPon={onPon} />
+            {!ponSel && <Item cor="#64748b" texto="caixa de várias PONs" />}
+            {!ponSel && <Item cor="#64748b" texto="cabo de várias PONs" linha tracejado />}
           </>
         )}
         {tema === "potencia" && (

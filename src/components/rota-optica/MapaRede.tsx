@@ -295,7 +295,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
               })}
             </MapContainer>
             <div className="pointer-events-none absolute bottom-3 left-3 z-[500]">
-              <LegendaMapa tema={tema} pons={analise.pons.filter((p) => !pon || p.chave === pon)} alertas={comAlertas} />
+              <LegendaMapa tema={tema} pons={analise.pons} ponSel={pon} onPon={setPon} alertas={comAlertas} />
             </div>
           </div>
           {painel && (
