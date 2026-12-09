@@ -199,7 +199,9 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
       if (cordao) return { cor: "#94a3b8", peso: 2, opac: 0.6 };
       return { cor: COR_OCUPACAO[faixaOcupacao(c.fibras.length, c.capacidade)], peso: 2.5 + Math.min(6, c.capacidade / 18), opac: 1 };
     }
-    return { cor: c.cor, peso: 3.5, opac: 1 };
+    // por tipo de caixa: o cabo numa cor só (as cores de cada fibra ficam no Unifilar; aqui viravam um arco-íris)
+    if (cordao) return { cor: "#94a3b8", peso: 2.5, opac: 0.8 };
+    return { cor: "#2563eb", peso: 3.5, opac: 1 };
   }
 
   const controle = "rounded-lg border border-gray-300 bg-white px-2 py-1 text-sm";
@@ -207,8 +209,17 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
     <div className={`isolate overflow-hidden border border-gray-200 bg-white ${cheia ? "fixed inset-0 z-50 flex flex-col rounded-none" : "rounded-xl"}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2">
         <select className={controle} value={pon} onChange={(e) => setPon(e.target.value)} aria-label="Porta PON">
-          <option value="">Todas as portas PON ({rotas.length} rota{rotas.length !== 1 ? "s" : ""})</option>
-          {analise.pons.map((p) => <option key={p.chave} value={p.chave}>{p.rotulo}</option>)}
+          <option value="">Todas as PONs ({analise.pons.length})</option>
+          {/* agrupadas pela OLT: o rótulo é "OLT · PON 0/1/2" */}
+          {[...new Set(analise.pons.map((p) => p.rotulo.split(" · ")[0]))].map((olt) => {
+            const daOlt = analise.pons.filter((p) => p.rotulo.split(" · ")[0] === olt)
+              .sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR", { numeric: true }));
+            return (
+              <optgroup key={olt} label={`${olt} (${daOlt.length})`}>
+                {daOlt.map((p) => <option key={p.chave} value={p.chave}>{p.rotulo.includes(" · ") ? p.rotulo.split(" · ").slice(1).join(" · ") : p.rotulo}</option>)}
+              </optgroup>
+            );
+          })}
         </select>
         <div className="flex items-center overflow-hidden rounded-lg border border-gray-300 text-xs" role="radiogroup" aria-label="Colorir por">
           <span className="bg-gray-50 px-2 py-1.5 text-gray-500">Colorir por</span>

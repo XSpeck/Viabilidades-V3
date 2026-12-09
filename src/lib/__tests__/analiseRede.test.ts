@@ -51,6 +51,24 @@ describe("análise da rede", () => {
     expect(cabo.alertas[0].gravidade).toBe("atencao");
   });
 
+  it("DIO com cordão e sem pigtail fundido: o sinal para ali (crítico)", () => {
+    const dio: ElementoRota = { nome: "DIO 1", tipo: "dio", codigo: "3", lat: 0, lon: 0.001, cabo_entrada: "Cordão OLT1 → DIO 1", fibra_entrada: 1, distancia_m: 3 };
+    const cad = (para?: { cabo: string; fibra: number }) => ({ id: "PT_3", chave: "PT:3", nome: "DIO 1", tipo: "dio",
+      adaptadores: [{ n: 1, de: { cabo: "Cordão OLT1 → DIO 1", fibra: 1 }, ...(para ? { para } : {}) }] }) as unknown as CaixaRede;
+    const parado = analisarRede([rota("a", "PL 06 - Porta 00", [dio])], [cad()]).caixas.find((x) => x.nome === "DIO 1")!;
+    expect(parado.alertas).toEqual([{ gravidade: "critico", texto: "Sinal para aqui: 1 adaptador com cordão e sem pigtail fundido" }]);
+    const ok = analisarRede([rota("a", "PL 06 - Porta 00", [dio])], [cad({ cabo: CB, fibra: 1 })]).caixas.find((x) => x.nome === "DIO 1")!;
+    expect(ok.alertas).toHaveLength(0);
+  });
+
+  it("drop de 1 fibra em uso não é 'sem fibra livre'", () => {
+    const drop: ElementoRota = { ...cto(1, -20), cabo_entrada: "01 FO · HUB → Ed. [CB-000020]" };
+    const a = analisarRede([rota("a", "PL 06 - Porta 00", [hub, drop])], []);
+    const c = a.cabos.find((x) => x.nome.startsWith("01 FO"))!;
+    expect(c.capacidade).toBeLessThanOrEqual(2);
+    expect(c.alertas).toHaveLength(0);
+  });
+
   it("sem coordenada e PONs", () => {
     const a = analisarRede([rota("a", "PL 06 - Porta 00", [hub, cto(1, -20, { lat: undefined, lon: undefined })]), rota("b", "PL 02 - Porta 15", [hub])], []);
     expect(a.semCoordenada.map((x) => x.nome)).toEqual(["CTO 1"]);

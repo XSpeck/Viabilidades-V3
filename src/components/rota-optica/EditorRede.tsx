@@ -638,7 +638,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     const sai: string[] = [];
     if (perde.splitters.length) sai.push(`o${perde.splitters.length > 1 ? "s" : ""} splitter${perde.splitters.length > 1 ? "s" : ""} ${perde.splitters.join(" + ")}`);
     if (perde.clientes) sai.push(`${perde.clientes} cliente${perde.clientes > 1 ? "s" : ""} nas portas (ficam sem porta)`);
-    if (perde.ramais) sai.push(`${perde.ramais} ramal${perde.ramais > 1 ? "is" : ""} das pernas (refaça como fusão no Unifilar)`);
+    if (perde.ramais) sai.push(`${perde.ramais} ${perde.ramais > 1 ? "ramais" : "ramal"} das pernas (refaça como fusão no Unifilar)`);
     if (perde.atendimento) sai.push(`${perde.atendimento} cliente${perde.atendimento > 1 ? "s" : ""} do atendimento direto da CT`);
     const novoNome = caixa.nome !== e.nome ? ` O nome passa a ser ${caixa.nome}.` : "";
     const texto = sai.length

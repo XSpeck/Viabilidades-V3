@@ -30,7 +30,8 @@ export default function LegendaMapa({ tema, pons, alertas }: { tema: TemaMapa; p
         {tema === "tipo" && (
           <>
             <li className="text-slate-500">Ícone pelo tipo de caixa</li>
-            <Item cor="#3b82f6" texto="cabo na cor da fibra" linha />
+            <Item cor="#2563eb" texto="cabo" linha />
+            <Item cor="#94a3b8" texto="cordão (OLT → DIO)" linha />
           </>
         )}
         {tema === "pon" && (

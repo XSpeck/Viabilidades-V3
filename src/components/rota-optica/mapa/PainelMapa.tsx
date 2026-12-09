@@ -98,7 +98,7 @@ function Indicadores_({ ind, soVisivel, onSoVisivel, potPon }: { ind: Indicadore
         Só o que está na área visível do mapa
       </label>
       <div className="grid grid-cols-3 gap-1.5">
-        <Cartao rotulo="Cabo" valor={`${ind.km.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km`} sub="trechos únicos" />
+        <Cartao rotulo="Cabo" valor={`${ind.km.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km`} sub="no caminho das PONs" />
         <Cartao rotulo="Rotas" valor={String(ind.rotas)} sub={`${ind.pons} PON${ind.pons !== 1 ? "s" : ""}`} />
         <Cartao rotulo="Alertas" valor={String(ind.alertas.critico + ind.alertas.atencao + ind.alertas.cadastro)} sub={`${ind.alertas.critico} críticos`} cor={ind.alertas.critico ? "#dc2626" : undefined} />
       </div>
@@ -107,7 +107,7 @@ function Indicadores_({ ind, soVisivel, onSoVisivel, potPon }: { ind: Indicadore
         <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Portas de atendimento</p>
         <div className="grid grid-cols-3 gap-1.5">
           <Cartao rotulo="Ocupação" valor={ind.portas.total ? `${pct(ocup, ind.portas.total)}%` : "—"} sub={`${ocup} de ${ind.portas.total}`} cor={ind.portas.total ? COR_OCUPACAO[fOc] : undefined} />
-          <Cartao rotulo="Clientes" valor={String(ind.portas.clientes)} sub={`${ind.portas.ramais} ramal${ind.portas.ramais !== 1 ? "is" : ""}`} />
+          <Cartao rotulo="Clientes" valor={String(ind.portas.clientes)} sub={`${ind.portas.ramais} ${ind.portas.ramais !== 1 ? "ramais" : "ramal"}`} />
           <Cartao rotulo="Livres" valor={String(ind.portas.livres)} sub="portas" />
         </div>
         <div className="mt-1.5">
@@ -133,7 +133,7 @@ function Indicadores_({ ind, soVisivel, onSoVisivel, potPon }: { ind: Indicadore
       </section>
 
       <section>
-        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Caixas por tipo</p>
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Caixas por tipo <span className="font-normal normal-case tracking-normal">· só as que estão no caminho de alguma PON</span></p>
         <ul className="space-y-0.5">
           {ind.caixasPorTipo.map(([t, n]) => (
             <li key={t} className="flex items-center gap-1.5"><IconeElemento tipo={t} tamanho={16} />{TIPO_ELEMENTO_LABEL[t]}<b className="ml-auto tabular-nums">{n}</b></li>

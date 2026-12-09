@@ -151,6 +151,13 @@ export function analisarRede(rotas: RotaOptica[], caixasCad: CaixaRede[], predio
     if (nv === "abaixo") alertas.push({ gravidade: "critico", texto: `Potência abaixo do mínimo: ${fmt(c.potPonta)} dBm` });
     else if (nv === "limite") alertas.push({ gravidade: "atencao", texto: `Potência no limite: ${fmt(c.potPonta)} dBm` });
     if (ehAtendimento(c.tipo) && !c.soPassa && !c.usaSplitter) alertas.push({ gravidade: "cadastro", texto: "Sem splitter cadastrado" });
+    // DIO: o cordão da OLT chega no adaptador, mas nenhuma fibra de cabo foi fundida no pigtail (o sinal para ali)
+    for (const ke of c.chavesEl) {
+      const cad = cadDe.get(ke);
+      if (cad?.tipo !== "dio") continue;
+      const parados = (cad.adaptadores ?? []).filter((a) => a.de && !a.para).length;
+      if (parados) alertas.push({ gravidade: "critico", texto: `Sinal para aqui: ${parados} adaptador${parados > 1 ? "es" : ""} com cordão e sem pigtail fundido` });
+    }
     return {
       chave: c.chave, nome: c.nome, tipo: c.tipo, lat: c.lat, lon: c.lon, rotas: c.rotas, pons: [...c.pons0], metrosOlt: Math.min(...c.metros),
       potPonta: c.potPonta, ocupacao: oc, cdois: c.cdois, alertas, atende: !c.soPassa,
@@ -183,7 +190,8 @@ export function analisarRede(rotas: RotaOptica[], caixasCad: CaixaRede[], predio
     const ehCordao = /^Cordão /i.test(c.nome);
     const capacidade = capacidadeRegistrada(c.nome) ?? capacidadeDoCabo(c.nome, Math.max(1, ...fibras));
     const alertas: Alerta[] = [];
-    if (!ehCordao && fibras.length && capacidade) {
+    // drop de 1 ou 2 fibras em uso está normal: não conta como "sem fibra livre"
+    if (!ehCordao && fibras.length && capacidade > 2) {
       const f = faixaOcupacao(fibras.length, capacidade);
       if (f === "cheia") alertas.push({ gravidade: "critico", texto: `Sem fibra livre: ${fibras.length} de ${capacidade}` });
       else if (f === "alta") alertas.push({ gravidade: "atencao", texto: `Quase sem fibra: ${fibras.length} de ${capacidade} em uso` });
