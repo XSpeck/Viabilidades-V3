@@ -1026,7 +1026,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       </div>
 
       {/* painel */}
-      <div key={`${ferr}|${sel?.chave ?? ""}|${novo ? "n" : ""}`} className="fh-entra absolute bottom-3 left-3 z-[500] w-[min(370px,calc(100%-24px))] space-y-2 rounded-2xl border border-white/70 bg-white/90 p-3.5 text-xs text-slate-700 shadow-2xl shadow-slate-900/20 ring-1 ring-slate-900/5 backdrop-blur-md">
+      <div key={`${ferr}|${sel?.chave ?? ""}|${novo ? "n" : ""}`} className="fh-entra absolute bottom-3 left-3 z-[500] w-[min(370px,calc(100%-24px))] max-h-[calc(100%-7.5rem)] overflow-y-auto overscroll-contain space-y-2 rounded-2xl border border-white/70 bg-white/90 p-3.5 text-xs text-slate-700 shadow-2xl shadow-slate-900/20 ring-1 ring-slate-900/5 backdrop-blur-md">
         {erro && <p className="rounded-lg bg-red-50 px-2 py-1 text-red-700">{erro}</p>}
         {ferr !== "navegar" && ferr !== "cabo" && ferr !== "romper" && !novo && <p>Clique no mapa para colocar a {TIPO_ELEMENTO_LABEL[ferr]}, ou em cima de um cabo para ele passar por ela.</p>}
         {ferr === "romper" && (
