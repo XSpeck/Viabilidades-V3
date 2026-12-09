@@ -1586,7 +1586,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                 const pMeio = dMeio ? meioCurva(dMeio) : null;
                 return (
                   <g key={`cab${b.chave}${b.c.id}`}>
-                    {pMeio && trR?.metros !== undefined && (
+                    {/* cordão OLT → DIO é sempre no mesmo local: sem etiqueta, para não empilhar uma por PON */}
+                    {pMeio && trR?.metros !== undefined && !(b.oculto || dest.oculto) && (
                       <g pointerEvents="none">
                         <rect x={pMeio[0] - 30} y={pMeio[1] - 22} width={60} height={15} rx={7.5} fill="#0f172a" stroke="#334155" />
                         <text x={pMeio[0]} y={pMeio[1] - 11.5} fontSize={8} fontWeight={800} fill="#e2e8f0" textAnchor="middle">{trR.mesmo_poste ? "mesmo local" : `${Math.round(trR.metros).toLocaleString("pt-BR")} m`}</text>
