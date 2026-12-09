@@ -215,7 +215,7 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
   const corPon = (k: string) => pons.find((p) => p.chave === k);
   const chipsPon = (ks: string[]) => (
     <div className="flex flex-wrap gap-1">
-      {ks.map((k) => { const p = corPon(k); return <span key={k} className="rounded-full px-1.5 py-px text-[10px] font-semibold text-white" style={{ background: p?.cor ?? "#64748b" }}>{p?.rotulo.replace(/^.*· /, "") ?? k}</span>; })}
+      {[...ks].sort((x, y) => (corPon(x)?.rotulo ?? x).localeCompare(corPon(y)?.rotulo ?? y, "pt-BR", { numeric: true })).map((k) => { const p = corPon(k); return <span key={k} className="rounded-full px-1.5 py-px text-[10px] font-semibold text-white" style={{ background: p?.cor ?? "#64748b" }}>{p?.rotulo.replace(/^.*· /, "") ?? k}</span>; })}
     </div>
   );
   const alertasDe = (l: Alerta[]) => l.length > 0 && (
