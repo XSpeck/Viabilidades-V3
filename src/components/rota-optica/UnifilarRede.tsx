@@ -248,7 +248,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   /** Cabos mostrando só as fibras com luz (caixa|cabo) */
   const [soLuz, setSoLuz] = useState<Set<string>>(() => new Set());
   /** Cabo comprido com poucas fibras acesas: oferece "mostrar só as com luz" (ou já está assim) */
-  const temLinkLuz = (chave: string, c: CaboUni, nVis: number) => soLuz.has(`${chave}|${c.id}`) || (c.sinal.size > 0 && c.sinal.size < nVis && nVis > 12);
+  /** "Só as com luz" valendo de fato: o cabo tem luz e a caixa não está sendo editada */
+  const soLuzAtivo = (chave: string, c: CaboUni) => soLuz.has(`${chave}|${c.id}`) && c.sinal.size > 0 && !(modo === "editar" && sel?.chave === chave);
+  const temLinkLuz = (chave: string, c: CaboUni, nVis: number) => soLuzAtivo(chave, c) || (c.sinal.size > 0 && c.sinal.size < nVis && nVis > 12);
   /** Fibra escolhida para marcar (defeito, reserva, observação) */
   const [marcaAberta, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
   const marcaFibra = somenteVer ? null : marcaAberta;
@@ -439,7 +441,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const itens: Painel[] = [];
     const vis = (c: CaboUni) => {
       const todas = Array.from({ length: c.capacidade }, (_, i) => i + 1);
-      if (soLuz.has(`${chave}|${c.id}`) && c.sinal.size && !(modo === "editar" && sel?.chave === chave)) return todas.filter((f) => c.sinal.has(f));
+      if (soLuzAtivo(chave, c)) return todas.filter((f) => c.sinal.has(f));
       if (cabosAbertos.has(`${chave}|${c.id}`)) return todas;
       const usadas = new Set<number>([...c.sinal.keys()]);
       todas.forEach((f) => { if (ocup.has(idPonto({ k: "fibra", lado: c.lado, cabo: c.nome, fibra: f }))) usadas.add(f); });
@@ -479,7 +481,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           continue;
         }
         const fibras = vis(c);
-        const h = HEAD_CABO + fibras.length * RC + (!soLuz.has(`${chave}|${c.id}`) && (fibras.length < c.capacidade || cabosAbertos.has(`${chave}|${c.id}`)) ? RC : 0) + (temLinkLuz(chave, c, fibras.length) ? RC : 0) + 8;
+        const h = HEAD_CABO + fibras.length * RC + (!soLuzAtivo(chave, c) && (fibras.length < c.capacidade || cabosAbertos.has(`${chave}|${c.id}`)) ? RC : 0) + (temLinkLuz(chave, c, fibras.length) ? RC : 0) + 8;
         const id = `c:${c.lado}:${c.chave}`;
         const o = off(chave, id);
         const bx = x + o.dx, by = y + o.dy;
@@ -1781,7 +1783,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         </g>
                       );
                     })}
-                    {fibras.length < c.capacidade && !soLuz.has(`${chave}|${c.id}`) && (
+                    {fibras.length < c.capacidade && !soLuzAtivo(chave, c) && (
                       <text x={x + BW / 2} y={y + HEAD_CABO + fibras.length * RC + 12} fontSize={8} fill="#60a5fa" textAnchor="middle" className="cursor-pointer"
                         onClick={(e) => { e.stopPropagation(); setCabosAbertos((s) => new Set([...s, `${chave}|${c.id}`])); }}>
                         + {c.capacidade - fibras.length} fibras escondidas
@@ -1795,7 +1797,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                     )}
                     {temLinkLuz(chave, c, fibras.length) && (() => {
                       const k = `${chave}|${c.id}`;
-                      const ativo = soLuz.has(k);
+                      const ativo = soLuzAtivo(chave, c);
                       const yL = y + HEAD_CABO + fibras.length * RC + (!ativo && (fibras.length < c.capacidade || cabosAbertos.has(k)) ? RC : 0) + 12;
                       // mostrando só as com luz, o "+ N escondidas" some: "ver todas" volta para as 72
                       if (ativo) return (
