@@ -800,7 +800,11 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           const ativo = caboSel?.chave === c.chave;
           const caiu = trechosApagados.has(`${chaveCabo(c.nome)}|${t}`);
           const aceso = fs.length > 0 && !caiu;
-          const cor = caiu ? "#dc2626" : aceso ? corFibra(fs[0], c.nome).hex : "#94a3b8";
+          // cabo com luz numa cor só: a do nível da potência (a mesma da legenda), pela pior fibra acesa no trecho.
+          // As cores de cada fibra ficam no Unifilar; no mapa, listras de várias cores viravam um arco-íris.
+          const pots = fs.map((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.pot).filter((v): v is number => v !== undefined);
+          const piorPot = pots.length ? Math.min(...pots) : undefined;
+          const cor = caiu ? "#dc2626" : aceso ? COR_NIVEL[nivelPotencia(piorPot)] : "#94a3b8";
           const grosso = Math.min(3, (c.capacidade ?? 12) / 24);
           if (filtroPon && !ativo && !fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon)) {
             return <Polyline key={`${c.chave}|${t}`} positions={linha} pathOptions={{ color: "#94a3b8", weight: 2, opacity: 0.35, dashArray: "3 6" }}
@@ -816,15 +820,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 <Tooltip sticky>
                   <b>{nomeCurto(c.nome, 50)}</b>
                   <br />
-                  {aceso ? `${fs.length} fibra${fs.length > 1 ? "s" : ""} com sinal · ${formatDbm(sinal.trechos.get(`${chaveCabo(c.nome)}|${fs[0]}|${t}`)?.pot)}` : "sem sinal"}
+                  {aceso ? `${fs.length} fibra${fs.length > 1 ? "s" : ""} com sinal · ${pots.length > 1 && Math.max(...pots) !== piorPot ? `${formatDbm(piorPot)} a ${formatDbm(Math.max(...pots))}` : formatDbm(piorPot)}` : "sem sinal"}
                   {c.trechos?.[t]?.metros ? ` · ${formatMetros(c.trechos[t].metros!)}` : ""}
                 </Tooltip>
               </Polyline>
-              {/* várias fibras acesas no trecho: listras com a cor de cada uma (as mesmas do Unifilar) */}
-              {!ativo && !caiu && fs.length > 1 && fs.slice(0, 6).map((f, k, l) => k === 0 ? null : (
-                <Polyline key={`f${f}`} positions={linha} interactive={false}
-                  pathOptions={{ color: corFibra(f, c.nome).hex, weight: 4.5 + grosso, lineCap: "butt", dashArray: `14 ${14 * (l.length - 1)}`, dashOffset: `${-14 * k}` }} />
-              ))}
               {aceso && <Polyline positions={linha} interactive={false} className="fh-fluxo" pathOptions={{ color: "#ffffff", weight: 2.5, opacity: 0.95, lineCap: "round" }} />}
             </Fragment>
           );
