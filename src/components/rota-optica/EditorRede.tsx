@@ -1521,20 +1521,31 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
         <button type="button" disabled={gravando} onClick={() => void adicionar()} className="rounded-lg bg-indigo-600 px-2 py-1 font-semibold text-white disabled:opacity-60">Ligar PON</button>
       </div>
       <div className="space-y-1 border-t border-slate-200 pt-1.5">
-        <p className="font-semibold">DIOs da estação</p>
-        {dios.map((d) => {
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 font-semibold">DIOs da estação</p>
+          <span className="shrink-0 text-[10px] text-slate-500">{dios.length} DIO{dios.length !== 1 ? "s" : ""}</span>
+        </div>
+        {[...dios].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })).map((d) => {
           const eq = catalogo.find((i) => i.id === d.equipamento_id);
           const usados = (d.adaptadores ?? []).filter((a) => a.de && chegaNo(a.de.cabo, d.chave)).length;
+          const total = eq?.portas ?? 0;
           return (
-            <div key={d.chave} className="flex items-center gap-1.5">
-              <input key={d.nome} defaultValue={d.nome} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
-                className="w-24 rounded border px-1.5 py-1 font-semibold" title="Nome do DIO" />
-              <select value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="min-w-0 flex-1 rounded border px-1 py-1" title="Tipo de DIO do cadastro">
-                <option value="">Tipo…</option>
-                {catalogo.filter((i) => i.categoria === "dio").map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
-              </select>
-              <span className="shrink-0 text-[10px] text-slate-500">{usados}/{eq?.portas ?? "?"}</span>
-              <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO" className="rounded p-0.5 text-slate-600 hover:bg-slate-100"><Network className="h-3.5 w-3.5" /></button>
+            <div key={d.chave} className="space-y-1 rounded-lg bg-slate-50 p-1.5">
+              <div className="flex items-center gap-1.5">
+                <input key={d.nome} defaultValue={d.nome} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
+                  className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 font-semibold hover:border-slate-300 focus:border-slate-300 focus:bg-white" title="Nome do DIO (toque para renomear)" />
+                <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO no Unifilar" className="flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"><Network className="h-3.5 w-3.5" />Ver</button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <select value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="w-28 shrink-0 rounded border bg-white px-1 py-0.5 text-[11px]" title="Tipo de DIO do cadastro">
+                  <option value="">Tipo…</option>
+                  {catalogo.filter((i) => i.categoria === "dio").map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+                </select>
+                <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200" title={`${usados} adaptador(es) em uso`}>
+                  {total > 0 && <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (usados / total) * 100)}%`, background: COR_OCUPACAO[faixaOcupacao(usados, total)] }} />}
+                </span>
+                <span className="shrink-0 text-[10px] tabular-nums text-slate-600">{usados}/{total || "?"}</span>
+              </div>
             </div>
           );
         })}
