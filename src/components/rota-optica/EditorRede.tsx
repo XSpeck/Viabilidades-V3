@@ -1390,6 +1390,26 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
   const [dio, setDio] = useState(dioPadrao);
   const [n, setN] = useState(String(livre(dioPadrao)));
   const [gravando, setGravando] = useState(false);
+  const [filtro, setFiltro] = useState("");
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
+  /** PONs agrupadas pelo DIO, em ordem de porta (0/1/2 antes de 0/1/10) */
+  const ordemPorta = (p: string) => p.split("/").map((x) => x.padStart(4, "0")).join("/");
+  const grupos = (() => {
+    const f = filtro.trim();
+    const m = new Map<string, { chave: string; nome: string; itens: { c: (typeof pons)[number]; n?: number }[] }>();
+    for (const c of pons) {
+      if (f && !c.porta.includes(f)) continue;
+      const lig = ligacaoDa(c.para.cabo);
+      const chave = lig?.dio.chave ?? "-";
+      if (!m.has(chave)) m.set(chave, { chave, nome: lig?.dio.nome ?? "Sem DIO", itens: [] });
+      m.get(chave)!.itens.push({ c, n: lig?.n });
+    }
+    const lista = [...m.values()];
+    for (const g of lista) g.itens.sort((a, b) => ordemPorta(a.c.porta).localeCompare(ordemPorta(b.c.porta)));
+    return lista.sort((a, b) => (a.chave === "-" ? 1 : b.chave === "-" ? -1 : a.nome.localeCompare(b.nome, "pt-BR", { numeric: true })));
+  })();
+  /** com poucas PONs ou procurando, tudo aberto; senão cada DIO começa fechado */
+  const abertoGrupo = (g: { chave: string }) => abertos[g.chave] ?? (!!filtro.trim() || pons.length <= 8);
 
   async function adicionar() {
     onErro(null);
@@ -1463,22 +1483,33 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
 
   return (
     <div className="space-y-1.5 rounded-xl border border-slate-200 p-2">
-      <p className="font-semibold">Portas PON da {olt.nome}</p>
-      {pons.length > 0 && (
-        <ul className="space-y-1">
-          {pons.map((c) => {
-            const lig = ligacaoDa(c.para.cabo);
-            return (
-              <li key={c.porta} className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-                <b>PON {c.porta}</b>
-                <span className="min-w-0 flex-1 truncate text-slate-600">→ {lig ? `${lig.dio.nome} · adaptador ${lig.n}` : "sem DIO"}</span>
-                <button type="button" disabled={gravando} onClick={() => void desligarPon(c.porta, c.para.cabo)} title="Desligar esta PON" className="rounded p-0.5 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
-              </li>
-            );
-          })}
-        </ul>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate font-semibold">Portas PON da {olt.nome}</p>
+        <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">{pons.length} ligada{pons.length !== 1 ? "s" : ""}</span>
+      </div>
+      {pons.length > 8 && (
+        <input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Procurar PON (ex.: 0/3)" className="w-full rounded border px-2 py-1" />
       )}
+      {grupos.map((g) => (
+        <div key={g.chave} className="rounded-lg bg-slate-50">
+          <button type="button" onClick={() => setAbertos((a) => ({ ...a, [g.chave]: !abertoGrupo(g) }))} className="flex w-full items-center gap-1.5 px-2 py-1 text-left">
+            <span className="text-slate-400">{abertoGrupo(g) ? "▾" : "▸"}</span>
+            <span className="min-w-0 flex-1 truncate font-semibold">{g.nome}</span>
+            <span className="shrink-0 text-[10px] text-slate-500">{g.itens.length} PON{g.itens.length !== 1 ? "s" : ""}</span>
+          </button>
+          {abertoGrupo(g) && <ul className="space-y-0.5 px-1 pb-1">
+            {g.itens.map(({ c, n }) => (
+              <li key={c.porta} className="flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-white">
+                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                <b className="tabular-nums">{c.porta}</b>
+                <span className="min-w-0 flex-1 truncate text-slate-600">{n ? `→ adaptador ${n}` : "→ sem DIO"}</span>
+                <button type="button" disabled={gravando} onClick={() => void desligarPon(c.porta, c.para.cabo)} title={`Desligar a PON ${c.porta}`} className="rounded p-0.5 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+              </li>
+            ))}
+          </ul>}
+        </div>
+      ))}
+      {filtro && !grupos.length && <p className="text-slate-500">Nenhuma PON com &ldquo;{filtro}&rdquo;.</p>}
       <div className="flex flex-wrap items-center gap-1">
         <input value={porta} onChange={(e) => setPorta(e.target.value)} className="w-16 rounded border px-1.5 py-1" title="Porta PON (chassi/placa/porta)" />
         <span>→</span>
