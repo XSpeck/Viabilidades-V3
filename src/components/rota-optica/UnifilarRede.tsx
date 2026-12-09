@@ -610,7 +610,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           yy += 6;
         }
       }
-      bandejaDio = { x: dio.x + dio.w + 26, y: T + 40, w: 118, h: yy - T - 40 + 6 };
+      bandejaDio = { x: dio.x + dio.w + 26, y: T + 40, w: 140, h: yy - T - 40 + 6 };
       itens.push(bandejaDio);
     }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
@@ -1270,48 +1270,11 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                     ))}
                     {cx.bandejaDio && (() => {
                       const bd = cx.bandejaDio;
-                      const ad = edDe(cx.chave).adaptadores;
                       return (
                         <g>
                           <rect x={bd.x} y={bd.y} width={bd.w} height={bd.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} pointerEvents="none" />
                           <rect x={bd.x + bd.w / 2 - 48} y={bd.y + 5} width={96} height={13} rx={6.5} fill="#1f2937" pointerEvents="none" />
                           <text x={bd.x + bd.w / 2} y={bd.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4} pointerEvents="none">PIGTAILS (FUSÕES)</text>
-                          {cx.gruposY!.map((gy, g) => {
-                            const de = g * 12 + 1, ate = Math.min(cx.capDio, g * 12 + 12);
-                            const fundidos = ad.filter((a) => a.para && a.n >= de && a.n <= ate);
-                            const acesos = fundidos.filter((a) => a.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`)).length;
-                            const aberta = bandejasAbertas.has(`${cx.chave}|${g}`);
-                            return (
-                              <g key={g}>
-                                <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setBandejasAbertas((x) => { const n = new Set(x); const k = `${cx.chave}|${g}`; if (n.has(k)) n.delete(k); else n.add(k); return n; }); }}>
-                                  <title>{`Bandeja ${g + 1}: adaptadores ${de} a ${ate} · ${fundidos.length} fundido(s)${acesos ? ` · ${acesos} com luz` : ""} · clique para ${aberta ? "fechar" : "abrir"}`}</title>
-                                  <rect x={bd.x + 8} y={gy - 10} width={bd.w - 16} height={20} rx={5} fill={acesos ? "#0e3a44" : "#161c25"} stroke={acesos ? "#22d3ee" : "#2b3442"} strokeWidth={0.9} />
-                                  <text x={bd.x + 14} y={gy + 3} fontSize={7.5} fontWeight={800} fill="#cbd5e1">{aberta ? "▾" : "▸"} Bandeja {g + 1}</text>
-                                  <text x={bd.x + bd.w - 12} y={gy + 3} fontSize={7} fontWeight={700} fill={fundidos.length === ate - de + 1 ? "#86efac" : "#94a3b8"} textAnchor="end">{fundidos.length}/{ate - de + 1}</text>
-                                </g>
-                                {aberta && Array.from({ length: ate - de + 1 }, (_, j) => {
-                                  const n = de + j;
-                                  const a = ad.find((x) => x.n === n);
-                                  const ly = cx.linhaY!.get(n)!;
-                                  const luz = !!a?.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`);
-                                  const cf = a?.para ? corFibra(a.para.fibra, a.para.cabo) : null;
-                                  return (
-                                    <g key={n} pointerEvents="none">
-                                      <rect x={bd.x + 12} y={ly - 5.5} width={bd.w - 24} height={11} rx={3} fill={luz ? "#155e75" : "#111827"} />
-                                      <text x={bd.x + 17} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#94a3b8">A{n}</text>
-                                      {cf ? (
-                                        <>
-                                          <rect x={bd.x + bd.w / 2 - 8} y={ly - 2} width={16} height={4} rx={2} fill="#e2e8f0" />
-                                          <circle cx={bd.x + bd.w - 34} cy={ly} r={3} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.5} />
-                                          <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#cbd5e1" textAnchor="end">F{String(a!.para!.fibra).padStart(2, "0")}</text>
-                                        </>
-                                      ) : <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fill="#475569" textAnchor="end">sem fusão</text>}
-                                    </g>
-                                  );
-                                })}
-                              </g>
-                            );
-                          })}
                         </g>
                       );
                     })()}
@@ -1374,6 +1337,52 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         </g>
                       );
                     })}
+
+                    {/* bandejas do DIO por cima das fibras: o nome e as linhas não somem embaixo dos pigtails */}
+                    {cx.bandejaDio && (() => {
+                      const bd = cx.bandejaDio;
+                      const ad = edDe(cx.chave).adaptadores;
+                      return (
+                        <g>
+                          {cx.gruposY!.map((gy, g) => {
+                            const de = g * 12 + 1, ate = Math.min(cx.capDio, g * 12 + 12);
+                            const fundidos = ad.filter((a) => a.para && a.n >= de && a.n <= ate);
+                            const acesos = fundidos.filter((a) => a.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`)).length;
+                            const aberta = bandejasAbertas.has(`${cx.chave}|${g}`);
+                            return (
+                              <g key={g}>
+                                <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setBandejasAbertas((x) => { const n = new Set(x); const k = `${cx.chave}|${g}`; if (n.has(k)) n.delete(k); else n.add(k); return n; }); }}>
+                                  <title>{`Bandeja ${g + 1}: adaptadores ${de} a ${ate} · ${fundidos.length} fundido(s)${acesos ? ` · ${acesos} com luz` : ""} · clique para ${aberta ? "fechar" : "abrir"}`}</title>
+                                  <rect x={bd.x + 8} y={gy - 10} width={bd.w - 16} height={20} rx={5} fill={acesos ? "#0e3a44" : "#161c25"} stroke={acesos ? "#22d3ee" : "#2b3442"} strokeWidth={0.9} />
+                                  <text x={bd.x + 14} y={gy + 3} fontSize={7.5} fontWeight={800} fill="#cbd5e1">{aberta ? "▾" : "▸"} Bandeja {g + 1}</text>
+                                  <text x={bd.x + bd.w - 12} y={gy + 3} fontSize={7} fontWeight={700} fill={fundidos.length === ate - de + 1 ? "#86efac" : "#94a3b8"} textAnchor="end">{acesos > 0 && <tspan fill="#67e8f9">{`${acesos} com luz · `}</tspan>}{fundidos.length}/{ate - de + 1}</text>
+                                </g>
+                                {aberta && Array.from({ length: ate - de + 1 }, (_, j) => {
+                                  const n = de + j;
+                                  const a = ad.find((x) => x.n === n);
+                                  const ly = cx.linhaY!.get(n)!;
+                                  const luz = !!a?.de && potChega.get(cx.chave)?.has(`${chaveCabo(a.de.cabo)}|${a.de.fibra}`);
+                                  const cf = a?.para ? corFibra(a.para.fibra, a.para.cabo) : null;
+                                  return (
+                                    <g key={n} pointerEvents="none">
+                                      <rect x={bd.x + 12} y={ly - 5.5} width={bd.w - 24} height={11} rx={3} fill={luz ? "#155e75" : "#111827"} stroke={luz ? "#22d3ee" : "none"} strokeWidth={0.5} />
+                                      <text x={bd.x + 17} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#94a3b8">A{n}</text>
+                                      {cf ? (
+                                        <>
+                                          <text x={bd.x + 34} y={ly + 2.5} fontSize={6.3} fontWeight={600} fill="#7dd3fc">{codigoDoCabo(a!.para!.cabo)?.replace("-", " ") ?? curto(semCodigo(a!.para!.cabo), 14)}</text>
+                                          <circle cx={bd.x + bd.w - 34} cy={ly} r={3} fill={cf.hex} stroke="#0b0d10" strokeWidth={0.5} />
+                                          <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fontWeight={700} fill="#cbd5e1" textAnchor="end">F{String(a!.para!.fibra).padStart(2, "0")}</text>
+                                        </>
+                                      ) : <text x={bd.x + bd.w - 16} y={ly + 2.5} fontSize={6.5} fill="#475569" textAnchor="end">sem fusão</text>}
+                                    </g>
+                                  );
+                                })}
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })()}
 
                     {/* OLT: placa com as portas PON usadas */}
                     {t === "olt" && cx.olt && (
