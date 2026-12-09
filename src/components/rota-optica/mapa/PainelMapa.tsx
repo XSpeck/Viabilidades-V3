@@ -100,7 +100,7 @@ function Indicadores_({ ind, soVisivel, onSoVisivel, potPon }: { ind: Indicadore
       <div className="grid grid-cols-3 gap-1.5">
         <Cartao rotulo="Cabo" valor={`${ind.km.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km`} sub="no caminho das PONs" />
         <Cartao rotulo="Rotas" valor={String(ind.rotas)} sub={`${ind.pons} PON${ind.pons !== 1 ? "s" : ""}`} />
-        <Cartao rotulo="Alertas" valor={String(ind.alertas.critico + ind.alertas.atencao + ind.alertas.cadastro)} sub={`${ind.alertas.critico} críticos`} cor={ind.alertas.critico ? "#dc2626" : undefined} />
+        <Cartao rotulo="Alertas" valor={String(ind.alertas.critico + ind.alertas.atencao + ind.alertas.cadastro)} sub={`${ind.alertas.critico} crítico${ind.alertas.critico !== 1 ? "s" : ""}`} cor={ind.alertas.critico ? "#dc2626" : undefined} />
       </div>
 
       <section>
