@@ -160,7 +160,9 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
     }),
     ...extras,
   ].sort((a, b) => ORDEM_GRAV.indexOf(a.gravidade) - ORDEM_GRAV.indexOf(b.gravidade));
-  const ind = indicadores(caixasSel, cabosSel, extras);
+  const indTodas = indicadores(caixasSel, cabosSel, extras);
+  // com uma PON escolhida, uma caixa compartilhada (o DIO, por exemplo) traz as rotas de todas as PONs dela: conta só as desta PON
+  const ind = pon ? { ...indTodas, rotas: [...new Set([...caixasSel, ...cabosSel].flatMap((x) => x.rotas.map((r) => r.id)))].filter((id) => rotasPon.has(id)).length, pons: 1 } : indTodas;
   // uma PON escolhida: o que sai da OLT nela (o resumo da porta)
   const raizPon = pon ? rotas.find((r) => !r.pai && portaPonDaRota(r).chave === pon) : undefined;
   const potPon = raizPon ? raizPon.elementos[0]?.potencia_saida ?? raizPon.elementos[0]?.potencia_entrada : undefined;
