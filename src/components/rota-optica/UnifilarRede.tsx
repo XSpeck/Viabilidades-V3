@@ -393,7 +393,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const ocultos = new Set<string>();
   /** Fibra escondida do cordão → o ponto visível no lugar dela (porta PON na OLT, adaptador no DIO) */
   const ancoras = new Map<string, PontoUni>();
-  const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel; dio?: Painel; arrumada: boolean; bandeja?: Painel; bandejaEnt?: Painel;
+  const caixasDes: { chave: string; x: number; y: number; w: number; h: number; spl: { s: SplitterCaixa; x: number; y: number; h: number; w: number; portas: ReturnType<typeof portasPara>; id: string }[]; pons: string[]; capDio: number; olt?: Painel;
+    /** OLT: linha de cada PON (y, DIO e adaptador) e o título de cada grupo de DIO */
+    ponLin?: { porta: string; y: number; n?: number }[]; ponGrupos?: { y: number; nome: string; dio?: string; qtd: number }[]; dio?: Painel; arrumada: boolean; bandeja?: Painel; bandejaEnt?: Painel;
     /** DIO: a bandeja de pigtails, o meio de cada grupo de 12 e a linha de cada adaptador (grupo aberto) */
     bandejaDio?: Painel; gruposY?: number[]; linhaY?: Map<number, number>;
     /** CTO/CDOI: a ONT de cada cliente, ao lado da porta (xP/yP: a porta; x/y: o cartão) */
@@ -488,12 +490,38 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
       }
     };
     // OLT: a coluna da esquerda é a própria OLT, com as portas PON usadas
-    const pons = m.ligacoes.filter((l) => l.tipo === "cordao").map((l) => (l.a as { k: "pon"; porta: string }).porta).sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+    // cada PON com o DIO e o adaptador aonde o cordão dela chega; agrupadas por DIO, em ordem de porta
+    const ponInfo = m.ligacoes.filter((l) => l.tipo === "cordao").map((l) => {
+      const porta = (l.a as { k: "pon"; porta: string }).porta;
+      const cab = l.b.k === "fibra" ? l.b.cabo : "";
+      const dio = m.cabos.find((c) => c.chave === chaveCabo(cab))?.outraChave;
+      const dd = dio ? infoDe.get(dio) : undefined;
+      const n = (dio ? cadDe.get(dio) : undefined)?.adaptadores?.find((a) => a.de && chaveCabo(a.de.cabo) === chaveCabo(cab))?.n;
+      return { porta, dio: dd ? dio : undefined, nomeDio: dd?.nome ?? "Sem DIO", n };
+    }).sort((a, b) => (!a.dio !== !b.dio ? (a.dio ? -1 : 1) : a.nomeDio.localeCompare(b.nomeDio, "pt-BR", { numeric: true })) || a.porta.localeCompare(b.porta, "pt-BR", { numeric: true }));
+    const pons = ponInfo.map((x) => x.porta);
     let olt: Painel | undefined;
+    let ponLin: { porta: string; y: number; n?: number }[] | undefined;
+    let ponGrupos: { y: number; nome: string; dio?: string; qtd: number }[] | undefined;
     if (tipoCx === "olt") {
       const o = off(chave, "olt");
-      olt = { x: xE + o.dx, y: T + 44 + o.dy, w: BW, h: HEAD + pons.length * (ROW + 4) + 4 };
-      pons.forEach((pp, k) => pos.set(`${chave}#${idPonto({ k: "pon", porta: pp })}`, [olt!.x + BW, olt!.y + HEAD + k * (ROW + 4) + ROW / 2]));
+      const GH = 16;
+      const qtdGrupos = new Set(ponInfo.map((x) => x.dio ?? "-")).size;
+      olt = { x: xE + o.dx, y: T + 44 + o.dy, w: BW, h: HEAD + pons.length * (ROW + 4) + qtdGrupos * GH + 4 };
+      ponLin = []; ponGrupos = [];
+      let yy = olt.y + HEAD, atual: string | null = null;
+      for (const x of ponInfo) {
+        const g = x.dio ?? "-";
+        if (g !== atual) {
+          atual = g;
+          ponGrupos.push({ y: yy, nome: x.nomeDio, dio: x.dio, qtd: ponInfo.filter((z) => (z.dio ?? "-") === g).length });
+          yy += GH;
+        }
+        const yc = yy + ROW / 2;
+        ponLin.push({ porta: x.porta, y: yc, n: x.n });
+        pos.set(`${chave}#${idPonto({ k: "pon", porta: x.porta })}`, [olt.x + BW, yc]);
+        yy += ROW + 4;
+      }
       itens.push(olt);
     }
     let dio: Painel | undefined;
@@ -604,7 +632,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
     const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12)) + Math.max(0, tam.dy);
     const lay = layoutDe(chave);
-    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
+    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, ponLin, ponGrupos, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
     maxX = Math.max(maxX, x1 + 20); maxY = Math.max(maxY, y1 + 20);
     // a próxima caixa começa depois desta (se um item foi arrastado para a direita, ela abre espaço)
@@ -1342,9 +1370,20 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         <circle cx={cx.olt.x + 10} cy={cx.olt.y + 10} r={3} fill="#22c55e" className="fh-led" pointerEvents="none"><title>PWR</title></circle>
                         <circle cx={cx.olt.x + 19} cy={cx.olt.y + 10} r={3} fill="#38bdf8" className="fh-led" style={{ animationDelay: ".4s" }} pointerEvents="none"><title>RUN</title></circle>
                         <text x={cx.olt.x + 27} y={cx.olt.y + 13.5} fontSize={8.5} fontWeight={800} fill="#e2e8f0" pointerEvents="none">Portas PON</text>
-                        {cx.pons.map((pp, k) => {
+                        {(cx.ponGrupos ?? []).map((g) => {
+                          const cab = g.dio ? modelos.get(cx.chave)?.cabos.find((c) => c.outraChave === g.dio) : undefined;
+                          const aberto = !!g.dio && abertas.includes(g.dio);
+                          return (
+                            <g key={`g${g.y}`} onClick={cab && !aberto ? () => abrirVizinha(cx.chave, cab) : undefined} style={{ cursor: cab && !aberto ? "pointer" : "default" }}>
+                              <title>{g.dio ? (aberto ? `${g.nome} (já aberto)` : `Abrir o ${g.nome} ao lado`) : "PONs sem DIO"}</title>
+                              <line x1={cx.olt!.x + 8} x2={cx.olt!.x + BW - 8} y1={g.y + 2} y2={g.y + 2} stroke="#334155" strokeWidth={0.8} />
+                              <text x={cx.olt!.x + 10} y={g.y + 12} fontSize={7.5} fontWeight={800} fill={g.dio ? "#7dd3fc" : "#94a3b8"} textDecoration={cab && !aberto ? "underline" : undefined}>{`→ ${g.nome.length > 24 ? g.nome.slice(0, 23) + "…" : g.nome}`}</text>
+                              <text x={cx.olt!.x + BW - 10} y={g.y + 12} fontSize={7} fontWeight={700} fill="#94a3b8" textAnchor="end">{g.qtd}</text>
+                            </g>
+                          );
+                        })}
+                        {(cx.ponLin ?? []).map(({ porta: pp, y: yy, n: adap }, k) => {
                           const xO = cx.olt!.x;
-                          const yy = cx.olt!.y + HEAD + k * (ROW + 4) + ROW / 2;
                           const lp = pp.match(/PL\s*0*(\d+)\D+0*(\d+)/i);
                           const rotulo = lp ? `0/${+lp[1]}/${+lp[2]}` : pp;
                           const viva = rotas.some((r) => r.id.startsWith(`${cx.chave}|${pp}>`));
@@ -1356,7 +1395,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                               <rect x={xO + BW - 38} y={yy - 5} width={18} height={10} rx={1.5} fill="url(#uf-sfp)" stroke="#1e293b" pointerEvents="none" />
                               <rect x={xO + BW - 35} y={yy - 2.5} width={12} height={5} rx={1} fill="#0f172a" pointerEvents="none" />
                               <circle cx={xO + 15} cy={yy} r={3.2} fill={viva ? "#22c55e" : "#475569"} className={viva ? "fh-led" : undefined} style={{ animationDelay: `${(k % 4) * 0.25}s` }} pointerEvents="none" />
-                              <text x={xO + 23} y={yy + 3} fontSize={8} fontWeight={700} fill="#e2e8f0" pointerEvents="none">PON {rotulo}</text>
+                              <text x={xO + 23} y={yy + 3} fontSize={8} fontWeight={700} fill="#e2e8f0" pointerEvents="none">PON {rotulo}{adap !== undefined && <tspan fontSize={6.5} fontWeight={600} fill="#94a3b8">{`  ad. ${adap}`}</tspan>}</text>
                               {viva && txOlt !== undefined && <text x={xO + BW - 41} y={yy + 2.5} fontSize={6.5} fontWeight={700} fill="#86efac" textAnchor="end" pointerEvents="none">{dbm(txOlt)}</text>}
                               {ponto(cx.chave, { k: "pon", porta: pp }, xO + BW, yy, "#facc15", true)}
                             </g>
