@@ -426,7 +426,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const fusCto = temSpl && m.ligacoes.some((l) => l.tipo === "fusao" || l.tipo === "perna");
     // sem fusão na CTO, a bandeja some (fora do modo editar) e a coluna das ONTs fica no lugar dela
     const semBandeja = temSpl && (tipoCx === "cto" || tipoCx === "cdoi") && !fusCto && modo !== "editar";
-    const MID0 = temSpl ? 470 + (comOnt ? (semBandeja ? 30 : ONT_W + 40) : 0) : tipoCx === "dio" ? COLS * CEL + 60 + 150 : 130;
+    const MID0 = temSpl ? 470 + (comOnt ? (semBandeja ? 30 : ONT_W + 40) : 0) : tipoCx === "dio" ? COLS * CEL + 60 + 180 : 130;
     // tamanho da caixa ajustado pela alça do canto: a largura a mais afasta os cabos que saem; a altura dá espaço embaixo
     const tam = off(chave, "tam");
     const MID = Math.max(Math.round(MID0 * 0.6), MID0 + tam.dx);
