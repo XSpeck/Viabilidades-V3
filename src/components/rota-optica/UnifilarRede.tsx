@@ -675,6 +675,20 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const t = dx > 60 ? Math.max(30, dx / 2) : Math.max(60, Math.abs(dx) / 2 + 40, dy / 3);
     return `M${a.p[0]} ${a.p[1]} C ${a.p[0] + t} ${a.p[1]}, ${b.p[0] - t} ${b.p[1]}, ${b.p[0]} ${b.p[1]}`;
   };
+  /** Cordão OLT → DIO: chega pela beirada esquerda da grade e corre no vão embaixo da fileira do adaptador,
+   *  em vez de cruzar os outros adaptadores na diagonal */
+  const rotaCordao = (ka: string, kb: string, dioChave: string): string | null => {
+    const dio = caixasDes.find((c) => c.chave === dioChave)?.dio;
+    const a = pos.get(ka), b = pos.get(kb);
+    if (!dio || !a || !b) return null;
+    const gx = dio.x + 5;
+    if (a[0] > gx - 40) return null;
+    const ad = ancoras.get(kb);
+    const col = ad?.k === "adaptador" ? (ad.n - 1) % COLS : 0;
+    const yb = b[1] + (col - (COLS - 1) / 2) * 0.6;
+    const t = Math.max(30, (gx - a[0]) / 2);
+    return `M${a[0]} ${a[1]} C ${a[0] + t} ${a[1]}, ${gx - t} ${yb}, ${gx} ${yb} L ${b[0]} ${yb} L ${b[0]} ${b[1]}`;
+  };
   /** Curva entre duas pontas, saindo de cada uma para o lado dela */
   const curva = (ka: string, kb: string): string | null => {
     const ca = centro(ka), cb = centro(kb);
@@ -1408,7 +1422,25 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <g>
                         <rect x={cx.dio.x} y={cx.dio.y} width={cx.dio.w} height={cx.dio.h} rx={5} fill="url(#uf-rack)" stroke="#475569" strokeWidth={1.2} {...arrastavel(cx.chave, "dio")} />
                         {[[4, 4], [cx.dio.w - 4, 4], [4, cx.dio.h - 4], [cx.dio.w - 4, cx.dio.h - 4]].map(([dx, dy], k) => <circle key={k} cx={cx.dio!.x + dx} cy={cx.dio!.y + dy} r={1.8} fill="#94a3b8" stroke="#1e293b" pointerEvents="none" />)}
-                        <text x={cx.dio.x + 8} y={cx.dio.y + 13} fontSize={8.5} fontWeight={800} fill="#cbd5e1" pointerEvents="none">Adaptadores do DIO · {cx.capDio}</text>
+                        {(() => {
+                          // quantos adaptadores têm cordão e quantos desses não têm pigtail fundido (o sinal para ali)
+                          const usados = Array.from({ length: cx.capDio }, (_, k) => k + 1).filter((n) => !!cordaoNoAdaptador(cx.chave, n));
+                          const semPig = usados.filter((n) => !m.ligacoes.some((l) => l.tipo === "dio" && l.a.k === "adaptador" && l.a.n === n && l.b.k === "fibra"));
+                          return (
+                            <>
+                              <text x={cx.dio!.x + 8} y={cx.dio!.y + 13} fontSize={8.5} fontWeight={800} fill="#cbd5e1" pointerEvents="none">
+                                Adaptadores <tspan fill="#7dd3fc">{usados.length} em uso</tspan><tspan fill="#64748b">{` · ${cx.capDio - usados.length} livres`}</tspan>
+                              </text>
+                              {semPig.length > 0 && (
+                                <g>
+                                  <title>{`Adaptador(es) ${semPig.join(", ")}: o cordão da OLT chega, mas nenhuma fibra de cabo está fundida no pigtail. O sinal não segue para a rua. Funda nas bandejas de pigtail (modo Editar conexões).`}</title>
+                                  <rect x={cx.dio!.x + cx.dio!.w - 150} y={cx.dio!.y + 4} width={142} height={13} rx={6.5} fill="#451a03" stroke="#f59e0b" strokeWidth={0.8} />
+                                  <text x={cx.dio!.x + cx.dio!.w - 79} y={cx.dio!.y + 13} fontSize={7} fontWeight={800} fill="#fcd34d" textAnchor="middle">{`⚠ ${semPig.length} sem pigtail: o sinal para aqui`}</text>
+                                </g>
+                              )}
+                            </>
+                          );
+                        })()}
                         {Array.from({ length: cx.capDio }, (_, k) => {
                           const n = k + 1;
                           const pp = pos.get(`${cx.chave}#${idPonto({ k: "adaptador", n })}`)!;
@@ -1596,7 +1628,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                     {b.fibras.filter((f) => dest.fibras.includes(f) && emUso(f)).map((f) => {
                       const ka = `${b.chave}#${idPonto({ k: "fibra", lado: "sai", cabo: b.c.nome, fibra: f })}`;
                       const kb = `${dest.chave}#${idPonto({ k: "fibra", lado: "chega", cabo: dest.c.nome, fibra: f })}`;
-                      const d = curvaEntre(ka, kb);
+                      const d = (b.oculto || dest.oculto ? rotaCordao(ka, kb, dest.chave) : null) ?? curvaEntre(ka, kb);
                       if (!d) return null;
                       const cf = corFibra(f, b.c.nome);
                       const tr = aceso(ka) && aceso(kb);
