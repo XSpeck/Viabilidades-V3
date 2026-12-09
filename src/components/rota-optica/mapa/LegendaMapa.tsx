@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { COR_NIVEL, COR_OCUPACAO, ROTULO_NIVEL, ROTULO_OCUPACAO, type FaixaOcupacao, type NivelPotencia } from "@/lib/analiseRede";
 
 export type TemaMapa = "tipo" | "pon" | "potencia" | "ocupacao";
@@ -72,9 +73,21 @@ function LegendaPons({ pons, ponSel, onPon }: { pons: PonLegenda[]; ponSel?: str
 }
 
 export default function LegendaMapa({ tema, pons, alertas, ponSel, onPon }: { tema: TemaMapa; pons: PonLegenda[]; alertas: boolean; ponSel?: string; onPon?: (chave: string) => void }) {
+  // no celular começa recolhida (a rede costuma ficar embaixo dela); o mapa só roda no navegador (sem SSR)
+  const [aberta, setAberta] = useState(() => typeof window === "undefined" || window.innerWidth >= 640);
+  const titulo = TEMAS.find((t) => t.k === tema)?.rotulo;
+  if (!aberta) return (
+    <button type="button" onClick={() => setAberta(true)} title="Mostrar a legenda"
+      className="pointer-events-auto rounded-full border border-slate-200 bg-white/95 px-2.5 py-1 text-[10.5px] font-semibold text-slate-700 shadow-lg backdrop-blur hover:bg-white">
+      ▸ Legenda · {titulo}
+    </button>
+  );
   return (
     <div className="pointer-events-auto max-w-[220px] rounded-xl border border-slate-200 bg-white/95 px-2.5 py-2 text-[10.5px] text-slate-700 shadow-lg backdrop-blur">
-      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{TEMAS.find((t) => t.k === tema)?.rotulo}</p>
+      <div className="mb-1 flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{titulo}</p>
+        <button type="button" onClick={() => setAberta(false)} title="Recolher a legenda" className="-mr-1 rounded px-1 text-[11px] font-bold leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700">−</button>
+      </div>
       <ul className="space-y-0.5">
         {tema === "tipo" && (
           <>

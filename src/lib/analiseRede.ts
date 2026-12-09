@@ -53,6 +53,8 @@ export interface CaixaAnalise {
   ocupacao?: { total: number; clientes: number; ramais: number; livres: number };
   /** Prédio: quantas CDOIs foram juntadas aqui */
   cdois?: number;
+  /** DIO: adaptadores com cordão da OLT, pigtails fundidos e os que têm cordão mas não seguem (o sinal para) */
+  dio?: { usados: number; fundidos: number; parados: number };
   /** Atende alguma porta PON (não é só passagem em todas as rotas) */
   atende: boolean;
   alertas: Alerta[];
@@ -152,15 +154,18 @@ export function analisarRede(rotas: RotaOptica[], caixasCad: CaixaRede[], predio
     else if (nv === "limite") alertas.push({ gravidade: "atencao", texto: `Potência no limite: ${fmt(c.potPonta)} dBm` });
     if (ehAtendimento(c.tipo) && !c.soPassa && !c.usaSplitter) alertas.push({ gravidade: "cadastro", texto: "Sem splitter cadastrado" });
     // DIO: o cordão da OLT chega no adaptador, mas nenhuma fibra de cabo foi fundida no pigtail (o sinal para ali)
+    let dio: CaixaAnalise["dio"];
     for (const ke of c.chavesEl) {
       const cad = cadDe.get(ke);
       if (cad?.tipo !== "dio") continue;
-      const parados = (cad.adaptadores ?? []).filter((a) => a.de && !a.para).length;
+      const ad = cad.adaptadores ?? [];
+      const parados = ad.filter((a) => a.de && !a.para).length;
+      dio = { usados: (dio?.usados ?? 0) + ad.filter((a) => a.de).length, fundidos: (dio?.fundidos ?? 0) + ad.filter((a) => a.para).length, parados: (dio?.parados ?? 0) + parados };
       if (parados) alertas.push({ gravidade: "critico", texto: `Sinal para aqui: ${parados} adaptador${parados > 1 ? "es" : ""} com cordão e sem pigtail fundido` });
     }
     return {
       chave: c.chave, nome: c.nome, tipo: c.tipo, lat: c.lat, lon: c.lon, rotas: c.rotas, pons: [...c.pons0], metrosOlt: Math.min(...c.metros),
-      potPonta: c.potPonta, ocupacao: oc, cdois: c.cdois, alertas, atende: !c.soPassa,
+      potPonta: c.potPonta, ocupacao: oc, cdois: c.cdois, alertas, atende: !c.soPassa, ...(dio ? { dio } : {}),
     };
   });
 

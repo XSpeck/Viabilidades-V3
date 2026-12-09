@@ -57,6 +57,7 @@ describe("análise da rede", () => {
       adaptadores: [{ n: 1, de: { cabo: "Cordão OLT1 → DIO 1", fibra: 1 }, ...(para ? { para } : {}) }] }) as unknown as CaixaRede;
     const parado = analisarRede([rota("a", "PL 06 - Porta 00", [dio])], [cad()]).caixas.find((x) => x.nome === "DIO 1")!;
     expect(parado.alertas).toEqual([{ gravidade: "critico", texto: "Sinal para aqui: 1 adaptador com cordão e sem pigtail fundido" }]);
+    expect(parado.dio).toEqual({ usados: 1, fundidos: 0, parados: 1 });
     const ok = analisarRede([rota("a", "PL 06 - Porta 00", [dio])], [cad({ cabo: CB, fibra: 1 })]).caixas.find((x) => x.nome === "DIO 1")!;
     expect(ok.alertas).toHaveLength(0);
   });

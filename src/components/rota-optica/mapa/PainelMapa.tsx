@@ -178,7 +178,10 @@ function ListaRotas({ rotas, onAbrirRota }: { rotas: RotaOptica[]; onAbrirRota: 
   const [todas, setTodas] = useState(false);
   const principais = rotas.filter((r) => !r.pai);
   const subs = rotas.filter((r) => r.pai);
-  const lista = todas ? [...principais, ...subs] : principais.length ? principais : subs;
+  const [muitas, setMuitas] = useState(false);
+  const base = todas ? [...principais, ...subs] : principais.length ? principais : subs;
+  // caixa de muitas PONs (um DIO, por exemplo): mostra 5 e um "ver todas"
+  const lista = muitas || base.length <= 6 ? base : base.slice(0, 5);
   return (
     <section>
       <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Rotas que passam aqui ({rotas.length})</p>
@@ -192,6 +195,11 @@ function ListaRotas({ rotas, onAbrirRota }: { rotas: RotaOptica[]; onAbrirRota: 
           </li>
         ))}
       </ul>
+      {base.length > 6 && (
+        <button type="button" onClick={() => setMuitas((v) => !v)} className="mt-1 text-[10px] font-semibold text-indigo-700 hover:underline">
+          {muitas ? "mostrar menos" : `+ ${base.length - 5} rotas · ver todas`}
+        </button>
+      )}
       {principais.length > 0 && subs.length > 0 && (
         <button type="button" onClick={() => setTodas((v) => !v)} className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-700" aria-expanded={todas}>
           <span className={`inline-block transition-transform ${todas ? "rotate-90" : ""}`}>▸</span>
@@ -234,10 +242,22 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
           </button>
         )}
         {chipsPon(c.pons)}
+        {c.tipo === "dio" || c.tipo === "olt" ? (
+          <div className="grid grid-cols-2 gap-1.5">
+            {/* DIO e OLT não têm portas de cliente nem ponta: o que importa é o que entra e o que segue */}
+            {c.tipo === "olt" ? <Cartao rotulo="PONs" valor={String(c.pons.length)} sub="com rota nesta OLT" /> : (
+              <>
+                <Cartao rotulo="Adaptadores" valor={String(c.dio?.usados ?? 0)} sub="com cordão da OLT" />
+                <Cartao rotulo="Pigtails fundidos" valor={String(c.dio?.fundidos ?? 0)} sub={c.dio?.parados ? `${c.dio.parados} sem fusão: o sinal para` : "o sinal segue para a rua"} cor={c.dio?.parados ? "#dc2626" : undefined} />
+              </>
+            )}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-1.5">
           <Cartao rotulo="Ocupação" valor={oc?.total ? `${usadas}/${oc.total}` : "—"} sub={oc?.total ? `${pct(usadas, oc.total)}% · ${oc.livres} livres` : "sem cadastro de portas"} cor={oc?.total ? COR_OCUPACAO[faixaOcupacao(usadas, oc.total)] : undefined} />
           <Cartao rotulo="Pior ponta" valor={dbm(c.potPonta)} sub={ROTULO_NIVEL[nivelPotencia(c.potPonta)]} cor={COR_NIVEL[nivelPotencia(c.potPonta)]} />
         </div>
+        )}
         {alertasDe(c.alertas)}
         <ListaRotas rotas={c.rotas} onAbrirRota={onAbrirRota} />
       </div>
