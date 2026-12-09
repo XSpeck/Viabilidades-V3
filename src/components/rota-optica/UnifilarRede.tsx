@@ -407,7 +407,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   /** Cartão da ONT do cliente */
   const ONT_W = 168, ONT_H = 32;
   /** Grade do DIO: 12 por linha, cada adaptador numa célula larga (o ponto de ligação fica embaixo dele) */
-  const COLS = 12, CEL = 28, CELY = 36;
+  const COLS = 12, CEL = 28, CELY = 42;
   /** Slot de cada fusão na bandeja de cada caixa (ligação → slot) */
   const slotsDe = new Map<string, Map<string, number>>();
   let xCur = 20;
