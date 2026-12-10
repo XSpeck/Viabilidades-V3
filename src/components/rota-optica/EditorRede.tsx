@@ -811,8 +811,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       }
     }
   }
-  const km = desenhados.reduce((a, c) => a + (c.trechos ?? []).reduce((b, t) => b + (t.mesmo_poste ? 0 : t.metros ?? 0), 0), 0) / 1000;
-  const totalPons = new Set(sinal.rotas.map((r) => r.id.split(">")[0])).size;
   const botao = (f: Ferramenta, rotulo: string, ic: React.ReactNode) => (
     <button key={f} type="button" onClick={() => escolher(f)} title={rotulo}
       className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 ${ferr === f ? "bg-gradient-to-b from-indigo-500 to-indigo-700 text-white shadow-md shadow-indigo-500/30 ring-1 ring-indigo-400" : "text-slate-700 hover:-translate-y-px hover:bg-white hover:shadow"}`}>
@@ -1061,9 +1059,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             <SeletorCamada valor={camada} onMudar={setCamada} />
           </div>
           <div className="flex flex-wrap justify-end gap-1.5 text-[11px] font-semibold">
-            <span className="flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-slate-700 shadow ring-1 ring-slate-900/5 backdrop-blur"><Zap className="h-3 w-3 text-amber-500" /> {totalPons} PON{totalPons !== 1 ? "s" : ""}</span>
-            <span className="rounded-full bg-white/90 px-2.5 py-1 text-slate-700 shadow ring-1 ring-slate-900/5 backdrop-blur">{elementos.length} elementos</span>
-            <span className="rounded-full bg-white/90 px-2.5 py-1 text-slate-700 shadow ring-1 ring-slate-900/5 backdrop-blur">{desenhados.length} cabos · {km.toFixed(2).replace(".", ",")} km</span>
             {(() => {
               const fracos = elementos.filter((e) => pons(e.chave).length && nivelPotencia(potDe.get(e.chave)) === "abaixo");
               return fracos.length > 0 && <span className="flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-white shadow" title={fracos.map((e) => `${e.nome}: ${formatDbm(potDe.get(e.chave))}`).join("\n")}><AlertTriangle className="h-3 w-3" /> {fracos.length} abaixo de −27 dBm</span>;
