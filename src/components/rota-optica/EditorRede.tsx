@@ -11,7 +11,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Crosshair, Download, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cable, Crosshair, Download, Eye, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Pencil, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
@@ -169,6 +169,8 @@ function Enquadrar({ pts }: { pts: [number, number][] }) {
 export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco, foco }: Props) {
   const [camada, setCamada] = useCamada();
   const [ferr, setFerr] = useState<Ferramenta>("navegar");
+  /** Modo edição: só nele dá para arrastar, desenhar e gravar (no modo ver, nada se mexe sem querer) */
+  const [editando, setEditando] = useState(false);
   const [sel, setSel] = useState<{ k: "el" | "cabo"; chave: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
@@ -325,6 +327,17 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     for (let f = 1; f <= (c.capacidade ?? 12); f++) if (sinal.trechos.has(`${chaveCabo(c.nome)}|${f}|${t}`)) out.push(f);
     return out;
   };
+
+  function trocarModo(ed: boolean) {
+    setEditando(ed);
+    if (!ed) {
+      if (ferr !== "romper") setFerr("navegar");
+      setNovo(null);
+      setDesenho(null);
+      setPosicionando(null);
+      setPassarDe(null);
+    }
+  }
 
   function escolher(f: Ferramenta) {
     setFerr(f);
@@ -854,7 +867,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         {desenhoLinha.length >= 1 && <Polyline positions={desenhoLinha} className="fh-fluxo" pathOptions={{ color: "#f97316", weight: 4 }} interactive={false} />}
         {desenho?.atual.map((p, k) => <Marker key={`d${k}`} position={[p.lat, p.lon]} icon={iconePonto} interactive={false} />)}
         {rompido && <Marker position={[rompido.p.lat, rompido.p.lon]} icon={iconeRompeu} interactive={false} zIndexOffset={3000} />}
-        {ferr === "navegar" && caboSel?.caminho && caboSel.caminho.slice(1).map((_, t) => {
+        {editando && ferr === "navegar" && caboSel?.caminho && caboSel.caminho.slice(1).map((_, t) => {
           if (caboSel.caminho!.some((k) => elDe.get(k)?.predio_id)) return null;
           const pts0 = caboSel.trechos?.[t]?.pontos ?? [];
           const linha = tracadoDoTrecho(caboSel, t, elDeDesenho);
@@ -902,7 +915,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               {pc && <Polyline positions={[[pc.lat, pc.lon], [c.lat, c.lon]]} interactive={false} className={sc?.ont !== undefined && !caiu ? "fh-fluxo" : undefined}
                 pathOptions={{ color: caiu ? "#dc2626" : cor, weight: ativo ? 3.5 : 2, opacity: 0.9, dashArray: sc?.ont !== undefined && !caiu ? undefined : "4 5" }} />}
               <Marker position={[c.lat, c.lon]} icon={iconeCasa(cor, ativo, alerta, caiu)} zIndexOffset={ativo ? 2500 : 500}
-                draggable={ativo && ferr === "navegar"}
+                draggable={editando && ativo && ferr === "navegar"}
                 eventHandlers={{
                   click: (ev) => { L.DomEvent.stopPropagation(ev); if (ferr === "navegar") { setCliSel(c.id); setSel(null); } },
                   dragend: (ev) => { const ll = (ev.target as L.Marker).getLatLng(); void porCasa(c.id, { lat: ll.lat, lon: ll.lng }); },
@@ -921,7 +934,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
               { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
-            draggable={ferr === "navegar" && sel?.chave === e.chave}
+            draggable={editando && ferr === "navegar" && sel?.chave === e.chave}
             eventHandlers={{
               click: (ev) => { L.DomEvent.stopPropagation(ev); clicarElemento(e); },
               dragend: (ev) => { const ll = (ev.target as L.Marker).getLatLng(); void moverElemento(e, { lat: ll.lat, lon: ll.lng }); },
@@ -940,11 +953,24 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       {/* ferramentas */}
       <div className="pointer-events-none absolute left-2 right-2 top-2 z-[500] flex flex-wrap items-start gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/60 bg-slate-100/80 p-1 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-md">
-          {botao("navegar", "Navegar", <MousePointer2 className="h-3.5 w-3.5" />)}
-          {botao("cabo", "Cabo", <Cable className="h-3.5 w-3.5" />)}
-          {botao("romper", "Rompimento", <Scissors className="h-3.5 w-3.5" />)}
+          <div className="flex items-center rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-slate-200" title="Ver: nada se arrasta nem se grava sem querer. Editar: desenhar, mover e mudar a rede.">
+            <button type="button" onClick={() => trocarModo(false)}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition-all ${!editando ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+              <Eye className="h-3.5 w-3.5" /> Ver
+            </button>
+            <button type="button" onClick={() => trocarModo(true)}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition-all ${editando ? "bg-amber-500 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+              <Pencil className="h-3.5 w-3.5" /> Editar
+            </button>
+          </div>
           <span className="mx-1 h-5 w-px bg-slate-300" />
-          {PALETA.map((t) => botao(t, rotuloPaleta(t), <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />))}
+          {botao("navegar", "Navegar", <MousePointer2 className="h-3.5 w-3.5" />)}
+          {editando && botao("cabo", "Cabo", <Cable className="h-3.5 w-3.5" />)}
+          {botao("romper", "Rompimento", <Scissors className="h-3.5 w-3.5" />)}
+          {editando && <>
+            <span className="mx-1 h-5 w-px bg-slate-300" />
+            {PALETA.map((t) => botao(t, rotuloPaleta(t), <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />))}
+          </>}
           <span className="mx-1 h-5 w-px bg-slate-300" />
           <button type="button" onClick={() => setNomes((v) => !v)} title="Nomes no mapa"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${nomes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
@@ -1187,7 +1213,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 <p className="text-[11px] text-slate-600"><b>Caminho:</b> {caminhoSel.elementos.map((e, i) => `${e.nome}${i === 0 && e.porta ? ` (PON ${e.porta})` : ""}`).join(" → ")} → porta {sc?.onde?.porta} → ONT · drop {cliAtual.drop_m ?? 0} m</p>
               )}
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => setPosicionando(cliAtual.id)} className="flex items-center gap-1 rounded-lg border px-2 py-1.5"><MapPin className="h-3.5 w-3.5" /> {cliAtual.lat !== undefined ? "Mudar a casa" : "Pôr a casa no mapa"}</button>
+                {editando && <button type="button" onClick={() => setPosicionando(cliAtual.id)} className="flex items-center gap-1 rounded-lg border px-2 py-1.5"><MapPin className="h-3.5 w-3.5" /> {cliAtual.lat !== undefined ? "Mudar a casa" : "Pôr a casa no mapa"}</button>}
                 {sc?.onde && onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(sc.onde!.caixa.chave)} className="rounded-lg border px-2 py-1.5">Abrir {nomeCurto(sc.onde.caixa.nome, 16)} no Unifilar</button>}
               </div>
             </div>
@@ -1208,12 +1234,12 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <span className="inline-block h-5 w-5" dangerouslySetInnerHTML={{ __html: iconeSvg(elSel.tipo ?? "outro", 20) }} />
-              <input key={elSel.chave + elSel.nome} defaultValue={elSel.nome} onBlur={(e) => void renomear(elSel, e.target.value)} className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold" />
+              <input key={elSel.chave + elSel.nome} readOnly={!editando} defaultValue={elSel.nome} onBlur={(e) => { if (editando) void renomear(elSel, e.target.value); }} className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold" />
               <button type="button" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>
             </div>
             {(TIPOS_TROCAVEIS as readonly string[]).includes(elSel.tipo ?? "") ? (
               <p className="flex flex-wrap items-center gap-1 text-slate-500">
-                <select title="Trocar o tipo (a CEO vira CTO, a HUB vira CEO…): código, cabos e emendas continuam" value={elSel.tipo} disabled={gravando}
+                <select title="Trocar o tipo (a CEO vira CTO, a HUB vira CEO…): código, cabos e emendas continuam" value={elSel.tipo} disabled={gravando || !editando}
                   onChange={(ev) => void trocarTipo(elSel, ev.target.value as (typeof TIPOS_TROCAVEIS)[number])} className="rounded border px-1 py-0.5 font-semibold text-slate-700">
                   {TIPOS_TROCAVEIS.map((t) => <option key={t} value={t}>{TIPO_ELEMENTO_LABEL[t]}</option>)}
                 </select>
@@ -1267,13 +1293,13 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             {(elSel.tipo === "olt" || elSel.tipo === "dio") && (
               <label className="flex items-center gap-1.5">
                 <span className="text-slate-500">Equipamento</span>
-                <select value={elSel.equipamento_id ?? ""} onChange={(ev) => void salvarCaixa({ ...elSel, equipamento_id: ev.target.value, atualizado_por: usuario }).then(onCaixa)} className="min-w-0 flex-1 rounded border px-1.5 py-1">
+                <select disabled={!editando} value={elSel.equipamento_id ?? ""} onChange={(ev) => void salvarCaixa({ ...elSel, equipamento_id: ev.target.value, atualizado_por: usuario }).then(onCaixa)} className="min-w-0 flex-1 rounded border px-1.5 py-1">
                   <option value="">Escolha…</option>
                   {catalogo.filter((i) => i.categoria === elSel.tipo).map((i) => <option key={i.id} value={i.id}>{i.nome}{i.categoria === "dio" && i.portas ? ` · ${i.portas} portas` : ""}{i.categoria === "olt" && i.potencia_tx !== undefined ? ` · ${formatDbm(i.potencia_tx)}` : ""}</option>)}
                 </select>
               </label>
             )}
-            {elSel.tipo === "dio" && !estacaoDe.get(elSel.chave) && (() => {
+            {editando && elSel.tipo === "dio" && !estacaoDe.get(elSel.chave) && (() => {
               // DIO solto: a OLT mais perto (até 500 m) e o botão para pôr o DIO na estação dela
               const olts = caixas.filter((c) => c.tipo === "olt" && c.lat !== undefined && c.lon !== undefined);
               const perto = olts.map((o) => ({ o, d: distanciaMetros({ lat: o.lat!, lon: o.lon! }, { lat: elSel.lat ?? 0, lon: elSel.lon ?? 0 }) }))
@@ -1287,7 +1313,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             {elSel.tipo === "dio" && estacaoDe.get(elSel.chave) && (
               <button type="button" onClick={() => setSel({ k: "el", chave: estacaoDe.get(elSel.chave)! })} className="text-[11px] font-semibold text-indigo-700 hover:underline">← Voltar para a estação ({elDe.get(estacaoDe.get(elSel.chave)!)?.nome})</button>
             )}
-            {elSel.tipo === "olt" && (() => {
+            {editando && elSel.tipo === "olt" && (() => {
               const errados = cabos.filter((c) => (c.capacidade ?? 0) > 1 && c.caminho?.includes(elSel.chave));
               if (!errados.length) return null;
               const ds = diosDa(elSel.chave);
@@ -1305,9 +1331,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 </div>
               );
             })()}
-            {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} olt={elSel} dios={diosDa(elSel.chave)} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro}
+            {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} editando={editando} olt={elSel} dios={diosDa(elSel.chave)} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro}
               onAbrirDio={(k) => setSel({ k: "el", chave: k })} />}
-            {elSel.tipo !== "olt" && elSel.tipo !== "dio" && elSel.tipo !== "predio" && elSel.lat !== undefined && elSel.lon !== undefined && (() => {
+            {editando && elSel.tipo !== "olt" && elSel.tipo !== "dio" && elSel.tipo !== "predio" && elSel.lat !== undefined && elSel.lon !== undefined && (() => {
               const aberto = passarDe === elSel.chave;
               const perto = aberto ? cabosPertoDaCaixa({ ...elSel, lat: elSel.lat, lon: elSel.lon }, desenhados, elDeDesenho) : [];
               return (
@@ -1334,7 +1360,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             <div className="flex flex-wrap gap-1.5">
               {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
               {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Unifilar</button>}
-              <button type="button" onClick={() => void apagarElemento(elSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar</button>
+              {editando && <button type="button" onClick={() => void apagarElemento(elSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar</button>}
             </div>
           </div>
         )}
@@ -1346,7 +1372,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <b className="min-w-0 flex-1 truncate">{caboSel.nome}</b>
               <button type="button" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>
             </div>
-            <select className="w-full rounded border px-2 py-1" value={caboSel.tipo_id ?? ""} onChange={(e) => void trocarTipoCabo(caboSel, e.target.value)}>
+            <select disabled={!editando} className="w-full rounded border px-2 py-1" value={caboSel.tipo_id ?? ""} onChange={(e) => void trocarTipoCabo(caboSel, e.target.value)}>
               <option value="">Tipo de cabo…</option>
               {tiposCabo.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.capacidade}F</option>)}
             </select>
@@ -1384,15 +1410,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                     <div key={k} className="flex items-center gap-1.5">
                       <span className="inline-block h-4 w-4 shrink-0" dangerouslySetInnerHTML={{ __html: iconeSvg((x?.tipo ?? "outro") as TipoElementoRota, 16) }} />
                       <span className="min-w-0 flex-1 truncate">{x?.nome ?? k}</span>
-                      <button type="button" disabled={gravando} onClick={() => void desgrudar(caboSel, k)} title="O cabo só passa perto: tira a caixa do caminho dele"
-                        className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Desgrudar</button>
+                      {editando && <button type="button" disabled={gravando} onClick={() => void desgrudar(caboSel, k)} title="O cabo só passa perto: tira a caixa do caminho dele"
+                        className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50">Desgrudar</button>}
                     </div>
                   );
                 })}
               </div>
             )}
-            <p className="text-[11px] text-slate-500">Traçado: arraste os pontos brancos, clique no “+” para inserir uma curva e use o clique direito num ponto para apagar. Os metros se refazem sozinhos.</p>
-            <button type="button" disabled={gravando} onClick={() => void apagarCabo(caboSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar cabo</button>
+            {editando ? <p className="text-[11px] text-slate-500">Traçado: arraste os pontos brancos, clique no “+” para inserir uma curva e use o clique direito num ponto para apagar. Os metros se refazem sozinhos.</p> : <p className="text-[11px] text-slate-500">Para mudar o traçado, o tipo ou apagar, ligue o modo <b>Editar</b> no alto do mapa.</p>}
+            {editando && <button type="button" disabled={gravando} onClick={() => void apagarCabo(caboSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar cabo</button>}
           </div>
         )}
       </div>
@@ -1401,8 +1427,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 }
 
 /** OLT: as portas PON e o cordão de cada uma até um adaptador de um DIO da estação (pode ser mais de um DIO) */
-function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onCaboFora, onErro, onAbrirDio }: {
-  olt: CaixaRede; dios: CaixaRede[]; caixas: CaixaRede[]; cabos: CaboRede[]; catalogo: ItemCatalogo[]; usuario: string;
+function PonsDaOlt({ editando, olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, onCaixa, onCabo, onCaboFora, onErro, onAbrirDio }: {
+  editando: boolean; olt: CaixaRede; dios: CaixaRede[]; caixas: CaixaRede[]; cabos: CaboRede[]; catalogo: ItemCatalogo[]; usuario: string;
   onCaixa: (c: CaixaRede) => void; onCabo: (c: CaboRede) => void; onCaboFora: (chave: string) => void; onErro: (e: string | null) => void;
   onAbrirDio: (chave: string) => void;
 }) {
@@ -1549,14 +1575,14 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
                 <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                 <b className="tabular-nums">{c.porta}</b>
                 <span className="min-w-0 flex-1 truncate text-slate-600">{n ? `→ adaptador ${n}` : "→ sem DIO"}</span>
-                <button type="button" disabled={gravando} onClick={() => void desligarPon(c.porta, c.para.cabo)} title={`Desligar a PON ${c.porta}`} className="rounded p-0.5 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>
+                {editando && <button type="button" disabled={gravando} onClick={() => void desligarPon(c.porta, c.para.cabo)} title={`Desligar a PON ${c.porta}`} className="rounded p-0.5 text-red-600 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>}
               </li>
             ))}
           </ul>}
         </div>
       ))}
       {filtro && !grupos.length && <p className="text-slate-500">Nenhuma PON com &ldquo;{filtro}&rdquo;.</p>}
-      <div className="flex flex-wrap items-center gap-1">
+      {editando && <div className="flex flex-wrap items-center gap-1">
         <input value={porta} onChange={(e) => setPorta(e.target.value)} className="w-16 rounded border px-1.5 py-1" title="Porta PON (chassi/placa/porta)" />
         <span>→</span>
         <select value={dio} onChange={(e) => { setDio(e.target.value); setN(String(livre(e.target.value))); }} className="min-w-0 flex-1 rounded border px-1.5 py-1" title="DIO da estação">
@@ -1565,7 +1591,7 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
         </select>
         <input value={n} onChange={(e) => setN(e.target.value)} className="w-12 rounded border px-1.5 py-1" title="Adaptador do DIO" inputMode="numeric" />
         <button type="button" disabled={gravando} onClick={() => void adicionar()} className="rounded-lg bg-indigo-600 px-2 py-1 font-semibold text-white disabled:opacity-60">Ligar PON</button>
-      </div>
+      </div>}
       <div className="space-y-1 border-t border-slate-200 pt-1.5">
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 font-semibold">DIOs da estação</p>
@@ -1578,12 +1604,12 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
           return (
             <div key={d.chave} className="space-y-1 rounded-lg bg-slate-50 p-1.5">
               <div className="flex items-center gap-1.5">
-                <input key={d.nome} defaultValue={d.nome} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
+                <input key={d.nome} readOnly={!editando} defaultValue={d.nome} onBlur={(e) => { if (!editando) return; const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
                   className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 font-semibold hover:border-slate-300 focus:border-slate-300 focus:bg-white" title="Nome do DIO (toque para renomear)" />
                 <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO no Unifilar" className="flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"><Network className="h-3.5 w-3.5" />Ver</button>
               </div>
               <div className="flex items-center gap-1.5">
-                <select value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="w-28 shrink-0 rounded border bg-white px-1 py-0.5 text-[11px]" title="Tipo de DIO do cadastro">
+                <select disabled={!editando} value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="w-28 shrink-0 rounded border bg-white px-1 py-0.5 text-[11px]" title="Tipo de DIO do cadastro">
                   <option value="">Tipo…</option>
                   {catalogo.filter((i) => i.categoria === "dio").map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
                 </select>
@@ -1595,7 +1621,7 @@ function PonsDaOlt({ olt, dios: diosEstacao, caixas, cabos, catalogo, usuario, o
             </div>
           );
         })}
-        <button type="button" disabled={gravando} onClick={() => void novoDio()} className="text-[11px] font-semibold text-indigo-700 hover:underline">+ Novo DIO na estação</button>
+        {editando && <button type="button" disabled={gravando} onClick={() => void novoDio()} className="text-[11px] font-semibold text-indigo-700 hover:underline">+ Novo DIO na estação</button>}
       </div>
     </div>
   );

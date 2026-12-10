@@ -441,7 +441,7 @@ export default function RotaOpticaPage() {
           ) : (
             <div className="space-y-2">
               {desenha && <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
-                {([["editar", "Editar rede"], ["analise", "Análise"]] as const).map(([k, r]) => (
+                {([["editar", "Rede"], ["analise", "Análise"]] as const).map(([k, r]) => (
                   <button key={k} type="button" onClick={() => { setMapaModo(k); setMapaFoco(null); setClienteFoco(null); }}
                     className={`rounded-md px-2.5 py-1 font-semibold ${mapaModo === k ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>{r}</button>
                 ))}
