@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analisarRede, faixaOcupacao, indicadores, nivelPotencia } from "../analiseRede";
+import { alertasCaixasSemSinal, analisarRede, faixaOcupacao, indicadores, nivelPotencia } from "../analiseRede";
 import type { CaixaRede } from "../caixasRede";
 import type { ElementoRota, RotaOptica } from "../rotaOptica";
 
@@ -90,5 +90,18 @@ describe("análise da rede", () => {
     const a = analisarRede([rota("a", "PL 06 - Porta 00", [hub, cto(1, -22, { passagem: true, splitter: undefined, potencia_saida: undefined })])], []);
     expect(a.caixas.find((x) => x.nome === "CTO 1")!.atende).toBe(false);
     expect(indicadores(a.caixas, a.cabos).niveis.sem).toBe(0);
+  });
+});
+
+describe("caixas sem sinal", () => {
+  it("avisa a caixa com splitter fora das rotas e o splitter sem entrada", () => {
+    const cx = (chave: string, extra: Partial<CaixaRede>): CaixaRede => ({ id: chave, chave, nome: chave, tipo: "cto", codigo: chave, lat: -28, lon: -49, portas: [], ...extra });
+    const r = alertasCaixasSemSinal([
+      cx("PT:A", { splitters: [{ id: "s1", relacao: "1:16", entrada: { fibra: { cabo: "CB-1", fibra: 1 } }, portas: [] }] }),
+      cx("PT:B", { tipo: "hub", splitters: [{ id: "s1", relacao: "1:8", entrada: {}, portas: [] }] }),
+      cx("PT:C", {}),
+    ], []);
+    expect(r.map((a) => [a.chave, a.gravidade])).toEqual([["PT:A", "atencao"], ["PT:B", "cadastro"], ["PT:B", "atencao"]]);
+    expect(r[0].texto).toMatch(/^Sem sinal/);
   });
 });

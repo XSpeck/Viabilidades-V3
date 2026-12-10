@@ -251,3 +251,26 @@ export function indicadores(caixas: CaixaAnalise[], cabos: CaboAnalise[], extras
 function fmt(v?: number) {
   return v === undefined ? "—" : dbmCurto(v);
 }
+
+/** Alerta de uma caixa fora das rotas (só aparece na lista, não está no caminho de nenhuma PON) */
+export interface AlertaCaixaSolta extends Alerta { chave: string; nome: string; lat: number; lon: number }
+
+/**
+ * Caixas desenhadas pela metade: com ligação (splitter ou emenda) e sem nenhuma PON chegando ("sem sinal"),
+ * e splitters sem entrada (dá para salvar assim, mas fica o aviso para arrumar).
+ */
+export function alertasCaixasSemSinal(caixasCad: CaixaRede[], rotas: RotaOptica[]): AlertaCaixaSolta[] {
+  const comSinal = new Set(rotas.flatMap((r) => r.elementos.map((e) => chaveElemento(e))));
+  const out: AlertaCaixaSolta[] = [];
+  for (const c of caixasCad) {
+    if (c.lat === undefined || c.lon === undefined || c.tipo === "olt" || c.tipo === "dio" || c.tipo === "predio") continue;
+    const base = { chave: c.chave, nome: c.nome, lat: c.lat, lon: c.lon };
+    const spl = c.splitters ?? [];
+    const semEntrada = spl.filter((s) => !s.entrada.fibra && !s.entrada.splitter).length;
+    if (semEntrada) out.push({ ...base, gravidade: "cadastro", texto: `${semEntrada > 1 ? `${semEntrada} splitters sem entrada` : "Splitter sem entrada"}: falta ligar a fibra que alimenta` });
+    if (!comSinal.has(c.chave) && (spl.length || (c.emendas ?? []).length)) {
+      out.push({ ...base, gravidade: "atencao", texto: `Sem sinal: tem ${spl.length ? `splitter${spl.length > 1 ? "s" : ""}` : "emendas"}, mas nenhuma PON chega aqui` });
+    }
+  }
+  return out;
+}

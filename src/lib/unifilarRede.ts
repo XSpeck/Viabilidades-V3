@@ -155,15 +155,13 @@ export function montarUnifilarRede(mapa: MapaCaixa, cad: CadastroRede, sinal: Si
     if (a.de) add("dio", u(a.de), { k: "adaptador", n: a.n }, "cadastro");
     if (a.para) add("dio", { k: "adaptador", n: a.n }, u(a.para), "cadastro");
   }
-  // fibra acesa que só atravessa a caixa (nada ligado nela): passa direto
+  // fibra que só atravessa a caixa (nada ligado nela): passa direto, com luz ou sem (o desenho pode começar pelo meio)
   const ocupado = new Set(ligacoes.flatMap((l) => [idPonto(l.a), idPonto(l.b)]));
   for (const { cabo, lados } of mapa.cabos) {
     if (!lados.ant || !lados.seg) continue;
     for (let f = 1; f <= (cabo.capacidade ?? 12); f++) {
       const a = u({ cabo: cabo.nome, fibra: f, lado_cabo: "ant" }), b = u({ cabo: cabo.nome, fibra: f, lado_cabo: "seg" });
       if (!a || !b || ocupado.has(idPonto(a)) || ocupado.has(idPonto(b))) continue;
-      const k = `${mapa.chave}#${idPontoRede({ k: "fibra", cabo: chaveCabo(cabo.nome), fibra: f, lado: "ant" })}`;
-      if (!sinal.pontos.has(k)) continue;
       const [x, y] = a.lado === "chega" ? [a, b] : [b, a];
       add("passa", x, y, "rota");
     }

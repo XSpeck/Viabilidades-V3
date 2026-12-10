@@ -1016,8 +1016,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         const ed = edDe(k);
         const temSpl = comSpl(k);
         const rasc = rascunhoDe(k);
-        // no rascunho o splitter pode ficar sem entrada (desenho pela metade)
-        if (!rasc && temSpl && ed.splitters.some((s) => !s.entrada.fibra && !s.entrada.splitter)) throw new Error(`${infoDe.get(k)?.nome ?? k}: um splitter está sem entrada.`);
+        // splitter sem entrada (desenho pela metade, sem sinal ainda) também salva: a Análise avisa para arrumar
         const dados = {
           ...(cad ?? { chave: k, nome: infoDe.get(k)?.nome ?? k, portas: [] }),
           emendas: ed.emendas, regras_emenda: ed.regras_emenda, cordoes: ed.cordoes, adaptadores: ed.adaptadores,
@@ -2015,7 +2014,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               if (!l) return null;
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-slate-700 p-2">
-                  <p className="font-semibold">{l.tipo === "passa" ? "Passa direto (vem da rota)" : l.origem === "rota" ? "Sugestão da rota" : l.origem === "regra" ? "Cor com cor" : "Ligação"}</p>
+                  <p className="font-semibold">{l.tipo === "passa" ? "Passa direto (nada ligado nela aqui: a fibra segue no cabo)" : l.origem === "rota" ? "Sugestão da rota" : l.origem === "regra" ? "Cor com cor" : "Ligação"}</p>
                                     {l.tipo !== "passa" && l.origem !== "rota" && <button type="button" onClick={() => {
                     if (mudar(selLig.chave, desligarRede(edDe(selLig.chave), l, mapas.get(selLig.chave)!))) setSelLig(null);
                   }} className="flex items-center gap-1 rounded-md bg-red-600 px-2 py-1 font-semibold text-white"><X className="h-3 w-3" /> Desligar</button>}

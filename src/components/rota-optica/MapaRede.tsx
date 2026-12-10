@@ -14,7 +14,7 @@ import type { CaixaRede } from "@/lib/caixasRede";
 import { chaveCabo, semCodigo, type CaboRede } from "@/lib/cabosRede";
 import { portaPonDaRota } from "@/lib/arvorePon";
 import {
-  analisarRede, COR_NIVEL, COR_OCUPACAO, faixaOcupacao, indicadores, nivelPotencia,
+  alertasCaixasSemSinal, analisarRede, COR_NIVEL, COR_OCUPACAO, faixaOcupacao, indicadores, nivelPotencia,
   type Alerta, type CaboAnalise, type CaixaAnalise, type Gravidade,
 } from "@/lib/analiseRede";
 import { iconeSvg } from "./IconesRede";
@@ -140,6 +140,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
     return analisarRede(rotas, caixas, predioDe);
   }, [rotas, caixas, predios]);
   const corPon = useMemo(() => new Map(analise.pons.map((p) => [p.chave, p.cor])), [analise.pons]);
+  const semSinal = useMemo(() => alertasCaixasSemSinal(caixas, rotas), [caixas, rotas]);
 
   // filtro de PON (só exibição) e, se pedido, só o que está na área visível
   const naPon = <T extends { pons: string[] }>(x: T) => !pon || x.pons.includes(pon);
@@ -152,6 +153,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   const extras: AlertaMapa[] = soVisivel ? [] : [
     ...analise.semCoordenada.filter((s) => rotasPon.has(s.rota.id)).map((s): AlertaMapa => ({ gravidade: "cadastro", texto: `Sem coordenada (rota ${s.rota.nome})`, alvo: { tipo: "rota", chave: s.rota.id, nome: s.nome } })),
     ...analise.orfas.filter((r) => rotasPon.has(r.id)).map((r): AlertaMapa => ({ gravidade: "cadastro", texto: "Sub-rota órfã: a caixa de onde saía não está mais na rota-mãe", alvo: { tipo: "rota", chave: r.id, nome: r.nome } })),
+    ...(pon ? [] : semSinal.map(({ chave, nome, lat, lon, gravidade, texto }): AlertaMapa => ({ gravidade, texto, alvo: { tipo: "caixa", chave, lat, lon, nome } }))),
   ];
   const listaAlertas: AlertaMapa[] = [
     ...caixasSel.flatMap((c) => c.alertas.map((a) => ({ ...a, alvo: { tipo: "caixa" as const, chave: c.chave, lat: c.lat, lon: c.lon, nome: c.nome } }))),
@@ -178,6 +180,8 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   }
   function irPara(alvo: AlvoMapa) {
     if (alvo.tipo === "rota") { onAbrirRota(alvo.chave); return; }
+    // caixa fora das rotas (sem sinal): o que arrumar está dentro dela, no Unifilar
+    if (alvo.tipo === "caixa" && onAbrirNoUnifilar && !analise.caixas.some((c) => c.chave === alvo.chave)) { onAbrirNoUnifilar(alvo.chave); return; }
     if (alvo.lat !== undefined && alvo.lon !== undefined) setFoco({ lat: alvo.lat, lon: alvo.lon, vez: Date.now() });
     selecionar(alvo.tipo, alvo.chave);
   }
