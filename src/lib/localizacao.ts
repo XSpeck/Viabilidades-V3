@@ -30,6 +30,29 @@ function deCoordenadas(lat: number, lon: number, origem: LocalInterpretado["orig
 const num = (s: string) => parseFloat(s.replace(",", "."));
 
 /**
+ * Graus, minutos e segundos (Google Earth, GPS, KML): 28°40'39.5"S 49°22'10.2"W, S 28° 40' 39" O 49° 22' 10",
+ * -28°40'39" -49°22'10" ou graus e minutos decimais (28°40.658'S). Hemisfério em português (O/L) ou inglês (W/E).
+ */
+function deGrausMinutos(t: string): { lat: number; lon: number } | null {
+  if (!t.includes("°") && !/\d\s*º/.test(t)) return null;
+  const n = String.raw`(\d{1,2}(?:[.,]\d+)?)`;
+  // hemisfério antes do número (S 28°…) ou depois (28°…S): decide pelo começo do texto
+  const antes = /^\s*[NSEWLO]\s*-?\s*\d/i.test(t);
+  const corpo = String.raw`(-)?\s*(\d{1,3}(?:[.,]\d+)?)\s*[°º]\s*(?:${n}\s*['′’]\s*)?(?:${n}\s*(?:"|″|”|''|’’)\s*)?`;
+  const re = antes ? new RegExp(String.raw`([NSEWLO])\s*${corpo}()`, "gi") : new RegExp(String.raw`()${corpo}([NSEWLO](?![a-z]))?`, "gi");
+  const partes = [...t.matchAll(re)].map((m) => {
+    const graus = num(m[3]) + (m[4] ? num(m[4]) / 60 : 0) + (m[5] ? num(m[5]) / 3600 : 0);
+    const hem = (m[1] || m[6] || "").toUpperCase();
+    const neg = !!m[2] || hem === "S" || hem === "W" || hem === "O";
+    return { v: neg ? -graus : graus, eixo: hem === "N" || hem === "S" ? "lat" : hem ? "lon" : "" };
+  });
+  if (partes.length !== 2) return null;
+  const [a, b] = partes;
+  // o hemisfério manda; sem ele, a ordem é latitude e depois longitude
+  return a.eixo === "lon" || b.eixo === "lat" ? { lat: b.v, lon: a.v } : { lat: a.v, lon: b.v };
+}
+
+/**
  * Lê o que o atendente colou ou digitou. Aceita:
  * - Plus Code completo ou curto, com ou sem a cidade depois ("8J3G+WGV Criciúma")
  * - "-28.695133, -49.373710", "-28,695133, -49,373710", "-28.69 -49.37", "-28,69; -49,37"
@@ -59,7 +82,13 @@ export function interpretarLocalizacao(texto: string): LocalInterpretado | null 
     return null;
   }
 
-  // Coordenadas: dois números, decimal com ponto ou vírgula
+  // Graus, minutos e segundos
+  const gms = deGrausMinutos(t);
+  if (gms) return deCoordenadas(gms.lat, gms.lon, "coordenadas");
+
+  // Coordenadas: dois números, decimal com ponto ou vírgula (rótulos como "Lat:" e "Long:" são ignorados)
+  const limpo = t.replace(/\b(latitude|longitude|lat|long|lon|lng)\b\s*[:=]?/gi, " ").replace(/^[\s,;]+|[\s,;]+$/g, "").trim();
+  if (limpo !== t && limpo) return interpretarLocalizacao(limpo);
   const dec = String.raw`(-?\d{1,3}(?:[.,]\d+)?)`;
   const par =
     t.match(new RegExp(`^${dec}\\s*[;\\s]\\s*${dec}$`)) ?? // separador ; ou espaço

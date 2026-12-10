@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { useState, useRef, useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, useMap, ScaleControl, Marker, Popup } from "react-leaflet";
@@ -180,6 +181,7 @@ export default function RelatorioMapa({ points }: Props) {
           maxZoom={18}
           scrollWheelZoom
         >
+          <IrParaCoordenada posicao="bottomright" />
           <LayerUpdater layer={layer} />
           <ScaleControl position="bottomleft" imperial={false} />
           {points.length > 0 && <FitBounds points={points} />}

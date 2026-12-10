@@ -28,6 +28,28 @@ describe("interpretarLocalizacao", () => {
     }
   });
 
+  it("lê graus, minutos e segundos", () => {
+    const casos = [
+      `28°41'42.5"S 49°22'25.4"W`,
+      `28° 41' 42.5" S, 49° 22' 25.4" O`,
+      `S 28°41'42.5" W 49°22'25.4"`,
+      `-28°41'42.5" -49°22'25.4"`,
+      `49°22'25.4"W 28°41'42.5"S`,
+      `28°41,7083'S 49°22,4233'W`,
+    ];
+    for (const c of casos) {
+      const r = interpretarLocalizacao(c);
+      expect(r?.lat, c).toBeCloseTo(-28.695139, 3);
+      expect(r?.lon, c).toBeCloseTo(-49.373722, 3);
+    }
+  });
+
+  it("ignora rótulos de latitude e longitude", () => {
+    const r = interpretarLocalizacao("Lat: -28.695133, Long: -49.373710");
+    expect(r?.lat).toBeCloseTo(-28.695133, 5);
+    expect(r?.lon).toBeCloseTo(-49.37371, 5);
+  });
+
   it("lê link do Google Maps", () => {
     const r = interpretarLocalizacao("https://www.google.com/maps/place/x/@-28.6951,-49.3737,17z");
     expect(r?.origem).toBe("link");

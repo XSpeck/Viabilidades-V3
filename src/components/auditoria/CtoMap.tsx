@@ -1,4 +1,5 @@
 "use client";
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { avisar } from "@/lib/dialogo";
 
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -806,6 +807,7 @@ export default function CtoMap({
       scrollWheelZoom
     >
       <MapInstanceCapture onReady={onMapReady} />
+      <IrParaCoordenada posicao="bottomright" />
       <FitBounds clientLat={clientLat} clientLon={clientLon} ctos={ctos} />
       <ScaleControl position="bottomleft" imperial={false} />
       <LayerUpdater layer={activeLayer} />

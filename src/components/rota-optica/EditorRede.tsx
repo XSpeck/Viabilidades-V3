@@ -5,6 +5,7 @@
 // Coloca elemento (OLT, DIO, CEO, CT, HUB, CTO, CDOI), desenha cabo de caixa em caixa (passando pelas do meio),
 // põe caixa em cima de um cabo, arrasta, apaga. O que liga em quê é no Unifilar; o sinal aparece sozinho.
 // =====================
+import { interpretarLocalizacao } from "@/lib/localizacao";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
@@ -705,11 +706,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   }
   /** PONs da rede (para o filtro) */
   const ponsTodas = [...new Set([...sinal.caixas.values()].flatMap((s) => [...s]))].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
-  type Achado = { k: "el" | "cliente" | "cabo"; id: string; nome: string; sub: string; tipo?: string; p: Pt | null };
+  type Achado = { k: "el" | "cliente" | "cabo" | "coord"; id: string; nome: string; sub: string; tipo?: string; p: Pt | null };
   const resultados: Achado[] = (() => {
     const t = norm(busca.trim());
     if (t.length < 2) return [];
     const out: Achado[] = [];
+    // coordenada (decimal, graus/min/seg, Plus Code ou link): primeiro da lista, vai direto ao ponto
+    const loc = /\d/.test(t) ? interpretarLocalizacao(busca) : null;
+    if (loc) out.push({ k: "coord", id: `${loc.lat},${loc.lon}`, nome: `${loc.lat.toFixed(6)}, ${loc.lon.toFixed(6)}`, sub: "Ir para esta coordenada", p: { lat: loc.lat, lon: loc.lon } });
     for (const c of caixas) {
       if (!c.tipo || !norm(`${c.nome} ${c.codigo ?? ""}`).includes(t)) continue;
       const pr = c.predio_id ? elDe.get(c.predio_id) : undefined;
@@ -754,7 +758,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setVerClientes(true);
       setCliSel(r.id);
       if (filtroPon && sinalCli.get(r.id)?.pon !== filtroPon) setFiltroPon("");
-    } else {
+    } else if (r.k === "cabo") {
       setCliSel(null);
       setSel({ k: "cabo", chave: r.id });
     }
@@ -946,7 +950,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input value={busca} onChange={(e) => { setBusca(e.target.value); setBuscaAberta(true); }} onFocus={() => setBuscaAberta(true)}
                 onKeyDown={(e) => { if (e.key === "Enter" && resultados[0]) localizar(resultados[0]); if (e.key === "Escape") setBuscaAberta(false); }}
-                placeholder="Buscar elemento, cliente, cabo…" className="w-52 bg-transparent text-xs outline-none placeholder:text-slate-400" />
+                placeholder="Buscar elemento, cliente, cabo ou coordenada…" className="w-60 bg-transparent text-xs outline-none placeholder:text-slate-400" />
               {busca && <button type="button" onClick={() => { setBusca(""); setMira(null); }} title="Limpar"><X className="h-3.5 w-3.5 text-slate-400" /></button>}
             </div>
             {buscaAberta && busca.trim().length >= 2 && (
@@ -955,7 +959,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 {resultados.map((r) => (
                   <li key={`${r.k}|${r.id}`}>
                     <button type="button" onClick={() => localizar(r)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-indigo-50">
-                      {r.k === "cliente" ? <Home className="h-4 w-4 shrink-0 text-sky-600" /> : r.k === "cabo" ? <Cable className="h-4 w-4 shrink-0 text-slate-500" /> : <span className="inline-block h-4 w-4 shrink-0" dangerouslySetInnerHTML={{ __html: iconeSvg((r.tipo ?? "outro") as TipoElementoRota, 16) }} />}
+                      {r.k === "coord" ? <MapPin className="h-4 w-4 shrink-0 text-red-600" /> : r.k === "cliente" ? <Home className="h-4 w-4 shrink-0 text-sky-600" /> : r.k === "cabo" ? <Cable className="h-4 w-4 shrink-0 text-slate-500" /> : <span className="inline-block h-4 w-4 shrink-0" dangerouslySetInnerHTML={{ __html: iconeSvg((r.tipo ?? "outro") as TipoElementoRota, 16) }} />}
                       <span className="min-w-0 flex-1"><b className="block truncate text-slate-800">{r.nome}</b><span className="block truncate text-[10px] text-slate-500">{r.sub}</span></span>
                       {r.p ? <Crosshair className="h-3.5 w-3.5 shrink-0 text-indigo-500" /> : <span className="shrink-0 text-[10px] text-slate-400">sem lugar</span>}
                     </button>

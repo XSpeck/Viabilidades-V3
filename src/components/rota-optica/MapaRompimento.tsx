@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { Fragment, useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, TileLayer, Polyline, Marker, Tooltip, useMap } from "react-leaflet";
@@ -82,6 +83,7 @@ export default function MapaRompimento({ rota, ref_, resultado }: Props) {
     <MapContainer center={todos[0]} zoom={15} scrollWheelZoom={false} className="h-full min-h-[320px] w-full rounded-xl z-0 [&_.leaflet-interactive]:outline-none">
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© <a href="https://www.openstreetmap.org/">OpenStreetMap</a>' maxZoom={19} />
       <ZoomComCtrl />
+      <IrParaCoordenada />
       <Enquadrar pts={todos} alvo={ponto} />
       {tr.map((t) => {
         const cor = rota.trechos.find((x) => x.ate === t.i)?.cor ?? "#3b82f6";

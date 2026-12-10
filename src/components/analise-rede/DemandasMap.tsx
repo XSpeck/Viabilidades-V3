@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
@@ -199,6 +200,7 @@ export default function DemandasMap({ demandas, onAbrir }: { demandas: DemandaRe
             zoom={13}
             style={{ height: "100%", width: "100%" }}
             zoomControl>
+            <IrParaCoordenada />
 
             {satellite ? (
               <TileLayer

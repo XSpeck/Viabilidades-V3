@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
@@ -250,6 +251,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
             <MapContainer center={todos[0]} zoom={15} scrollWheelZoom={false} className={`${cheia ? "h-full min-h-[300px]" : "h-[min(72vh,680px)]"} w-full z-0 [&_.leaflet-interactive]:outline-none`}>
               <CamadaBase camada={camada} />
               <ZoomComCtrl />
+              <IrParaCoordenada />
               <Enquadrar pts={todos} vez={pon} />
               <Controle onLimites={setLimites} foco={foco} cheia={cheia} />
               {analise.soltos.filter(naPon).map((s, k) => (

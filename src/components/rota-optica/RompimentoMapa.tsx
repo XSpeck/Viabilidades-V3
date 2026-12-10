@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { Fragment, useMemo, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMapEvents } from "react-leaflet";
@@ -214,6 +215,7 @@ export default function RompimentoMapa({ rotas, caixas, onAbrirRota }: { rotas: 
           <MapContainer center={todos[0]} bounds={L.latLngBounds(todos)} boundsOptions={{ padding: [30, 30] }} scrollWheelZoom={false} className="h-full min-h-[460px] w-full cursor-crosshair z-0 [&_.leaflet-interactive]:outline-none">
             <CamadaBase camada={camada} />
             <ZoomComCtrl />
+            <IrParaCoordenada />
             <Clique onClique={clicar} />
             {rede.map((t) => {
               const cortado = corte?.trecho.chave === t.chave;

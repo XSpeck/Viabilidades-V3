@@ -1,5 +1,6 @@
 "use client";
 
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, TileLayer, Polyline, Marker, Tooltip, useMap } from "react-leaflet";
@@ -82,6 +83,7 @@ export default function RotaMapa({ elementos, trechos, selecionado, onSelect, ch
         maxZoom={19}
       />
       <ZoomComCtrl />
+      <IrParaCoordenada />
       <AjustarZoom pontos={todos} />
       <Centralizar alvo={alvo} />
 
