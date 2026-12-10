@@ -30,6 +30,9 @@ export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.
     const d = L.DomUtil.create("div", "leaflet-control");
     L.DomEvent.disableClickPropagation(d);
     L.DomEvent.disableScrollPropagation(d);
+    // o React troca o botão pelo campo no meio do clique; sem isto o clique chega ao mapa como clique no mapa
+    // (no simulador de rompimento, isso marcaria um rompimento)
+    L.DomEvent.on(d, "click dblclick contextmenu", L.DomEvent.stopPropagation);
     return d;
   });
   const [aberto, setAberto] = useState(false);
@@ -93,7 +96,7 @@ export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.
                 </button>
                 <a href={`https://www.google.com/maps?q=${fmt(ponto.lat)},${fmt(ponto.lon)}`} target="_blank" rel="noopener noreferrer"
                   className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-indigo-700 hover:bg-slate-200">Google Maps</a>
-                <button type="button" className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-red-600 hover:bg-slate-200" onClick={() => setPonto(null)}>Tirar o pino</button>
+                <button type="button" className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-red-600 hover:bg-slate-200" onClick={() => setTimeout(() => setPonto(null), 0)}>Tirar o pino</button>
               </div>
             </div>
           </Popup>

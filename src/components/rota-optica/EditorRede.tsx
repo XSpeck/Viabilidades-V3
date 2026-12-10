@@ -950,7 +950,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input value={busca} onChange={(e) => { setBusca(e.target.value); setBuscaAberta(true); }} onFocus={() => setBuscaAberta(true)}
                 onKeyDown={(e) => { if (e.key === "Enter" && resultados[0]) localizar(resultados[0]); if (e.key === "Escape") setBuscaAberta(false); }}
-                placeholder="Buscar elemento, cliente, cabo ou coordenada…" className="w-60 bg-transparent text-xs outline-none placeholder:text-slate-400" />
+                placeholder="Caixa, cliente, cabo ou coordenada…" className="w-56 bg-transparent text-xs outline-none placeholder:text-slate-400" />
               {busca && <button type="button" onClick={() => { setBusca(""); setMira(null); }} title="Limpar"><X className="h-3.5 w-3.5 text-slate-400" /></button>}
             </div>
             {buscaAberta && busca.trim().length >= 2 && (
