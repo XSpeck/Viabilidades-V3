@@ -1243,9 +1243,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                   onChange={(ev) => void trocarTipo(elSel, ev.target.value as (typeof TIPOS_TROCAVEIS)[number])} className="rounded border px-1 py-0.5 font-semibold text-slate-700">
                   {TIPOS_TROCAVEIS.map((t) => <option key={t} value={t}>{TIPO_ELEMENTO_LABEL[t]}</option>)}
                 </select>
-                · código {elSel.codigo} · arraste o ícone para mover
+                · código {elSel.codigo}{editando ? " · arraste o ícone para mover" : ""}
               </p>
-            ) : <p className="text-slate-500">{TIPO_ELEMENTO_LABEL[elSel.tipo ?? "outro"]} · código {elSel.codigo} · arraste o ícone para mover</p>}
+            ) : <p className="text-slate-500">{TIPO_ELEMENTO_LABEL[elSel.tipo ?? "outro"]} · código {elSel.codigo}{editando ? " · arraste o ícone para mover" : ""}</p>}
             {pons(elSel.chave).length ? (
               <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-white shadow-inner" style={{ background: `linear-gradient(135deg, ${COR_NIVEL[nivelPotencia(potDe.get(elSel.chave))]}, #0f172a)` }}>
                 <Activity className="h-4 w-4 shrink-0" />
