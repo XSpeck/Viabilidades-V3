@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaboRede } from "../cabosRede";
 import type { CaixaRede } from "../caixasRede";
-import { nomeComTipo, tirarCaixaDoCabo, trocarTipoCaixa } from "../redeLivre";
+import { cabosPertoDaCaixa, cortarTrechoNaCaixa, nomeComTipo, tirarCaixaDoCabo, trocarTipoCaixa } from "../redeLivre";
 
 const cx = (k: string, lat: number, lon: number): CaixaRede => ({ id: k, chave: `PT:${k}`, nome: k, tipo: "cto", codigo: k, lat, lon, portas: [] });
 const elDe = new Map([cx("A", 0, 0), cx("B", 0, 0.001), cx("C", 0, 0.002)].map((c) => [c.chave, c]));
@@ -64,5 +64,27 @@ describe("trocar o tipo da caixa", () => {
     const r = trocarTipoCaixa(c, "ceo");
     expect(r.caixa.atendimento).toEqual([]);
     expect(r.perde.atendimento).toBe(1);
+  });
+});
+
+describe("passar o cabo por uma caixa que já existe", () => {
+  const reto: CaboRede = { ...cabo, chave: "CB-000002", nome: "12 FO [CB-000002]", caminho: ["PT:A", "PT:C"], trechos: [{ pontos: [], metros: 222 }] };
+  it("acha o cabo que passa perto e ignora o que já entra nela ou passa longe", () => {
+    const perto = { ...cx("N", 0.0001, 0.0015), chave: "PT:N" } as CaixaRede & { lat: number; lon: number };
+    const longe = { ...cx("L", 0.01, 0.0015), chave: "PT:L" } as CaixaRede & { lat: number; lon: number };
+    const r = cabosPertoDaCaixa(perto, [reto, cabo], elDe);
+    expect(r.map((x) => x.cabo.chave)).toEqual(["CB-000002", "CB-000001"]);
+    expect(r[0].t).toBe(0);
+    expect(r[0].metros).toBeLessThan(15);
+    expect(cabosPertoDaCaixa({ ...elDe.get("PT:B")!, lat: 0, lon: 0.001 }, [cabo], elDe)).toEqual([]);
+    expect(cabosPertoDaCaixa(longe, [reto], elDe)).toEqual([]);
+  });
+  it("o cabo entra e sai da caixa, sem mexer nela", () => {
+    const n = { ...cx("N", 0.0001, 0.0015), chave: "PT:N" } as CaixaRede & { lat: number; lon: number };
+    const m = new Map(elDe); m.set(n.chave, n);
+    const r = cortarTrechoNaCaixa(reto, 0, n, m);
+    expect(r.caminho).toEqual(["PT:A", "PT:N", "PT:C"]);
+    expect(r.trechos).toHaveLength(2);
+    expect(r.trechos![0].metros! + r.trechos![1].metros!).toBeGreaterThanOrEqual(222);
   });
 });

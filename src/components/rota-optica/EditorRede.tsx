@@ -23,7 +23,7 @@ import { excluirPredio } from "@/lib/prediosRede";
 import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
-import { caboComCaixaMovida, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
+import { caboComCaixaMovida, cabosPertoDaCaixa, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
@@ -250,6 +250,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const elementos = useMemo(() => elementosTodos.filter((c) => !estacaoDe.has(c.chave)), [elementosTodos, estacaoDe]);
   const pts = useMemo<[number, number][]>(() => elementos.map((e) => [e.lat!, e.lon!]), [elementos]);
   const elSel = sel?.k === "el" ? elDe.get(sel.chave) : undefined;
+  const [passarDe, setPassarDe] = useState<string | null>(null);
   const opSinal = useMemo(() => ({
     txDe: (o: CaixaRede) => catalogo.find((c) => c.id === o.equipamento_id)?.potencia_tx,
     perdaModelo: (id?: string) => (id ? catalogo.find((c) => c.id === id)?.perda_db : undefined),
@@ -521,6 +522,22 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setSel({ k: "el", chave: olt.chave });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível passar o cabo para o DIO.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  /** Uma caixa que já existe passa a ficar no meio de um cabo que corre perto dela (o cabo entra e sai; a caixa não se mexe) */
+  async function passarCabo(c: CaboRede, t: number, e: CaixaRede) {
+    if (e.lat === undefined || e.lon === undefined) return;
+    if (!(await confirmar(`Passar o cabo ${nomeCurto(c.nome, 40)} pela ${e.nome}? O trecho se divide em dois, a caixa fica onde está e todas as fibras passam direto (o que ligar nela, é no Unifilar).`, { ok: "Passar por aqui" }))) return;
+    setGravando(true);
+    try {
+      const m = new Map(elDeDesenho); m.set(e.chave, e);
+      onCabo(await salvarCabo({ ...cortarTrechoNaCaixa(c, t, { ...e, lat: e.lat, lon: e.lon }, m), atualizado_por: usuario }));
+      setPassarDe(null);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : "Não foi possível passar o cabo pela caixa.");
     } finally {
       setGravando(false);
     }
@@ -1290,6 +1307,30 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             })()}
             {elSel.tipo === "olt" && <PonsDaOlt key={elSel.chave} olt={elSel} dios={diosDa(elSel.chave)} caixas={caixas} cabos={cabos} catalogo={catalogo} usuario={usuario} onCaixa={onCaixa} onCabo={onCabo} onCaboFora={onCaboFora} onErro={setErro}
               onAbrirDio={(k) => setSel({ k: "el", chave: k })} />}
+            {elSel.tipo !== "olt" && elSel.tipo !== "dio" && elSel.tipo !== "predio" && elSel.lat !== undefined && elSel.lon !== undefined && (() => {
+              const aberto = passarDe === elSel.chave;
+              const perto = aberto ? cabosPertoDaCaixa({ ...elSel, lat: elSel.lat, lon: elSel.lon }, desenhados, elDeDesenho) : [];
+              return (
+                <div className="rounded-xl border border-slate-200 p-2">
+                  <button type="button" onClick={() => setPassarDe(aberto ? null : elSel.chave)} className="flex w-full items-center justify-between text-left font-semibold text-slate-700">
+                    <span>Passar cabo por aqui</span><span className="text-slate-400">{aberto ? "−" : "+"}</span>
+                  </button>
+                  {aberto && (perto.length ? (
+                    <div className="mt-1.5 space-y-1">
+                      <p className="text-[11px] text-slate-500">Cabos que passam a até 40 m e não entram nela. O cabo passa a entrar e sair da caixa; as fibras seguem direto.</p>
+                      {perto.map((x) => (
+                        <div key={x.cabo.chave} className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1">
+                          <span className="min-w-0 flex-1 truncate" title={x.cabo.nome}>{nomeCurto(x.cabo.nome, 34)}</span>
+                          <span className="shrink-0 text-[11px] tabular-nums text-slate-500">{x.metros} m</span>
+                          <button type="button" disabled={gravando} onClick={() => void passarCabo(x.cabo, x.t, elSel)}
+                            className="shrink-0 rounded-md bg-sky-700 px-2 py-0.5 text-[11px] font-semibold text-white disabled:opacity-50">Passar</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="mt-1.5 text-[11px] text-slate-500">Nenhum cabo passa a até 40 m desta caixa sem entrar nela. Arraste a caixa para perto do cabo e abra de novo.</p>)}
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap gap-1.5">
               {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
               {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Unifilar</button>}

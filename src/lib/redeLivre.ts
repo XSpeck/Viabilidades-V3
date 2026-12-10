@@ -104,6 +104,37 @@ export function cortarTrechoNaCaixa(c: CaboRede, t: number, nova: CaixaRede & Pt
   return { ...c, caminho, trechos };
 }
 
+/** Um cabo que passa perto de uma caixa que já existe: o trecho t é o mais perto, a "metros" dela */
+export interface CaboPerto { cabo: CaboRede; t: number; metros: number }
+
+/**
+ * Cabos que passam a até maxM metros da caixa sem entrar nela (para "passar o cabo por aqui").
+ * Do mais perto ao mais longe; de cada cabo, só o trecho mais perto.
+ */
+export function cabosPertoDaCaixa(cx: CaixaRede & Pt, cabos: CaboRede[], elDe: Map<string, CaixaRede>, maxM = 40): CaboPerto[] {
+  const out: CaboPerto[] = [];
+  const p = { lat: cx.lat, lon: cx.lon };
+  for (const c of cabos) {
+    const caminho = c.caminho ?? [];
+    if (caminho.length < 2 || caminho.includes(cx.chave)) continue;
+    let melhor: CaboPerto | null = null;
+    for (let t = 0; t + 1 < caminho.length; t++) {
+      const a = elDe.get(caminho[t]), b = elDe.get(caminho[t + 1]);
+      const linha = [
+        ...(a?.lat !== undefined && a.lon !== undefined ? [{ lat: a.lat, lon: a.lon }] : []),
+        ...(c.trechos?.[t]?.pontos ?? []),
+        ...(b?.lat !== undefined && b.lon !== undefined ? [{ lat: b.lat, lon: b.lon }] : []),
+      ];
+      for (let i = 0; i + 1 < linha.length; i++) {
+        const d = distSegmento(p, linha[i], linha[i + 1]);
+        if (d <= maxM && (!melhor || d < melhor.metros)) melhor = { cabo: c, t, metros: Math.round(d) };
+      }
+    }
+    if (melhor) out.push(melhor);
+  }
+  return out.sort((x, y) => x.metros - y.metros);
+}
+
 /**
  * Tira uma caixa do meio do cabo (ele só passava perto, não entra nela): os dois trechos viram um só,
  * o lugar da caixa vira uma curva (o traçado fica igual) e os metros se refazem. null se a caixa não é do meio.
