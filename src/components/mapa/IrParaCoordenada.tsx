@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import L from "leaflet";
-import { Marker, Popup, useMap } from "react-leaflet";
+import { Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import { LocateFixed, X } from "lucide-react";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 
@@ -17,13 +17,14 @@ const iconePino = L.divIcon({
 });
 
 const fmt = (v: number) => v.toFixed(6);
+const linkMaps = (p: { lat: number; lon: number }) => `https://www.google.com/maps?q=${fmt(p.lat)},${fmt(p.lon)}`;
 
 /**
  * Botão do mapa para achar um lugar por coordenada: aceita "-28.69, -49.37", vírgula decimal,
  * graus/minutos/segundos (28°41'42"S 49°22'25"W), Plus Code e link do Google Maps.
  * Voa até o ponto e deixa um pino com as coordenadas (copiar / abrir no Google Maps / tirar).
  */
-export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.ControlPosition }) {
+export default function IrParaCoordenada({ posicao = "topleft", botao = true }: { posicao?: L.ControlPosition; /** false: só o clique direito (o mapa já tem busca) */ botao?: boolean }) {
   const map = useMap();
   // o mapa só roda no navegador (sem SSR): a caixa do controle nasce aqui e o React desenha dentro dela
   const [caixa] = useState(() => {
@@ -38,22 +39,31 @@ export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.
   const [aberto, setAberto] = useState(false);
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState(false);
-  const [ponto, setPonto] = useState<{ lat: number; lon: number; n: number } | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [ponto, setPonto] = useState<{ lat: number; lon: number; n: number; clicado?: boolean } | null>(null);
+  const [copiado, setCopiado] = useState<"" | "coord" | "link">("");
+
+  // clique direito (ou segurar o dedo no celular) em qualquer ponto: pino com a coordenada para copiar
+  useMapEvents({
+    contextmenu: (e) => {
+      setCopiado("");
+      setPonto((p) => ({ lat: e.latlng.lat, lon: e.latlng.lng, n: (p?.n ?? 0) + 1, clicado: true }));
+    },
+  });
 
   useEffect(() => {
+    if (!botao) return;
     const Ctrl = L.Control.extend({ onAdd: () => caixa, onRemove: () => {} });
     const c = new Ctrl({ position: posicao });
     c.addTo(map);
     return () => { c.remove(); };
-  }, [map, posicao, caixa]);
+  }, [map, posicao, caixa, botao]);
 
   function ir() {
     const r = interpretarLocalizacao(texto);
     if (!r) { setErro(true); return; }
     setErro(false);
     setAberto(false);
-    setCopiado(false);
+    setCopiado("");
     setPonto((p) => ({ lat: r.lat, lon: r.lon, n: (p?.n ?? 0) + 1 }));
     map.flyTo([r.lat, r.lon], Math.min(map.getMaxZoom() || 18, 18), { duration: 0.8 });
   }
@@ -71,6 +81,7 @@ export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.
       <p className={`mt-1 px-0.5 text-[10px] leading-tight ${erro ? "text-red-600" : "text-slate-500"}`}>
         {erro ? "Não entendi. Ex.: -28.6951, -49.3737 · 28°41'42\"S 49°22'25\"W · Plus Code" : "Lat, long · graus°min'seg\" · Plus Code · link do Google Maps"}
       </p>
+      <p className="mt-0.5 px-0.5 text-[10px] leading-tight text-slate-400">Para copiar a coordenada de um ponto: clique com o botão direito no mapa (no celular, segure o dedo).</p>
     </div>
   ) : (
     <button type="button" onClick={() => setAberto(true)} title="Ir para uma coordenada"
@@ -81,21 +92,25 @@ export default function IrParaCoordenada({ posicao = "topleft" }: { posicao?: L.
 
   return (
     <>
-      {createPortal(painel, caixa)}
+      {botao && createPortal(painel, caixa)}
       {ponto && (
         <Marker key={ponto.n} position={[ponto.lat, ponto.lon]} icon={iconePino} zIndexOffset={5000}
           eventHandlers={{ add: (e) => (e.target as L.Marker).openPopup() }}>
           <Popup>
             <div className="space-y-1.5 text-xs">
-              <p className="font-semibold text-slate-800">Coordenada procurada</p>
+              <p className="font-semibold text-slate-800">{ponto.clicado ? "Ponto no mapa" : "Coordenada procurada"}</p>
               <p className="font-mono tabular-nums text-slate-700">{fmt(ponto.lat)}, {fmt(ponto.lon)}</p>
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-200"
-                  onClick={() => { void navigator.clipboard?.writeText(`${fmt(ponto.lat)}, ${fmt(ponto.lon)}`); setCopiado(true); }}>
-                  {copiado ? "Copiado ✓" : "Copiar"}
+                  onClick={() => { void navigator.clipboard?.writeText(`${fmt(ponto.lat)}, ${fmt(ponto.lon)}`); setCopiado("coord"); }}>
+                  {copiado === "coord" ? "Copiado ✓" : "Copiar coordenada"}
                 </button>
-                <a href={`https://www.google.com/maps?q=${fmt(ponto.lat)},${fmt(ponto.lon)}`} target="_blank" rel="noopener noreferrer"
-                  className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-indigo-700 hover:bg-slate-200">Google Maps</a>
+                <button type="button" className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-200"
+                  onClick={() => { void navigator.clipboard?.writeText(linkMaps(ponto)); setCopiado("link"); }}>
+                  {copiado === "link" ? "Copiado ✓" : "Copiar link do Maps"}
+                </button>
+                <a href={linkMaps(ponto)} target="_blank" rel="noopener noreferrer"
+                  className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-indigo-700 hover:bg-slate-200">Abrir no Maps</a>
                 <button type="button" className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-red-600 hover:bg-slate-200" onClick={() => setTimeout(() => setPonto(null), 0)}>Tirar o pino</button>
               </div>
             </div>

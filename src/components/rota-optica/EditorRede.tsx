@@ -5,6 +5,7 @@
 // Coloca elemento (OLT, DIO, CEO, CT, HUB, CTO, CDOI), desenha cabo de caixa em caixa (passando pelas do meio),
 // põe caixa em cima de um cabo, arrasta, apaga. O que liga em quê é no Unifilar; o sinal aparece sozinho.
 // =====================
+import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
@@ -796,6 +797,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         className={`h-full w-full z-0 [&_.leaflet-interactive]:outline-none ${ferr !== "navegar" ? "cursor-crosshair [&_.leaflet-grab]:cursor-crosshair" : ""}`}>
         <CamadaBase camada={camada} />
         {!cheia && <ZoomComCtrl />}
+        <IrParaCoordenada botao={false} />
         <AjustarTela cheia={cheia} />
         <ZoomControl position="bottomright" />
         <Cliques onClicar={clicarMapa} />
