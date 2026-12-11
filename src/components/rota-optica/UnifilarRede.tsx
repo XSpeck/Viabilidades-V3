@@ -167,7 +167,12 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     return [...antes, ...pedidas.filter((k) => !antes.includes(k))];
   });
   // rascunho que ainda não carregou (ou foi apagado por outra pessoa) não se desenha; continua guardado como aberto
-  const abertas = useMemo(() => abertasTodas.filter((k) => !ehChaveRascunho(k) || rascunhos.some((r) => r.caixa.chave === k)), [abertasTodas, rascunhos]);
+  // a OLT vem sempre primeiro (na esquerda), depois os DIOs; o resto fica na ordem em que foi aberto
+  const abertas = useMemo(() => {
+    const vis = abertasTodas.filter((k) => !ehChaveRascunho(k) || rascunhos.some((r) => r.caixa.chave === k));
+    const peso = (k: string) => { const t = infoDe.get(k)?.tipo; return t === "olt" ? 0 : t === "dio" ? 1 : 2; };
+    return vis.map((k, i) => ({ k, i })).sort((a, b) => peso(a.k) - peso(b.k) || a.i - b.i).map((x) => x.k);
+  }, [abertasTodas, rascunhos, infoDe]);
   const [busca, setBusca] = useState("");
   const [modoEscolhido, setModo] = useState<"navegar" | "editar" | "clientes">(salvo.modo ?? "navegar");
   const modo = somenteVer ? "navegar" : modoEscolhido;
