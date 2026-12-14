@@ -4,50 +4,9 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { confirmar } from "@/lib/dialogo";
 import { getPrediosAtendidos, createPredioAtendido, updatePredioAtendido, deletePredioAtendido, deleteAllPrediosAtendidos, batchCreatePrediosAtendidos } from "@/lib/firestore";
+import { csvToPredios, parseCSV, prediosParaCSV, type PredioCSVItem } from "@/lib/csvPredios";
 import type { PredioAtendido } from "@/types";
-import { Loader2, Upload, AlertTriangle, Plus, Pencil, Trash2 as TrashIcon, Building2, Search } from "lucide-react";
-
-// ── CSV parser ────────────────────────────────────────────
-function parseCSV(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let inQ = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (inQ) {
-      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
-      else field += c;
-    } else {
-      if (c === '"') inQ = true;
-      else if (c === ',') { row.push(field.trim()); field = ""; }
-      else if (c === '\n' || (c === '\r' && text[i + 1] === '\n')) {
-        if (c === '\r') i++;
-        row.push(field.trim());
-        if (row.some((v) => v)) rows.push(row);
-        row = []; field = "";
-      } else field += c;
-    }
-  }
-  if (field || row.length) { row.push(field.trim()); if (row.some((v) => v)) rows.push(row); }
-  return rows;
-}
-
-type PredioCSVItem = Omit<PredioAtendido, "id" | "data_estruturacao">;
-
-function csvToPredios(rows: string[][], autor: string): PredioCSVItem[] {
-  return rows.slice(1) // pula cabeçalho
-    .filter((r) => r.length >= 2 && r[1])
-    .map((r) => ({
-      condominio:      r[1]?.trim() ?? "",
-      tecnologia:      r[2]?.trim() ?? "",
-      giga:            r[3]?.trim().toLowerCase() === "sim",
-      localizacao:     r[4]?.trim() ?? "",
-      observacao:      r[5]?.trim() ?? "",
-      estruturado_por: autor,
-      viabilizacao_id: "manual",
-    }));
-}
+import { Loader2, Upload, Download, AlertTriangle, Plus, Pencil, Trash2 as TrashIcon, Building2, Search } from "lucide-react";
 
 // =====================
 // Card: Prédios Atendidos
@@ -95,6 +54,18 @@ export default function GerenciarPrediosAtendidos() {
     };
     reader.readAsText(f, "utf-8");
     e.target.value = "";
+  }
+
+  /** Baixa a lista em CSV (a busca, se houver, vale: sai só o que está na tela, de todas as páginas) */
+  function exportarCSV() {
+    // BOM: sem ele o Excel troca os acentos
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + prediosParaCSV(filtrados)], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
+    const d = new Date();
+    a.href = url;
+    a.download = `predios_atendidos_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async function handleImportCSV() {
@@ -191,7 +162,7 @@ export default function GerenciarPrediosAtendidos() {
               <p className="text-xs text-gray-500">Editar tecnologia, localização e observações manualmente</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
               <input value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }}
@@ -201,6 +172,11 @@ export default function GerenciarPrediosAtendidos() {
             <button onClick={() => csvRef.current?.click()}
               className="flex items-center gap-1.5 bg-white border border-green-400 text-green-700 hover:bg-green-50 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors">
               <Upload className="w-4 h-4" /> Importar CSV
+            </button>
+            <button onClick={exportarCSV} disabled={loading || filtrados.length === 0}
+              title={busca ? "Baixa só os prédios da busca" : "Baixa todos os prédios atendidos"}
+              className="flex items-center gap-1.5 bg-white border border-green-400 text-green-700 hover:bg-green-50 disabled:opacity-40 text-sm font-medium px-3 py-1.5 rounded-lg transition-colors">
+              <Download className="w-4 h-4" /> Exportar CSV{!loading && filtrados.length > 0 ? ` (${filtrados.length})` : ""}
             </button>
             <input ref={csvRef} type="file" accept=".csv" className="hidden" onChange={handleCSVFile} />
             <button onClick={openCreate}
