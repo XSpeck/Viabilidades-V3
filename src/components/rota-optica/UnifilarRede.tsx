@@ -253,8 +253,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   /** Cabos mostrando só as fibras com luz (caixa|cabo) */
   const [soLuz, setSoLuz] = useState<Set<string>>(() => new Set());
   /** Cabo comprido com poucas fibras acesas: oferece "mostrar só as com luz" (ou já está assim) */
-  /** "Só as com luz" valendo de fato: o cabo tem luz e a caixa não está sendo editada */
-  const soLuzAtivo = (chave: string, c: CaboUni) => soLuz.has(`${chave}|${c.id}`) && c.sinal.size > 0 && !(modo === "editar" && sel?.chave === chave);
+  /** "Só as com luz" valendo de fato: o cabo tem luz. Escolher um ponto para ligar não abre o cabo (o desenho não pode sair do lugar) */
+  const soLuzAtivo = (chave: string, c: CaboUni) => soLuz.has(`${chave}|${c.id}`) && c.sinal.size > 0;
   const temLinkLuz = (chave: string, c: CaboUni, nVis: number) => soLuzAtivo(chave, c) || (c.sinal.size > 0 && c.sinal.size < nVis && nVis > 12);
   /** Fibra escolhida para marcar (defeito, reserva, observação) */
   const [marcaAberta, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
@@ -450,7 +450,6 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
       if (cabosAbertos.has(`${chave}|${c.id}`)) return todas;
       const usadas = new Set<number>([...c.sinal.keys()]);
       todas.forEach((f) => { if (ocup.has(idPonto({ k: "fibra", lado: c.lado, cabo: c.nome, fibra: f }))) usadas.add(f); });
-      if (modo === "editar" && sel?.chave === chave) return todas;
       const tubos = new Set([...usadas].map((f) => corFibra(f, c.nome).tubo ?? 1));
       const v = todas.filter((f) => tubos.has(corFibra(f, c.nome).tubo ?? 1));
       return v.length ? v : todas.slice(0, Math.min(12, todas.length));
@@ -2071,7 +2070,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           ? "Clique numa porta (perna) de splitter, ou numa fibra que chega na CT, para marcar o cliente ou deixar livre. Salve no topo."
           : modo === "navegar"
           ? "Clique numa fibra: a caixa do outro lado do cabo abre ao lado e o caminho acende em laranja. O nome azul embaixo do cabo também abre a vizinha."
-          : sel ? "Agora clique no destino na mesma caixa (anel verde)." : "Clique num ponto e depois no destino. Clique numa linha para desligar ou aceitar, e no nome de um splitter para tirá-lo. Porta do DIO: clique na porta PON da OLT (ou no adaptador em uso) e depois no adaptador novo. Salve no topo."}
+          : sel ? "Agora clique no destino na mesma caixa (anel verde). Se a fibra estiver escondida, abra o cabo no \"+ fibras escondidas\", no pé dele." : "Clique num ponto e depois no destino. Clique numa linha para desligar ou aceitar, e no nome de um splitter para tirá-lo. Porta do DIO: clique na porta PON da OLT (ou no adaptador em uso) e depois no adaptador novo. Salve no topo."}
       </p>
     </div>
   );
