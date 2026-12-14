@@ -645,14 +645,20 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const wAuto = semColD ? 24 + BW + 40 : 24 + BW * 2 + MID - (semColE ? BW + 20 : 0);
     const x0 = Math.min(X0, ...itens.map((q) => q.x - 12));
     const y0 = Math.min(T, ...itens.map((q) => q.y - 44));
-    const x1 = Math.max(X0 + wAuto, ...itens.map((q) => q.x + q.w + 12));
-    const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12)) + Math.max(0, tam.dy);
     const lay = layoutDe(chave);
-    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, ponLin, ponGrupos, dio, arrumada: Object.keys(lay).length > 0 || !!boxOff[chave], bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
+    const arrumada = Object.keys(lay).length > 0 || !!boxOff[chave];
+    // à direita, a caixa termina no último item: sem cabo saindo (ou com ele puxado para a esquerda), não sobra vão.
+    // O mínimo é o que o nome e os botões do topo ocupam, sem passar da largura de desenho (wAuto)
+    const wTopo = 36 + Math.max(200, Math.min(40, (infoDe.get(chave)?.nome ?? chave).length) * 6.2) + (temSpl || comSpl(chave) || tipoCx === "predio" ? (arrumada ? 212 : 130) : arrumada ? 110 : 30);
+    // sem nada que acompanhe a alça (cabos que saem ou bandeja), a largura a mais entra aqui
+    const folga = !bandeja && (semColD || !m.cabos.some((c) => c.lado === "sai")) ? Math.max(0, tam.dx) : 0;
+    const x1 = Math.max(X0 + Math.min(wAuto, wTopo), ...itens.map((q) => q.x + q.w + 12)) + folga;
+    const y1 = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12)) + Math.max(0, tam.dy);
+    caixasDes.push({ chave, x: x0, y: y0, w: x1 - x0, h: y1 - y0, spl, pons, capDio, olt, ponLin, ponGrupos, dio, arrumada, bandeja, bandejaEnt, bandejaDio, gruposY, linhaY, onts });
     minX = Math.min(minX, x0 - 20); minY = Math.min(minY, y0 - 20);
     maxX = Math.max(maxX, x1 + 20); maxY = Math.max(maxY, y1 + 20);
     // a próxima caixa começa depois desta (se um item foi arrastado para a direita, ela abre espaço)
-    xCur = Math.max(xCur + wAuto, x1 - bo.dx) + GAP_CAIXA;
+    xCur = x1 - bo.dx + GAP_CAIXA;
   }
   const W = maxX - minX, H = maxY - minY;
 
