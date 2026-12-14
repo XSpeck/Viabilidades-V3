@@ -737,6 +737,11 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     setBoxOff((b) => { const n = { ...b }; delete n[chave]; return n; });
     if (Object.keys(layoutDe(chave)).length) gravarLayout(chave, {});
   }
+  function cancelarArraste() {
+    arrasto.current = null;
+    setVivo(null);
+    setTimeout(() => { moveu.current = false; }, 0);
+  }
   /** Props de um item arrastável (cabeçalho ou fundo dele) */
   const arrastavel = (chave: string, id: string) => somenteVer ? {} : ({
     className: "cursor-move",
@@ -749,12 +754,15 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     onPointerMove: (e: React.PointerEvent<SVGElement>) => {
       const a = arrasto.current;
       if (!a) return;
+      // o botão já foi solto e o aviso se perdeu: larga o item onde ele estava
+      if (!(e.buttons & 1)) { cancelarArraste(); return; }
       const dx = (e.clientX - a.sx) / zoom, dy = (e.clientY - a.sy) / zoom;
       if (!a.moveu && Math.abs(dx) + Math.abs(dy) < 4) return;
       a.moveu = true;
       moveu.current = true;
       setVivo({ chave: a.chave, id: a.id, dx: a.base.dx + dx, dy: a.base.dy + dy });
     },
+    onPointerCancel: cancelarArraste,
     onPointerUp: () => {
       const a = arrasto.current;
       arrasto.current = null;
@@ -1058,6 +1066,13 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   // ---------- arrastar a área ----------
   const arr = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const moveu = useRef(false);
+  /** Fim do arraste da área: solto o botão, dentro ou fora dela, ou gesto cancelado */
+  const soltarArea = () => { arr.current = null; setTimeout(() => { moveu.current = false; }, 0); };
+  /** Na barra de rolagem quem arrasta é o navegador, e ele nem sempre avisa quando o botão é solto */
+  const naBarraDeRolagem = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return e.clientX - r.left >= e.currentTarget.clientWidth || e.clientY - r.top >= e.currentTarget.clientHeight;
+  };
 
   const aceso = (id: string) => !!traco?.has(id);
   const ponto = (chave: string, p: PontoUni, x: number, y: number, cor: string, ocup: boolean, lado = "") => {
@@ -1185,9 +1200,10 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           ref={area}
           onScroll={aoRolar}
           className="min-w-0 flex-1 cursor-grab select-none overflow-auto active:cursor-grabbing"
-          onPointerDown={(e) => { if (e.pointerType !== "mouse" || e.button !== 0 || !area.current) return; arr.current = { x: e.clientX, y: e.clientY, sl: area.current.scrollLeft, st: area.current.scrollTop }; moveu.current = false; }}
-          onPointerMove={(e) => { const a = arr.current; if (!a || !area.current) return; const dx = e.clientX - a.x, dy = e.clientY - a.y; if (!moveu.current && Math.abs(dx) + Math.abs(dy) > 5) moveu.current = true; if (moveu.current) { e.currentTarget.scrollLeft = a.sl - dx; e.currentTarget.scrollTop = a.st - dy; } }}
-          onPointerUp={() => { arr.current = null; setTimeout(() => { moveu.current = false; }, 0); }}
+          onPointerDown={(e) => { if (e.pointerType !== "mouse" || e.button !== 0 || !area.current || naBarraDeRolagem(e)) return; arr.current = { x: e.clientX, y: e.clientY, sl: area.current.scrollLeft, st: area.current.scrollTop }; moveu.current = false; }}
+          onPointerMove={(e) => { const a = arr.current; if (!a || !area.current) return; if (!(e.buttons & 1)) { soltarArea(); return; } const dx = e.clientX - a.x, dy = e.clientY - a.y; if (!moveu.current && Math.abs(dx) + Math.abs(dy) > 5) { moveu.current = true; e.currentTarget.setPointerCapture(e.pointerId); } if (moveu.current) { e.currentTarget.scrollLeft = a.sl - dx; e.currentTarget.scrollTop = a.st - dy; } }}
+          onPointerUp={soltarArea}
+          onPointerCancel={soltarArea}
           onClick={() => { if (!moveu.current) { setSel(null); setSelLig(null); } }}
         >
           {abertas.length === 0 ? (
@@ -1341,7 +1357,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                               <g pointerEvents={podeMover ? undefined : "none"} className={podeMover ? "cursor-ns-resize" : undefined}
                                 onClick={(e) => e.stopPropagation()}
                                 onPointerDown={podeMover ? (e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setArrSlot({ chave: cx.chave, id: l.id, y0: e.clientY, dy: 0 }); } : undefined}
-                                onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot({ ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom }); } : undefined}
+                                onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot(e.buttons & 1 ? { ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom } : null); } : undefined}
+                                onPointerCancel={podeMover ? () => setArrSlot(null) : undefined}
                                 onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT), ehEnt); setArrSlot(null); } } : undefined}>
                                 <title>{`${l.tipo === "perna" ? "Fusão da perna" : ehEnt ? "Fusão da entrada do splitter" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
                                 {podeMover && <rect x={mc[0] - 14} y={mc[1] - 8} width={28} height={16} fill="transparent" />}
