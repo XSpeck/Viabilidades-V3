@@ -1717,9 +1717,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       const yy = y + HEAD_CABO + k * RC + RC / 2;
                       const pt: PontoUni = { k: "fibra", lado: c.lado, cabo: c.nome, fibra: f };
                       const sinal = c.sinal.has(f);
-                      // o tubo muda aqui: divisor e o nome do tubo
+                      // o tubo começa aqui: divisor e o nome dele (no primeiro também, se o cabo tem mais de um: resumido, dá para saber qual aparece)
                       const tuboAnt = k > 0 ? corFibra(fibras[k - 1], c.nome).tubo : undefined;
-                      const novoTubo = k > 0 && tuboAnt !== cf.tubo;
+                      const novoTubo = k > 0 ? tuboAnt !== cf.tubo : (corFibra(c.capacidade, c.nome).tubo ?? 1) > 1;
                       const v = ehE ? potChega.get(chave)?.get(`${chaveCabo(c.nome)}|${f}`) : undefined;
                       return (
                         <g key={f}>
