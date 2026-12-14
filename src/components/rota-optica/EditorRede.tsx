@@ -1017,7 +1017,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <Filter className="h-3.5 w-3.5" /> Filtros{tiposOcultos.size || filtroPon ? ` (${tiposOcultos.size + (filtroPon ? 1 : 0)})` : ""}
             </button>
             {filtrosAbertos && (
-              <div className="fh-entra absolute left-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
+              <div className="fh-entra absolute right-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
                 <p className="font-bold text-slate-500">Mostrar no mapa</p>
                 <div className="grid grid-cols-2 gap-1">
                   {PALETA.map((t) => {
