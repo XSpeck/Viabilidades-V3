@@ -604,7 +604,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
       const sl = atribuir(ents);
       slotsDe.set(`${chave}|ent`, sl);
       const nSlots = Math.max(ents.length + 2, Math.max(-1, ...sl.values()) + 2, 4);
-      bandejaEnt = { x: xE + BW + 12, y: T + 40, w: 100, h: 26 + nSlots * SLOT + 6 };
+      const o = off(chave, "bandEnt");
+      bandejaEnt = { x: xE + BW + 12 + o.dx, y: T + 40 + o.dy, w: 100, h: 26 + nSlots * SLOT + 6 };
       itens.push(bandejaEnt);
     }
     // DIO: cada adaptador tem um pigtail fundido no cabo que sai; bandejas de 12, abre a que quiser
@@ -612,7 +613,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     const gruposY: number[] = [];
     const linhaY = new Map<number, number>();
     if (tipoCx === "dio" && dio) {
-      let yy = T + 40 + 26;
+      const o = off(chave, "bandDio");
+      const yB = T + 40 + o.dy;
+      let yy = yB + 26;
       for (let g = 0; g < Math.ceil(capDio / 12); g++) {
         gruposY.push(yy + 11);
         yy += 24;
@@ -621,7 +624,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           yy += 6;
         }
       }
-      bandejaDio = { x: dio.x + dio.w + 26, y: T + 40, w: 140, h: yy - T - 40 + 6 };
+      bandejaDio = { x: dio.x + dio.w + 26 + o.dx, y: yB, w: 140, h: yy - yB + 6 };
       itens.push(bandejaDio);
     }
     // caixa de emenda: a bandeja no meio, entre os cabos que chegam e os que saem; cada fusão num slot
@@ -630,10 +633,12 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
       const fus = m.ligacoes.filter((l) => l.tipo === "fusao" || (temSpl && l.tipo === "perna"));
       const sl = atribuir(fus);
       slotsDe.set(chave, sl);
-      const yCabos = Math.max(T + 120, ...itens.map((q) => q.y + q.h + 12));
+      const o = off(chave, "band");
+      // a bandeja de entrada conta pela altura dela, não por onde foi arrastada (senão esta esticaria junto)
+      const yCabos = Math.max(T + 120, ...itens.map((q) => (q === bandejaEnt ? T + 40 : q.y) + q.h + 12));
       const nSlots = Math.max(fus.length + 2, Math.max(-1, ...sl.values()) + 2, Math.floor((yCabos - T - 52 - 26) / SLOT));
       const xB = temSpl ? xE + BW + 12 + 100 + 22 + 136 + 30 + (comOnt ? ONT_W + 40 : 0) : xE + BW + 10;
-      bandeja = { x: xB, y: T + 40, w: Math.max(40, xD - xB - 12), h: 26 + nSlots * SLOT + 6 };
+      bandeja = { x: xB + o.dx, y: T + 40 + o.dy, w: Math.max(40, xD - xB - 12), h: 26 + nSlots * SLOT + 6 };
       itens.push(bandeja);
     }
     // a caixa envolve tudo o que tem dentro (cresce se um item foi arrastado para fora)
@@ -1265,8 +1270,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <path d={`M${cx.x + cx.w - 5} ${cx.y + cx.h - 15} L${cx.x + cx.w - 15} ${cx.y + cx.h - 5} M${cx.x + cx.w - 5} ${cx.y + cx.h - 10} L${cx.x + cx.w - 10} ${cx.y + cx.h - 5}`} stroke={COR_TIPO[t] ?? "#94a3b8"} strokeWidth={1.8} strokeLinecap="round" />
                     </g></>}
 
-                    {([[cx.bandeja, cx.bandejaEnt ? "BANDEJA DE SAÍDA" : "BANDEJA DE EMENDAS"], [cx.bandejaEnt, "BANDEJA DE ENTRADA"]] as const).map(([b, titulo]) => b && (
-                      <g key={titulo} pointerEvents="none">
+                    {([[cx.bandeja, cx.bandejaEnt ? "BANDEJA DE SAÍDA" : "BANDEJA DE EMENDAS", "band"], [cx.bandejaEnt, "BANDEJA DE ENTRADA", "bandEnt"]] as const).map(([b, titulo, idB]) => b && (
+                      <g key={titulo}><g pointerEvents="none">
                         <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} />
                         {Array.from({ length: Math.max(1, Math.floor((b.h - 32) / SLOT)) }, (_, k) => (
                           <g key={k}>
@@ -1277,6 +1282,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         <rect x={b.x + b.w / 2 - 44} y={b.y + 5} width={88} height={13} rx={6.5} fill="#1f2937" />
                         <text x={b.x + b.w / 2} y={b.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4}>{titulo}</text>
                       </g>
+                        {/* só a faixa do título move a bandeja; nos slots, arrastar troca a fusão de lugar */}
+                        <rect x={b.x} y={b.y} width={b.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, idB)}>{!somenteVer && <title>Arraste pelo título para mover a bandeja</title>}</rect>
+                      </g>
                     ))}
                     {cx.bandejaDio && (() => {
                       const bd = cx.bandejaDio;
@@ -1285,6 +1293,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           <rect x={bd.x} y={bd.y} width={bd.w} height={bd.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} pointerEvents="none" />
                           <rect x={bd.x + bd.w / 2 - 48} y={bd.y + 5} width={96} height={13} rx={6.5} fill="#1f2937" pointerEvents="none" />
                           <text x={bd.x + bd.w / 2} y={bd.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4} pointerEvents="none">PIGTAILS (FUSÕES)</text>
+                          <rect x={bd.x} y={bd.y} width={bd.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, "bandDio")}>{!somenteVer && <title>Arraste pelo título para mover a bandeja</title>}</rect>
                         </g>
                       );
                     })()}
