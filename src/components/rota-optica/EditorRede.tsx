@@ -7,7 +7,7 @@
 // =====================
 import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import { interpretarLocalizacao } from "@/lib/localizacao";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -181,6 +181,19 @@ const iconeMais = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7,
 const iconeRompeu = L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15], html: `<div style="position:relative;width:30px;height:30px"><span class="fh-pulso" style="position:absolute;inset:-4px;border-radius:9999px;border:3px solid #dc2626"></span><div style="width:30px;height:30px;border-radius:9999px;background:#dc2626;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;color:#fff;font:900 16px/16px system-ui">⚡</div></div>` });
 const iconePonto = L.divIcon({ className: "", iconSize: [10, 10], iconAnchor: [5, 5], html: `<div style="width:10px;height:10px;border-radius:9999px;background:#fff;border:2px solid #f97316"></div>` });
 
+/** Guarda o mapa do Leaflet numa ref (para medir em pixels fora dos componentes do mapa) */
+function GuardarMapa({ onMapa }: { onMapa: (m: L.Map | null) => void }) {
+  const map = useMap();
+  useEffect(() => { onMapa(map); return () => onMapa(null); }, [map, onMapa]);
+  return null;
+}
+/** Distância em pixels do ponto ao segmento a-b */
+function distSeg(p: L.Point, a: L.Point, b: L.Point): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const k = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - (a.x + k * dx), p.y - (a.y + k * dy));
+}
+
 function Cliques({ onClicar }: { onClicar: (p: Pt) => void }) {
   useMapEvents({ click: (e) => onClicar({ lat: e.latlng.lat, lon: e.latlng.lng }) });
   return null;
@@ -223,6 +236,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [escolhaDio, setEscolhaDio] = useState<string | null>(null);
   /** Mostrar o nome de cada elemento embaixo do ícone */
   const [nomes, setNomes] = useState(false);
+  const mapaRef = useRef<L.Map | null>(null);
+  const guardarMapa = useCallback((m: L.Map | null) => { mapaRef.current = m; }, []);
+  /** Cabos desenhados um em cima do outro no ponto clicado: a lista para escolher */
+  const [escolhaCabo, setEscolhaCabo] = useState<{ x: number; y: number; p: Pt; lista: { c: CaboRede; t: number }[] } | null>(null);
   /** Cor do cabo: pela quantidade de fibras (padrão) ou pelo nível do sinal */
   const [corPorFibras, setCorPorFibras] = useState(() => typeof window === "undefined" || window.localStorage.getItem("fh_mapa_cor_cabo") !== "sinal");
   useEffect(() => { try { window.localStorage.setItem("fh_mapa_cor_cabo", corPorFibras ? "fibras" : "sinal"); } catch { /* sem guardar */ } }, [corPorFibras]);
@@ -442,7 +459,29 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     setCliSel(null);
   }
 
+  /** Clique num cabo: se há outros cabos passando no mesmo ponto (desenhados um em cima do outro), pergunta qual */
+  function clicarNoCabo(c: CaboRede, t: number, p: Pt) {
+    const map = mapaRef.current;
+    if (map) {
+      const q = map.latLngToContainerPoint([p.lat, p.lon]);
+      const perto: { c: CaboRede; t: number }[] = [];
+      for (const x of linhasCabo) {
+        if (perto.some((y) => y.c.chave === x.c.chave)) continue;
+        const pts = x.linha.map((ll) => map.latLngToContainerPoint(ll));
+        if (pts.some((a, i) => i > 0 && distSeg(q, pts[i - 1], a) <= 10)) perto.push({ c: x.c, t: x.t });
+      }
+      if (!perto.some((y) => y.c.chave === c.chave)) perto.unshift({ c, t });
+      if (perto.length > 1) {
+        const tam = map.getSize();
+        setEscolhaCabo({ x: Math.max(8, Math.min(q.x + 10, tam.x - 296)), y: Math.max(8, Math.min(q.y + 10, tam.y - 40 - perto.length * 30)), p, lista: perto });
+        return;
+      }
+    }
+    clicarCabo(c, t, p);
+  }
+
   function clicarCabo(c: CaboRede, t: number, p: Pt) {
+    setEscolhaCabo(null);
     setErro(null);
     if (ferr === "romper") { setRompido({ chave: c.chave, nome: c.nome, t, p }); return; }
     if (TIPOS.includes(ferr as TipoElementoRota)) { novoElemento(ferr as TipoElementoRota, p, { chave: c.chave, t }); return; }
@@ -884,7 +923,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         <IrParaCoordenada botao={false} />
         <AjustarTela cheia={cheia} />
         <ZoomControl position="bottomright" />
-        <Cliques onClicar={clicarMapa} />
+        <Cliques onClicar={(p) => { setEscolhaCabo(null); clicarMapa(p); }} />
+        <GuardarMapa onMapa={guardarMapa} />
         <Enquadrar pts={pts} />
         {linhasCabo.map(({ c, t, linha, fs }) => {
           const ativo = caboSel?.chave === c.chave;
@@ -901,7 +941,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           const traco = projeto ? "1 9" : caiu ? "10 6" : aceso || corPorFibras ? undefined : "7 7";
           if (filtroPon && !ativo && !fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon)) {
             return <Polyline key={`${c.chave}|${t}`} positions={linha} pathOptions={{ color: "#94a3b8", weight: 2, opacity: 0.35, dashArray: "3 6" }}
-              eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }} />;
+              eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarNoCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }} />;
           }
           return (
             <Fragment key={`${c.chave}|${t}`}>
@@ -909,7 +949,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <Polyline positions={linha} interactive={false} pathOptions={{ color: "#0f172a", weight: (aceso ? 7 : 5) + grosso, opacity: aceso ? 0.55 : 0.25, lineCap: "round", lineJoin: "round" }} />
               <Polyline positions={linha}
                 pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || caiu || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
-                eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
+                eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarNoCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
                 <Tooltip sticky>
                   <b>{nomeCurto(c.nome, 36)}</b>{projeto ? " · PROJETO" : ""}
                   <br />
@@ -1007,6 +1047,23 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       </MapContainer>
 
       <style>{ESTILO_ANIMACAO}</style>
+      {escolhaCabo && (
+        <div className="fh-entra absolute z-[700] w-72 rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-2xl"
+          style={{ left: escolhaCabo.x, top: escolhaCabo.y }}>
+          <div className="flex items-center justify-between px-2 py-1 font-bold text-slate-500">
+            <span>{escolhaCabo.lista.length} cabos passam aqui: qual?</span>
+            <button type="button" onClick={() => setEscolhaCabo(null)} aria-label="Fechar"><X className="h-3.5 w-3.5" /></button>
+          </div>
+          {escolhaCabo.lista.map(({ c, t }) => (
+            <button key={c.chave} type="button" onClick={() => clicarCabo(c, t, escolhaCabo.p)}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-indigo-50">
+              <span className="inline-block h-1.5 w-5 shrink-0 rounded-full" style={{ background: corPorFibras ? corCapacidade(c.capacidade) : "#64748b" }} />
+              <span className="min-w-0 flex-1 truncate font-semibold text-slate-800" title={c.nome}>{nomeCurto(c.nome, 40)}</span>
+              {c.situacao === "projeto" && <span className="shrink-0 rounded bg-amber-500 px-1 text-[9px] font-black text-white">P</span>}
+            </button>
+          ))}
+        </div>
+      )}
       {/* ferramentas */}
       <div className="pointer-events-none absolute left-2 right-2 top-2 z-[500] flex flex-wrap items-start gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/60 bg-slate-100/80 p-1 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-md">
