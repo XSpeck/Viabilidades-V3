@@ -212,7 +212,7 @@ export default function RotaOpticaPage() {
               <summary className="flex cursor-pointer select-none list-none items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50">
                 <Boxes className="w-4 h-4" /> Mais ▾
               </summary>
-              <div className="absolute left-0 z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl sm:left-auto sm:right-0">
+              <div className="absolute left-0 z-[60] mt-1 w-56 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-xl">
                 {desenha && (
                 <button
                   type="button"
