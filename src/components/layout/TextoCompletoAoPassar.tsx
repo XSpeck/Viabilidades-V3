@@ -8,7 +8,17 @@ import { expandir } from "@/lib/textoCompleto";
  * inclusive dentro dos desenhos), mostra um balão com o texto completo.
  */
 
+/** O desenho já tem dica própria (title): o navegador mostra ela, sem um segundo balão por cima */
+function temDicaPropria(alvo: Element): boolean {
+  for (let el: Element | null = alvo, k = 0; el && k < 6; k++, el = el.parentElement) {
+    if (el.hasAttribute("title") || [...el.children].some((c) => c.tagName.toLowerCase() === "title")) return true;
+    if (el.tagName.toLowerCase() === "svg") break;
+  }
+  return false;
+}
+
 function completoDe(alvo: EventTarget | null): string | null {
+  if (alvo instanceof SVGElement && temDicaPropria(alvo)) return null;
   let el = alvo instanceof Element ? alvo : null;
   for (let k = 0; el && k < 4; k++, el = el.parentElement) {
     const texto = (el instanceof HTMLElement ? el.innerText : el.textContent) ?? "";

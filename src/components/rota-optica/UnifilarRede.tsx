@@ -1308,7 +1308,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                     )}
                     {cx.arrumada && !somenteVer && (
                       <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); reorganizar(cx.chave); }}>
-                        <title>Reorganizar: volta ao desenho automático</title>
+                        <title>Volta ao desenho automático</title>
                         <rect x={cx.x + cx.w - 104} y={cx.y + 7} width={78} height={16} rx={8} fill="#00000040" />
                         <text x={cx.x + cx.w - 65} y={cx.y + 18} fontSize={8} fontWeight={700} fill="#fff" textAnchor="middle">↺ Reorganizar</text>
                       </g>
@@ -1319,7 +1319,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <path d={`M${cx.x + cx.w - 18} ${cx.y + 11} l8 8 M${cx.x + cx.w - 10} ${cx.y + 11} l-8 8`} stroke="#fff" strokeWidth={1.6} />
                     </g>
                     <g {...arrastavel(cx.chave, "tam")} className="cursor-nwse-resize">
-                      <title>Arraste para mudar o tamanho da caixa (Reorganizar volta ao automático)</title>
+                      <title>Arraste para mudar o tamanho</title>
                       <rect x={cx.x + cx.w - 22} y={cx.y + cx.h - 22} width={22} height={22} fill="transparent" />
                       <path d={`M${cx.x + cx.w - 5} ${cx.y + cx.h - 15} L${cx.x + cx.w - 15} ${cx.y + cx.h - 5} M${cx.x + cx.w - 5} ${cx.y + cx.h - 10} L${cx.x + cx.w - 10} ${cx.y + cx.h - 5}`} stroke={COR_TIPO[t] ?? "#94a3b8"} strokeWidth={1.8} strokeLinecap="round" />
                     </g></>}
@@ -1337,7 +1337,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                         <text x={b.x + b.w / 2} y={b.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4}>{titulo}</text>
                       </g>
                         {/* só a faixa do título move a bandeja; nos slots, arrastar troca a fusão de lugar */}
-                        <rect x={b.x} y={b.y} width={b.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, idB)}>{!somenteVer && <title>Arraste pelo título para mover a bandeja</title>}</rect>
+                        <rect x={b.x} y={b.y} width={b.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, idB)}>{!somenteVer && <title>Arraste para mover a bandeja</title>}</rect>
                       </g>
                     ))}
                     {cx.bandejaDio && (() => {
@@ -1347,7 +1347,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           <rect x={bd.x} y={bd.y} width={bd.w} height={bd.h} rx={10} fill="#12161d" stroke="#2b3442" strokeWidth={1.2} pointerEvents="none" />
                           <rect x={bd.x + bd.w / 2 - 48} y={bd.y + 5} width={96} height={13} rx={6.5} fill="#1f2937" pointerEvents="none" />
                           <text x={bd.x + bd.w / 2} y={bd.y + 14.5} fontSize={6.5} fontWeight={800} fill="#94a3b8" textAnchor="middle" letterSpacing={0.4} pointerEvents="none">PIGTAILS (FUSÕES)</text>
-                          <rect x={bd.x} y={bd.y} width={bd.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, "bandDio")}>{!somenteVer && <title>Arraste pelo título para mover a bandeja</title>}</rect>
+                          <rect x={bd.x} y={bd.y} width={bd.w} height={24} rx={10} fill="transparent" {...arrastavel(cx.chave, "bandDio")}>{!somenteVer && <title>Arraste para mover a bandeja</title>}</rect>
                         </g>
                       );
                     })()}
@@ -1398,7 +1398,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                                 onPointerMove={podeMover ? (e) => { if (arrSlot?.id === l.id) setArrSlot(e.buttons & 1 ? { ...arrSlot, dy: (e.clientY - arrSlot.y0) / zoom } : null); } : undefined}
                                 onPointerCancel={podeMover ? () => setArrSlot(null) : undefined}
                                 onPointerUp={podeMover ? () => { if (arrSlot?.id === l.id) { moverFusao(cx.chave, l.id, Math.round(slot! + arrSlot.dy / SLOT), ehEnt); setArrSlot(null); } } : undefined}>
-                                <title>{`${l.tipo === "perna" ? "Fusão da perna" : ehEnt ? "Fusão da entrada do splitter" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para cima ou para baixo" : ""}`}</title>
+                                <title>{`${l.tipo === "perna" ? "Fusão da perna" : ehEnt ? "Fusão da entrada do splitter" : "Fusão"}${acesa ? " com luz" : ""}${slot !== undefined ? ` · slot ${slot + 1}` : ""}${podeMover ? " · arraste para mover" : ""}`}</title>
                                 {podeMover && <rect x={mc[0] - 14} y={mc[1] - 8} width={28} height={16} fill="transparent" />}
                                 {acesa && <rect x={mc[0] - 9} y={mc[1] - 4.5} width={18} height={9} rx={4.5} fill="none" stroke={cor} strokeWidth={1.4} className="fh-anel" />}
                                 <rect x={mc[0] - 8} y={mc[1] - 3.5} width={16} height={7} rx={3.5} fill="#e2e8f0" stroke="#0b0d10" strokeWidth={0.8} />
@@ -1426,7 +1426,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                             return (
                               <g key={g}>
                                 <g className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setBandejasAbertas((x) => { const n = new Set(x); const k = `${cx.chave}|${g}`; if (n.has(k)) n.delete(k); else n.add(k); return n; }); }}>
-                                  <title>{`Bandeja ${g + 1}: adaptadores ${de} a ${ate} · ${fundidos.length} fundido(s)${acesos ? ` · ${acesos} com luz` : ""} · clique para ${aberta ? "fechar" : "abrir"}`}</title>
+                                  <title>{`Bandeja ${g + 1} · adapt. ${de}–${ate} · ${fundidos.length} fundido(s)${acesos ? ` · ${acesos} com luz` : ""}`}</title>
                                   <rect x={bd.x + 8} y={gy - 10} width={bd.w - 16} height={20} rx={5} fill={acesos ? "#0e3a44" : "#161c25"} stroke={acesos ? "#22d3ee" : "#2b3442"} strokeWidth={0.9} />
                                   <text x={bd.x + 14} y={gy + 3} fontSize={7.5} fontWeight={800} fill="#cbd5e1">{aberta ? "▾" : "▸"} Bandeja {g + 1}</text>
                                   <text x={bd.x + bd.w - 12} y={gy + 3} fontSize={7} fontWeight={700} fill={fundidos.length === ate - de + 1 ? "#86efac" : "#94a3b8"} textAnchor="end">{acesos > 0 && <tspan fill="#67e8f9">{`${acesos} com luz · `}</tspan>}{fundidos.length}/{ate - de + 1}</text>
@@ -1536,7 +1536,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                                 const de = cordaoNoAdaptador(cx.chave, n);
                                 const vem = de && modelos.get(cx.chave)?.cabos.find((x) => x.lado === "chega" && x.chave === chaveCabo(de.cabo));
                                 const v = de ? potChega.get(cx.chave)?.get(`${chaveCabo(de.cabo)}|${de.fibra}`) : undefined;
-                                return `Adaptador ${n}${usado ? " · em uso" : " · livre"}${vem?.outraChave ? ` · cordão de ${infoDe.get(vem.outraChave)?.nome ?? "OLT"}` : ""}${v !== undefined ? ` · ${dbm(v)} dBm` : ""}`;
+                                return `Adaptador ${n} · ${vem?.outraChave ? `cordão ${cortar(infoDe.get(vem.outraChave)?.nome ?? "OLT", 20)}` : usado ? "em uso" : "livre"}${v !== undefined ? ` · ${dbm(v)} dBm` : ""}`;
                               })()}</title>
                               {(() => {
                                 const de = cordaoNoAdaptador(cx.chave, n);
@@ -1547,7 +1547,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                                     {luz && <rect x={pp[0] - 10} y={pp[1] - 9} width={20} height={18} rx={4} fill="none" stroke="#22d3ee" strokeWidth={1.6} className="fh-anel" />}
                                     <rect x={pp[0] - 9} y={pp[1] - 8} width={18} height={16} rx={3} fill={luz ? "#0e7490" : usado ? "#1e3a8a" : "#1f2937"} stroke={luz ? "#67e8f9" : usado ? "#60a5fa" : "#374151"} />
                                     <circle cx={pp[0]} cy={pp[1] - 1} r={4.2} fill={luz ? "#a5f3fc" : usado ? "#3b82f6" : "#0b1220"} stroke="#0b0d10" strokeWidth={0.6} />
-                                    {fundida && <rect x={pp[0] - 6} y={pp[1] + 4.5} width={12} height={2.6} rx={1.3} fill={corFibra(fundida.fibra, fundida.cabo).hex}><title>{`Fundido na fibra ${fundida.fibra} do ${semCodigo(fundida.cabo)}`}</title></rect>}
+                                    {fundida && <rect x={pp[0] - 6} y={pp[1] + 4.5} width={12} height={2.6} rx={1.3} fill={corFibra(fundida.fibra, fundida.cabo).hex}><title>{`Fundido: F${fundida.fibra} · ${cortar(semCodigo(fundida.cabo), 30)}`}</title></rect>}
                                   </g>
                                 );
                               })()}
@@ -1611,7 +1611,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           <rect x={x} y={y} width={w} height={SH - 6} rx={9} fill={splSel?.chave === cx.chave && splSel.id === s.id ? "#a16207" : tm.cabeca}
                             {...arrastavel(cx.chave, idSpl)}
                             onClick={(e) => { if (modo !== "editar" || moveu.current) return; e.stopPropagation(); setSplSel({ chave: cx.chave, id: s.id }); setSelLig(null); setSel(null); }}>
-                            <title>{modo === "editar" ? "Arraste para mover · clique para ver ou remover este splitter" : "Arraste para mover"}</title>
+                            <title>{modo === "editar" ? "Arraste para mover · clique para ver" : "Arraste para mover"}</title>
                           </rect>
                           <text x={x + 8} y={y + 15.5} fontSize={10} fontWeight={800} fill={tm.texto} pointerEvents="none">S{idx} · {s.relacao}</text>
                           <rect x={x + w - 64} y={y + 5} width={58} height={14} rx={7} fill="#0b0d10" opacity={0.55} pointerEvents="none" />
@@ -1729,7 +1729,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                             // cordão: a ponta é a porta PON (OLT) ou o adaptador (DIO), que ficam embaixo da linha
                             void clicarPonto(perto.chave, ancoras.get(`${perto.chave}#${idPonto(perto.p)}`) ?? perto.p);
                           }}>
-                          <title>{`${cf.rotulo} ${cf.nome.toLowerCase()} · ${semCodigo(b.c.nome)}${semSinal(f) ? " · sem sinal: nada ligado nela na caixa de onde sai" : ""}${modo === "editar" ? " · clique para escolher esta fibra na ponta mais perto" : " · clique para traçar"}`}</title>
+                          <title>{`${cf.rotulo} ${cf.nome.toLowerCase()} · ${cortar(semCodigo(b.c.nome), 30)}${semSinal(f) ? " · sem sinal" : ""}`}</title>
                           <path d={d} fill="none" stroke="transparent" strokeWidth={10} />
                           {tr && <path d={d} fill="none" stroke={LAR} strokeWidth={5} opacity={0.85} strokeLinecap="round" />}
                           {semSinal(f) ? (
@@ -1800,7 +1800,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           <rect x={ehE ? x + 5 : x + BW - 10} y={yy - RC / 2 + 2} width={5} height={RC - 4} rx={2.5} fill={cf.corTubo?.hex ?? "#64748b"} pointerEvents="none" />
                           <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill={cf.hex} stroke={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? "#38bdf8" : "#0b0d10"} strokeWidth={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? 1.6 : 0.6}
                             className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f }); setObsFibra(marcaDe(c.nome, f)?.descricao ?? ""); }}>
-                            <title>Marcar esta fibra: defeito, reserva ou observação</title>
+                            <title>Marcar defeito, reserva ou obs.</title>
                           </rect>
                           {marcaDe(c.nome, f)?.status === "rompida" && <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill="url(#uf-defeito)" pointerEvents="none" />}
                           <text x={ehE ? x + 32 : x + BW - 32} y={yy + 3} fontSize={7.5} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.hex)} pointerEvents="none">{`F${String(f).padStart(2, "0")}`}</text>
