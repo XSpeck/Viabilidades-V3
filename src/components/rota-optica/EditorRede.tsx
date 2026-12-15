@@ -767,6 +767,11 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     : [];
 
   const pons = (chave: string) => [...(sinal.caixas.get(chave) ?? [])];
+  /** PONs resumidas; na própria OLT sem repetir o nome dela ("40 PONs (…)" em vez de "OLT2_DC · 40 PONs (…)") */
+  const ponsSemOlt = (e: CaixaRede) => {
+    const r = resumoPons(pons(e.chave));
+    return e.tipo === "olt" && r.startsWith(`${e.nome} · `) ? r.slice(e.nome.length + 3) : r;
+  };
   /** dBm que chega em cada elemento (o melhor, se chega por mais de um caminho) */
   const potDe = new Map<string, number>();
   for (const r of sinal.rotas) r.elementos.forEach((e, k) => {
@@ -994,7 +999,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             <Tooltip direction="top" offset={[0, -14]}>
               <b>{nomeCurto(e.nome, 32)}</b> · {e.tipo === "olt" && diosDa(e.chave).length ? `OLT + ${diosDa(e.chave).length} DIO` : TIPO_ELEMENTO_LABEL[e.tipo!]}{e.situacao === "projeto" ? " · projeto" : ""}
               <br />
-              {pons(e.chave).length ? `${resumoPons(pons(e.chave))} · ${formatDbm(potDe.get(e.chave))}` : "sem sinal"}
+              {pons(e.chave).length ? `${ponsSemOlt(e)} · ${formatDbm(potDe.get(e.chave))}` : "sem sinal"}
               {ferr === "cabo" ? <><br />clique para o cabo passar aqui</> : null}
             </Tooltip>
           </Marker>
@@ -1322,7 +1327,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             {pons(elSel.chave).length ? (
               <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-white shadow-inner" style={{ background: `linear-gradient(135deg, ${COR_NIVEL[nivelPotencia(potDe.get(elSel.chave))]}, #0f172a)` }}>
                 <Activity className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate font-semibold" title={pons(elSel.chave).join(", ")}>{resumoPons(pons(elSel.chave))}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold" title={pons(elSel.chave).join(", ")}>{ponsSemOlt(elSel)}</span>
                 <span className="text-sm font-bold tabular-nums">{formatDbm(potDe.get(elSel.chave))}</span>
               </div>
             ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem sinal: ligue uma fibra até aqui no Unifilar.</p>}
