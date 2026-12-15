@@ -73,6 +73,17 @@ export function semCodigo(nome: string): string {
   return nome.replace(/\s*\[CB-\d{6}\]\s*$/, "").trim();
 }
 
+/**
+ * Rótulo curto do cabo com o código NA FRENTE (é por ele que se acha o cabo na caixa):
+ * "CB-000123 · 72 FO ASO · DIO → H…". Sem código, só o nome cortado.
+ */
+export function rotuloCabo(nome: string, n = 30): string {
+  const cod = codigoDoCabo(nome);
+  const resto = semCodigo(nome);
+  const curto = resto.length > n ? `${resto.slice(0, Math.max(1, n - 1))}…` : resto;
+  return cod && resto !== cod ? `${cod} · ${curto}` : cod ?? curto;
+}
+
 /** Nome com o código no fim */
 export function comCodigo(rotulo: string, codigo: string): string {
   return `${semCodigo(rotulo)} [${codigo}]`;

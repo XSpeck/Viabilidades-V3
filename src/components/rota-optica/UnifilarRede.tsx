@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut, HardHat } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
-import { chaveCabo, codigoDoCabo, semCodigo } from "@/lib/cabosRede";
+import { chaveCabo, codigoDoCabo, rotuloCabo, semCodigo } from "@/lib/cabosRede";
 import { idCaixa, portasPara, registroCaixa, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
 import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
 import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
@@ -1547,7 +1547,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                                     {luz && <rect x={pp[0] - 10} y={pp[1] - 9} width={20} height={18} rx={4} fill="none" stroke="#22d3ee" strokeWidth={1.6} className="fh-anel" />}
                                     <rect x={pp[0] - 9} y={pp[1] - 8} width={18} height={16} rx={3} fill={luz ? "#0e7490" : usado ? "#1e3a8a" : "#1f2937"} stroke={luz ? "#67e8f9" : usado ? "#60a5fa" : "#374151"} />
                                     <circle cx={pp[0]} cy={pp[1] - 1} r={4.2} fill={luz ? "#a5f3fc" : usado ? "#3b82f6" : "#0b1220"} stroke="#0b0d10" strokeWidth={0.6} />
-                                    {fundida && <rect x={pp[0] - 6} y={pp[1] + 4.5} width={12} height={2.6} rx={1.3} fill={corFibra(fundida.fibra, fundida.cabo).hex}><title>{`Fundido: F${fundida.fibra} · ${cortar(semCodigo(fundida.cabo), 30)}`}</title></rect>}
+                                    {fundida && <rect x={pp[0] - 6} y={pp[1] + 4.5} width={12} height={2.6} rx={1.3} fill={corFibra(fundida.fibra, fundida.cabo).hex}><title>{`Fundido: F${fundida.fibra} · ${rotuloCabo(fundida.cabo, 24)}`}</title></rect>}
                                   </g>
                                 );
                               })()}
@@ -1725,11 +1725,11 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                             const perto = e.clientX < r.left + r.width / 2
                               ? { chave: b.chave, p: { k: "fibra" as const, lado: "sai" as const, cabo: b.c.nome, fibra: f } }
                               : { chave: dest.chave, p: { k: "fibra" as const, lado: "chega" as const, cabo: dest.c.nome, fibra: f } };
-                            if (modo === "clientes") { setErro(`${cf.rotulo} do cabo ${curto(semCodigo(b.c.nome), 30)}. Clientes se marcam nas portas dos splitters.`); return; }
+                            if (modo === "clientes") { setErro(`${cf.rotulo} do cabo ${rotuloCabo(b.c.nome, 26)}. Clientes se marcam nas portas dos splitters.`); return; }
                             // cordão: a ponta é a porta PON (OLT) ou o adaptador (DIO), que ficam embaixo da linha
                             void clicarPonto(perto.chave, ancoras.get(`${perto.chave}#${idPonto(perto.p)}`) ?? perto.p);
                           }}>
-                          <title>{`${cf.rotulo} ${cf.nome.toLowerCase()} · ${cortar(semCodigo(b.c.nome), 30)}${semSinal(f) ? " · sem sinal" : ""}`}</title>
+                          <title>{`${cf.rotulo} ${cf.nome.toLowerCase()} · ${rotuloCabo(b.c.nome, 24)}${semSinal(f) ? " · sem sinal" : ""}`}</title>
                           <path d={d} fill="none" stroke="transparent" strokeWidth={10} />
                           {tr && <path d={d} fill="none" stroke={LAR} strokeWidth={5} opacity={0.85} strokeLinecap="round" />}
                           {semSinal(f) ? (
@@ -1760,7 +1760,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                 return (
                   <g key={`${chave}${c.id}`}>
                     <rect x={x} y={y} width={BW} height={h} rx={8} fill="url(#uf-cabo)" stroke={c.sinal.size ? (ehE ? "#047857" : "#1d4ed8") : "#3b4048"} strokeWidth={1.1} {...arrastavel(chave, idBloco)} />
-                    <rect x={x} y={y} width={BW} height={HEAD_CABO - 6} rx={8} fill="#0b0d10" {...arrastavel(chave, idBloco)}><title>{`${semCodigo(c.nome)} · arraste para mover`}</title></rect>
+                    <rect x={x} y={y} width={BW} height={HEAD_CABO - 6} rx={8} fill="#0b0d10" {...arrastavel(chave, idBloco)}><title>{`${rotuloCabo(c.nome, 60)} · arraste para mover`}</title></rect>
                     <rect x={x} y={y + HEAD_CABO - 9} width={BW} height={3} fill={ehE ? "#10b981" : "#3b82f6"} opacity={0.55} pointerEvents="none" />
                     <text x={x + 7} y={y + 12} fontSize={7.5} className={viz && !aberta ? "cursor-pointer" : undefined}
                       onClick={(e) => { e.stopPropagation(); abrirVizinha(chave, c); }}>
@@ -1915,7 +1915,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                 <div className="mb-3 space-y-2 rounded-xl border border-slate-700 bg-[#15181d] p-2.5">
                   <div className="flex items-center gap-2">
                     <span className="rounded px-1.5 py-0.5 text-[10px] font-black" style={{ background: cf.hex, color: textoSobre(cf.hex) }}>F{String(marcaFibra.fibra).padStart(2, "0")}</span>
-                    <span className="min-w-0 flex-1 truncate text-slate-300">{semCodigo(marcaFibra.cabo)}</span>
+                    <span className="min-w-0 flex-1 truncate text-slate-300" title={marcaFibra.cabo}>{rotuloCabo(marcaFibra.cabo, 40)}</span>
                     <button type="button" onClick={() => setMarcaFibra(null)} className="text-slate-500 hover:text-slate-200"><X className="h-3.5 w-3.5" /></button>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1978,7 +1978,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-slate-700 p-2">
                   <p className="font-semibold">S{idx} · {sp.relacao} · {cortar(infoDe.get(splSel.chave)?.nome ?? "", 22)}</p>
-                  <p className="text-slate-400">{sp.entrada.fibra ? `Entrada: ${curto(semCodigo(sp.entrada.fibra.cabo), 22)} F${String(sp.entrada.fibra.fibra).padStart(2, "0")}` : sp.entrada.splitter ? "Entrada: porta de outro splitter (2º nível)" : "Sem entrada"}</p>
+                  <p className="text-slate-400">{sp.entrada.fibra ? `Entrada: ${rotuloCabo(sp.entrada.fibra.cabo, 18)} F${String(sp.entrada.fibra.fibra).padStart(2, "0")}` : sp.entrada.splitter ? "Entrada: porta de outro splitter (2º nível)" : "Sem entrada"}</p>
                   {comCliente > 0 && <p className="text-amber-300">{comCliente} porta{comCliente !== 1 ? "s" : ""} com cliente: tirar o splitter solta esses clientes.</p>}
                   {alimenta.length > 0
                     ? <p className="text-amber-300">Alimenta {alimenta.length} splitter{alimenta.length !== 1 ? "s" : ""} de 2º nível: tire esses antes.</p>
@@ -2113,7 +2113,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <li key={i}>
                         {i > 0 && p.cabo && (
                           <p className="ml-3 flex items-center gap-1 border-l-2 border-orange-500 py-0.5 pl-3 text-[10px] text-slate-400">
-                            {cf && <span className="inline-block h-2 w-2 rounded-full" style={{ background: cf.hex }} />}{curto(semCodigo(p.cabo), 26)}{cf ? ` · ${cf.rotulo}` : ""}
+                            {cf && <span className="inline-block h-2 w-2 rounded-full" style={{ background: cf.hex }} />}{rotuloCabo(p.cabo, 20)}{cf ? ` · ${cf.rotulo}` : ""}
                           </p>
                         )}
                         <button type="button" disabled={!infoDe.has(p.chave)} onClick={() => irParaCaixa(p.chave)} title="Ir até esta caixa"

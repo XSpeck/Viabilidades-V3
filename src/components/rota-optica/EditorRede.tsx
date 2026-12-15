@@ -16,7 +16,7 @@ import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaClient
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { iconeSvg } from "./IconesRede";
-import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
+import { chaveCabo, comCodigo, excluirCabo, rotuloCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
 import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede, type SituacaoRede } from "@/lib/caixasRede";
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import { excluirPredio } from "@/lib/prediosRede";
@@ -619,7 +619,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   /** Uma caixa que já existe passa a ficar no meio de um cabo que corre perto dela (o cabo entra e sai; a caixa não se mexe) */
   async function passarCabo(c: CaboRede, t: number, e: CaixaRede) {
     if (e.lat === undefined || e.lon === undefined) return;
-    if (!(await confirmar(`Passar o cabo ${nomeCurto(c.nome, 40)} pela ${e.nome}? O trecho se divide em dois, a caixa fica onde está e todas as fibras passam direto (o que ligar nela, é no Unifilar).`, { ok: "Passar por aqui" }))) return;
+    if (!(await confirmar(`Passar o cabo ${rotuloCabo(c.nome, 34)} pela ${e.nome}? O trecho se divide em dois, a caixa fica onde está e todas as fibras passam direto (o que ligar nela, é no Unifilar).`, { ok: "Passar por aqui" }))) return;
     setGravando(true);
     try {
       const m = new Map(elDeDesenho); m.set(e.chave, e);
@@ -677,7 +677,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     const cordoes = cabos.filter((c) => (c.capacidade ?? 0) <= 1 && c.caminho?.length === 2 && c.caminho.includes(e.chave) && daEstacao(c.caminho[0]) && daEstacao(c.caminho[1]));
     const junto = new Set([...internos, ...cordoes].map((c) => c.chave));
     const usado = cabos.filter((c) => c.caminho?.includes(e.chave) && !junto.has(c.chave));
-    if (usado.length) { setErro(`Antes, apague ou mude os cabos que passam por ela: ${usado.map((c) => nomeCurto(c.nome, 30)).join(", ")}.`); return; }
+    if (usado.length) { setErro(`Antes, apague ou mude os cabos que passam por ela: ${usado.map((c) => rotuloCabo(c.nome, 24)).join(", ")}.`); return; }
     const extra = [
       cdois.length ? `${cdois.length} CDOI(s) com os clientes delas` : "",
       internos.length ? `${internos.length} cabo(s) interno(s)` : "",
@@ -706,7 +706,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   }
 
   async function apagarCabo(c: CaboRede) {
-    if (!(await confirmar(`Apagar o cabo ${nomeCurto(c.nome, 40)}? O que estiver ligado nele, nas caixas por onde passa, é desligado.`, { ok: "Apagar", perigo: true }))) return;
+    if (!(await confirmar(`Apagar o cabo ${rotuloCabo(c.nome, 34)}? O que estiver ligado nele, nas caixas por onde passa, é desligado.`, { ok: "Apagar", perigo: true }))) return;
     setGravando(true);
     try {
       for (const k of c.caminho ?? []) {
@@ -856,7 +856,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       if (!norm(c.nome).includes(t)) continue;
       const linha = tracadoDoTrecho(c, 0, elDeDesenho);
       const meio = linha[Math.floor(linha.length / 2)];
-      out.push({ k: "cabo", id: c.chave, nome: nomeCurto(c.nome, 40), p: meio ?? null,
+      out.push({ k: "cabo", id: c.chave, nome: rotuloCabo(c.nome, 30), p: meio ?? null,
         sub: `${c.caminho!.map((k) => elDe.get(k)?.nome ?? "?").join(" → ")}` });
     }
     return out.slice(0, 12);
@@ -951,7 +951,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || caiu || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
                 eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarNoCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
                 <Tooltip sticky>
-                  <b>{nomeCurto(c.nome, 36)}</b>{projeto ? " · PROJETO" : ""}
+                  <b>{rotuloCabo(c.nome, 30)}</b>{projeto ? " · PROJETO" : ""}
                   <br />
                   {aceso ? `${fs.length} fibra${fs.length > 1 ? "s" : ""} com sinal · ${pots.length > 1 && Math.max(...pots) !== piorPot ? `${formatDbm(piorPot)} a ${formatDbm(Math.max(...pots))}` : formatDbm(piorPot)}` : "sem sinal"}
                   {c.trechos?.[t]?.metros ? ` · ${formatMetros(c.trechos[t].metros!)}` : ""}
@@ -1058,7 +1058,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             <button key={c.chave} type="button" onClick={() => clicarCabo(c, t, escolhaCabo.p)}
               className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-indigo-50">
               <span className="inline-block h-1.5 w-5 shrink-0 rounded-full" style={{ background: corPorFibras ? corCapacidade(c.capacidade) : "#64748b" }} />
-              <span className="min-w-0 flex-1 truncate font-semibold text-slate-800" title={c.nome}>{nomeCurto(c.nome, 40)}</span>
+              <span className="min-w-0 flex-1 truncate font-semibold text-slate-800" title={c.nome}>{rotuloCabo(c.nome, 26)}</span>
               {c.situacao === "projeto" && <span className="shrink-0 rounded bg-amber-500 px-1 text-[9px] font-black text-white">P</span>}
             </button>
           ))}
@@ -1458,7 +1458,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                   <p className="text-[11px]">O cabo de rede sai do DIO; na OLT só entra o cordão de cada PON. Passe {errados.length > 1 ? "cada cabo" : "o cabo"} para um DIO da estação: o traçado fica igual e as fibras saem fundidas 1:1 nos adaptadores.</p>
                   {errados.map((c) => (
                     <div key={c.chave} className="flex flex-wrap items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{nomeCurto(c.nome, 34)}</span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={c.nome}>{rotuloCabo(c.nome, 26)}</span>
                       {ds.map((d) => <button key={d.chave} type="button" disabled={gravando} onClick={() => void passarCaboParaDio(c, elSel, d.chave)} className="rounded-lg bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-60">Passar para o {d.nome}</button>)}
                       <button type="button" disabled={gravando} onClick={() => void passarCaboParaDio(c, elSel, "novo")} className="rounded-lg border border-amber-500 bg-white px-2 py-1 text-[11px] font-semibold text-amber-800 disabled:opacity-60">{ds.length ? "Novo DIO" : "Criar DIO e passar"}</button>
                     </div>
@@ -1504,7 +1504,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <Cable className="h-4 w-4" />
-              <b className="min-w-0 flex-1 truncate">{caboSel.nome}</b>
+              <b className="min-w-0 flex-1 truncate" title={caboSel.nome}>{rotuloCabo(caboSel.nome, 40)}</b>
               <button type="button" onClick={() => setSel(null)}><X className="h-4 w-4" /></button>
             </div>
             <select disabled={!editando} className="w-full rounded border px-2 py-1" value={caboSel.tipo_id ?? ""} onChange={(e) => void trocarTipoCabo(caboSel, e.target.value)}>
