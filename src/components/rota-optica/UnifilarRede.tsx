@@ -272,6 +272,9 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const area = useRef<HTMLDivElement>(null);
   // guarda o que está sendo feito (atualizar a página, trocar de aba e voltar: continua igual)
   const rolagem = useRef(salvo.rolagem ?? { l: 0, t: 0 });
+  // folga em volta do desenho (ver mais abaixo)
+  const [folga, setFolga] = useState({ x: 0, y: 0 });
+  const folgaRef = useRef(folga);
   useEffect(() => {
     if (somenteVer) return;
     try {
@@ -286,9 +289,28 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     if (irPara.current) return;
     const el = area.current;
     const r = salvo.rolagem;
-    if (el && r) el.scrollTo({ left: r.l, top: r.t });
+    if (el && r) el.scrollTo({ left: r.l + folgaRef.current.x, top: r.t + folgaRef.current.y });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Folga em volta do desenho (meia tela de cada lado): dá para arrastar até a caixa da ponta ficar no meio.
+  // A rolagem guardada conta a partir do desenho, sem a folga.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const medir = () => {
+      const f = { x: Math.round(el.clientWidth / 2), y: Math.round(el.clientHeight / 2) };
+      setFolga((a) => (a.x === f.x && a.y === f.y ? a : f));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const el = area.current, a = folgaRef.current;
+    folgaRef.current = folga;
+    if (el && (a.x !== folga.x || a.y !== folga.y)) el.scrollTo({ left: el.scrollLeft + folga.x - a.x, top: el.scrollTop + folga.y - a.y });
+  }, [folga]);
   // Roda do mouse = zoom (no ponto do cursor); para andar pela tela, arrastar
   const rolarPara = useRef<{ l: number; t: number } | null>(null);
   useEffect(() => {
@@ -303,7 +325,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         const z1 = +Math.max(0.4, Math.min(2.5, z0 * fator)).toFixed(3);
         if (z1 === z0) return z0;
         // o ponto embaixo do cursor fica parado
-        rolarPara.current = { l: ((el.scrollLeft + mx) / z0) * z1 - mx, t: ((el.scrollTop + my) / z0) * z1 - my };
+        const f = folgaRef.current;
+        rolarPara.current = { l: ((el.scrollLeft + mx - f.x) / z0) * z1 + f.x - mx, t: ((el.scrollTop + my - f.y) / z0) * z1 + f.y - my };
         return z1;
       });
     };
@@ -318,7 +341,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   }, [zoom]);
   const guardaRolagem = useRef<ReturnType<typeof setTimeout> | null>(null);
   function aoRolar(e: React.UIEvent<HTMLDivElement>) {
-    rolagem.current = { l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop };
+    rolagem.current = { l: e.currentTarget.scrollLeft - folgaRef.current.x, t: e.currentTarget.scrollTop - folgaRef.current.y };
     if (guardaRolagem.current) clearTimeout(guardaRolagem.current);
     guardaRolagem.current = setTimeout(() => {
       if (somenteVer) return;
@@ -1219,6 +1242,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               <p className="max-w-sm text-xs">Busque no campo &quot;Abrir caixa…&quot;. Depois clique nas fibras: a caixa do outro lado do cabo abre ao lado, uma por uma, e o caminho acende em laranja.</p>
             </div>
           ) : (
+            <div className="w-max" style={{ padding: `${folga.y}px ${folga.x}px` }}>
             <svg viewBox={`${minX} ${minY} ${W} ${H}`} width={W * zoom} height={H * zoom} className="block" role="img" aria-label="Unifilar da rede">
               <defs>
                 <linearGradient id="uf-chassi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1e293b" /><stop offset="1" stopColor="#0b1220" /></linearGradient>
@@ -1852,6 +1876,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                 );
               })}
             </svg>
+            </div>
           )}
         </div>
 
