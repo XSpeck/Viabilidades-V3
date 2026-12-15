@@ -89,6 +89,9 @@ export interface SplitterCaixa {
   slot_entrada?: number;
 }
 
+/** Implantada (já está na rua) ou projeto (só no papel). Sem o campo = implantada. */
+export type SituacaoRede = "implantada" | "projeto";
+
 export interface CaixaRede {
   id: string;
   chave: string;
@@ -101,6 +104,8 @@ export interface CaixaRede {
   lon?: number;
   /** OLT ou DIO do cadastro de equipamentos */
   equipamento_id?: string;
+  /** Rede de projeto (ainda não implantada). Sem o campo = implantada. */
+  situacao?: SituacaoRede;
   /** CDOI: o prédio onde ela fica */
   predio_id?: string;
   /** OLT: cordão de cada porta PON */
@@ -275,6 +280,7 @@ export async function listarCaixas(): Promise<CaixaRede[]> {
       lat: typeof data.lat === "number" ? data.lat : undefined,
       lon: typeof data.lon === "number" ? data.lon : undefined,
       equipamento_id: data.equipamento_id || undefined,
+      situacao: data.situacao === "projeto" ? "projeto" : undefined,
       predio_id: data.predio_id || undefined,
       cordoes: Array.isArray(data.cordoes) && data.cordoes.length ? data.cordoes : undefined,
       adaptadores: Array.isArray(data.adaptadores) && data.adaptadores.length ? data.adaptadores : undefined,
@@ -305,6 +311,7 @@ export function gravarPonta(p: PontaFibra): PontaFibra {
 /** O elemento em si (onde está, o que é, cordões e adaptadores): só os campos que vieram (merge mantém o resto) */
 function registroElemento(d: Omit<CaixaRede, "id" | "atualizado_em">) {
   return {
+    ...(d.situacao ? { situacao: d.situacao } : {}),
     ...(d.tipo ? { tipo: d.tipo } : {}),
     ...(d.codigo ? { codigo: d.codigo } : {}),
     ...(d.lat !== undefined && d.lon !== undefined ? { lat: d.lat, lon: d.lon } : {}),

@@ -17,7 +17,7 @@ import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { iconeSvg } from "./IconesRede";
 import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
-import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede } from "@/lib/caixasRede";
+import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, type CaixaRede, type SituacaoRede } from "@/lib/caixasRede";
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import { excluirPredio } from "@/lib/prediosRede";
 import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
@@ -102,9 +102,21 @@ function IrPara({ p, n, area }: { p: Pt | null; n: number; area?: Pt[] }) {
   return null;
 }
 
+/** Cor do cabo pela quantidade de fibras (botão "Fibras" do mapa). Capacidade fora da lista usa a menor de baixo. */
+export const COR_CAPACIDADE: [number, string][] = [
+  [1, "#64748b"], [2, "#92400e"], [4, "#f97316"], [6, "#a855f7"], [12, "#16a34a"], [24, "#2563eb"],
+  [36, "#0d9488"], [48, "#db2777"], [72, "#ca8a04"], [96, "#4338ca"], [144, "#0f172a"], [288, "#57534e"],
+];
+export function corCapacidade(n?: number): string {
+  if (!n) return "#94a3b8";
+  let cor = COR_CAPACIDADE[0][1];
+  for (const [c, h] of COR_CAPACIDADE) if (n >= c) cor = h;
+  return cor;
+}
+
 /** Ícone do elemento: com sinal, um pulso na cor da potência (sem o número: a caixa tem várias fibras); sem sinal, apagado */
 function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: number, nome?: string,
-  extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number } = {}) {
+  extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number; projeto?: boolean } = {}) {
   const tam = ativo ? 40 : 32;
   const corOcup = extra.ocup ? COR_OCUPACAO[faixaOcupacao(extra.ocup.u, extra.ocup.t)] : "#94a3b8";
   const cor = extra.falha ? "#dc2626" : extra.porOcupacao ? corOcup : aceso ? COR_NIVEL[nivelPotencia(pot)] : "#94a3b8";
@@ -121,14 +133,33 @@ function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: num
   const rotulo = nome
     ? `<span style="position:absolute;left:50%;top:${tam + (extra.ocup ? 15 : 2)}px;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:6px;background:rgba(15,23,42,.82);color:#f8fafc;font:600 10px/14px system-ui,sans-serif">${nome.replace(/</g, "&lt;")}</span>`
     : "";
+  // projeto (ainda não implantado): anel tracejado âmbar e um "P"
+  const projeto = extra.projeto
+    ? `<span style="position:absolute;inset:-5px;border-radius:9999px;border:2px dashed #f59e0b"></span><span title="Projeto (não implantado)" style="position:absolute;right:-7px;top:-7px;width:15px;height:15px;border-radius:9999px;background:#f59e0b;color:#fff;border:2px solid #fff;font:900 8.5px/11px system-ui,sans-serif;text-align:center">P</span>`
+    : "";
   const pulso = aceso ? `<span class="fh-pulso" style="position:absolute;inset:-6px;border-radius:9999px;border:3px solid ${cor}"></span>` : "";
   const brilho = ativo ? "filter:drop-shadow(0 0 8px #facc15) drop-shadow(0 0 2px #facc15);" : aceso ? "filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));" : "filter:grayscale(1) drop-shadow(0 1px 1px rgba(0,0,0,.25));opacity:.6;";
   return L.divIcon({
     className: "",
     iconSize: [tam, tam],
     iconAnchor: [tam / 2, tam / 2],
-    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s">${iconeSvg(tipo, tam)}</div>${alerta}${barra}${estacao}${rotulo}</div>`,
+    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s${extra.projeto ? ";opacity:.75" : ""}">${iconeSvg(tipo, tam)}</div>${projeto}${alerta}${barra}${estacao}${rotulo}</div>`,
   });
+}
+
+/** Implantada (já na rua) ou projeto (ainda no papel) */
+function SeletorSituacao({ valor, disabled, onTrocar }: { valor?: SituacaoRede; disabled: boolean; onTrocar: (v: SituacaoRede) => void }) {
+  const atual = valor ?? "implantada";
+  return (
+    <div className="flex items-center gap-1" title={disabled ? "Mude em Editar" : "Rede já na rua ou ainda de projeto"}>
+      {(["implantada", "projeto"] as const).map((k) => (
+        <button key={k} type="button" disabled={disabled} onClick={() => onTrocar(k)}
+          className={`flex-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${atual === k ? (k === "projeto" ? "border-amber-500 bg-amber-500 text-white" : "border-emerald-600 bg-emerald-600 text-white") : "border-slate-200 text-slate-600 enabled:hover:bg-slate-100"} disabled:cursor-default ${disabled && atual !== k ? "opacity-50" : ""}`}>
+          {k === "implantada" ? "Implantada" : "Projeto"}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** Animações do mapa (luz correndo no cabo, pulso das caixas acesas, painel entrando) */
@@ -192,6 +223,12 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [escolhaDio, setEscolhaDio] = useState<string | null>(null);
   /** Mostrar o nome de cada elemento embaixo do ícone */
   const [nomes, setNomes] = useState(false);
+  /** Cor do cabo: pela quantidade de fibras (padrão) ou pelo nível do sinal */
+  const [corPorFibras, setCorPorFibras] = useState(() => typeof window === "undefined" || window.localStorage.getItem("fh_mapa_cor_cabo") !== "sinal");
+  useEffect(() => { try { window.localStorage.setItem("fh_mapa_cor_cabo", corPorFibras ? "fibras" : "sinal"); } catch { /* sem guardar */ } }, [corPorFibras]);
+  /** Mostrar a rede implantada e a de projeto */
+  const [verSituacao, setVerSituacao] = useState({ implantada: true, projeto: true });
+  const situacaoVisivel = (x?: { situacao?: string }) => (x?.situacao === "projeto" ? verSituacao.projeto : verSituacao.implantada);
   const [modoAnim] = useModoAnimacao();
   /** Simulador: o trecho de cabo que rompeu (e onde) */
   const [rompido, setRompido] = useState<{ chave: string; nome: string; t: number; p: Pt } | null>(null);
@@ -684,6 +721,20 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     }
   }
 
+  /** Implantada ou projeto: vai para o banco na hora (como o nome) */
+  async function trocarSituacao(alvo: { k: "el"; c: CaixaRede } | { k: "cabo"; c: CaboRede }, v: SituacaoRede) {
+    if ((alvo.c.situacao ?? "implantada") === v) return;
+    setGravando(true);
+    try {
+      if (alvo.k === "el") onCaixa(await salvarCaixa({ ...alvo.c, situacao: v, atualizado_por: usuario }));
+      else onCabo(await salvarCabo({ ...alvo.c, situacao: v, atualizado_por: usuario }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gravar a situação.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
   async function trocarTipoCabo(c: CaboRede, id: string) {
     const t = tiposCabo.find((x) => x.id === id);
     if (!t?.capacidade) return;
@@ -703,7 +754,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       const volta = fs.some((f) => sinal.entradas.has(`${c.caminho![t]}#f:${k}|${f}|seg`));
       return { c, t, linha: volta ? [...linha].reverse() : linha, fs };
     }),
-  ).filter((x) => x.linha.length >= 2 && !x.c.caminho!.some((k) => elDe.get(k)?.predio_id)
+  ).filter((x) => x.linha.length >= 2 && (caboSel?.chave === x.c.chave || situacaoVisivel(x.c)) && !x.c.caminho!.some((k) => elDe.get(k)?.predio_id)
     && !(estacaoDe.get(x.c.caminho![x.t + 1]) === x.c.caminho![x.t] || estacaoDe.get(x.c.caminho![x.t]) === x.c.caminho![x.t + 1]));
   const desenhoLinha: [number, number][] = desenho?.caminho.length
     ? [
@@ -838,8 +889,11 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           // As cores de cada fibra ficam no Unifilar; no mapa, listras de várias cores viravam um arco-íris.
           const pots = fs.map((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.pot).filter((v): v is number => v !== undefined);
           const piorPot = pots.length ? Math.min(...pots) : undefined;
-          const cor = caiu ? "#dc2626" : aceso ? COR_NIVEL[nivelPotencia(piorPot)] : "#94a3b8";
+          const projeto = c.situacao === "projeto";
+          const cor = caiu ? "#dc2626" : corPorFibras ? corCapacidade(c.capacidade) : aceso ? COR_NIVEL[nivelPotencia(piorPot)] : "#94a3b8";
           const grosso = Math.min(3, (c.capacidade ?? 12) / 24);
+          // tracejado: projeto sempre pontilhado; no modo "Sinal", o cabo sem luz também tracejado (como antes)
+          const traco = projeto ? "1 9" : caiu ? "10 6" : aceso || corPorFibras ? undefined : "7 7";
           if (filtroPon && !ativo && !fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon)) {
             return <Polyline key={`${c.chave}|${t}`} positions={linha} pathOptions={{ color: "#94a3b8", weight: 2, opacity: 0.35, dashArray: "3 6" }}
               eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }} />;
@@ -849,10 +903,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               {(aceso || ativo) && <Polyline positions={linha} interactive={false} pathOptions={{ color: ativo ? "#facc15" : cor, weight: 14 + grosso * 2, opacity: ativo ? 0.45 : 0.18, lineCap: "round", lineJoin: "round" }} />}
               <Polyline positions={linha} interactive={false} pathOptions={{ color: "#0f172a", weight: (aceso ? 7 : 5) + grosso, opacity: aceso ? 0.55 : 0.25, lineCap: "round", lineJoin: "round" }} />
               <Polyline positions={linha}
-                pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso, opacity: aceso || caiu ? 1 : 0.9, dashArray: aceso ? undefined : caiu ? "10 6" : "7 7", lineCap: "round", lineJoin: "round" }}
+                pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || caiu || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
                 eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
                 <Tooltip sticky>
-                  <b>{nomeCurto(c.nome, 50)}</b>
+                  <b>{nomeCurto(c.nome, 50)}</b>{projeto ? " · PROJETO" : ""}
                   <br />
                   {aceso ? `${fs.length} fibra${fs.length > 1 ? "s" : ""} com sinal · ${pots.length > 1 && Math.max(...pots) !== piorPot ? `${formatDbm(piorPot)} a ${formatDbm(Math.max(...pots))}` : formatDbm(piorPot)}` : "sem sinal"}
                   {c.trechos?.[t]?.metros ? ` · ${formatMetros(c.trechos[t].metros!)}` : ""}
@@ -929,9 +983,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         })}
         <IrPara p={voo.p} n={voo.n} area={voo.area} />
         {mira && <Marker position={[mira.p.lat, mira.p.lon]} icon={iconeMira} interactive={false} zIndexOffset={4000} key={`mira${mira.n}`} />}
-        {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
+        {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && situacaoVisivel(e) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
           <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
-              { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0 })}
+              { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0, projeto: e.situacao === "projeto" })}
             draggable={editando && ferr === "navegar" && sel?.chave === e.chave}
             eventHandlers={{
               click: (ev) => { L.DomEvent.stopPropagation(ev); clicarElemento(e); },
@@ -978,6 +1032,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${porOcupacao ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Gauge className="h-3.5 w-3.5" /> Ocupação
           </button>
+          <button type="button" onClick={() => setCorPorFibras((v) => !v)} title={corPorFibras ? "Cabos pintados pela quantidade de fibras (clique para pintar pelo sinal)" : "Cabos pintados pelo sinal (clique para pintar pela quantidade de fibras)"}
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${corPorFibras ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
+            <Cable className="h-3.5 w-3.5" /> Fibras
+          </button>
           <button type="button" onClick={() => setVerClientes((v) => !v)} title="Casas dos clientes e o drop até a CTO"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${verClientes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Home className="h-3.5 w-3.5" /> Clientes
@@ -1013,8 +1071,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           </div>
           <div className="relative">
             <button type="button" onClick={() => setFiltrosAbertos((v) => !v)} title="Filtrar o que aparece no mapa"
-              className={`flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs font-semibold shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md ${tiposOcultos.size || filtroPon ? "bg-indigo-600 text-white" : "border border-white/60 bg-white/90 text-slate-700"}`}>
-              <Filter className="h-3.5 w-3.5" /> Filtros{tiposOcultos.size || filtroPon ? ` (${tiposOcultos.size + (filtroPon ? 1 : 0)})` : ""}
+              className={`flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs font-semibold shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md ${(tiposOcultos.size || filtroPon || !verSituacao.implantada || !verSituacao.projeto) ? "bg-indigo-600 text-white" : "border border-white/60 bg-white/90 text-slate-700"}`}>
+              <Filter className="h-3.5 w-3.5" /> Filtros{(tiposOcultos.size || filtroPon || !verSituacao.implantada || !verSituacao.projeto) ? ` (${tiposOcultos.size + (filtroPon ? 1 : 0) + (!verSituacao.implantada || !verSituacao.projeto ? 1 : 0)})` : ""}
             </button>
             {filtrosAbertos && (
               <div className="fh-entra absolute right-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
@@ -1032,6 +1090,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                       </label>
                     );
                   })}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(["implantada", "projeto"] as const).map((k) => (
+                    <label key={k} className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 ${verSituacao[k] ? "bg-slate-100" : "opacity-50"}`}>
+                      <input type="checkbox" checked={verSituacao[k]} onChange={() => setVerSituacao((v) => ({ ...v, [k]: !v[k] }))} />
+                      <span className="flex-1">{k === "implantada" ? "Implantada" : "Projeto"}</span>
+                      <span className="text-[10px] text-slate-400">{elementos.filter((e) => (e.situacao === "projeto") === (k === "projeto")).length + cabos.filter((c) => (c.situacao === "projeto") === (k === "projeto")).length}</span>
+                    </label>
+                  ))}
                 </div>
                 <label className="block space-y-0.5">
                   <span className="font-bold text-slate-500">Só a PON</span>
@@ -1218,9 +1285,18 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <div className="space-y-1.5">
             <p className="flex items-center gap-1.5 text-slate-600"><Hand className="h-3.5 w-3.5" /> Clique num elemento ou cabo para ver e mudar.</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+              {corPorFibras ? <>
+                {COR_CAPACIDADE.filter(([n]) => cabos.some((c) => c.capacidade !== undefined && corCapacidade(c.capacidade) === corCapacidade(n))).map(([n, h]) => (
+                  <span key={n} className="flex items-center gap-1"><span className="inline-block h-1.5 w-5 rounded-full" style={{ background: h }} />{n} FO</span>
+                ))}
+                <span className="flex items-center gap-1"><span className="inline-block h-1.5 w-5 rounded-full bg-slate-400" /> sem tamanho</span>
+                <span className="flex items-center gap-1"><span className="inline-block h-1.5 w-5 rounded-full bg-slate-500 [background-image:repeating-linear-gradient(90deg,#fff_0_3px,transparent_3px_7px)]" /> com sinal (a luz corre por dentro)</span>
+              </> : <>
               <span className="flex items-center gap-1"><span className="inline-block h-1.5 w-5 rounded-full bg-emerald-600" /> com sinal (a luz corre no sentido dela)</span>
               <span className="flex items-center gap-1"><span className="inline-block h-0 w-5 border-t-2 border-dashed border-slate-400" /> sem sinal</span>
               {(["otima", "boa", "limite", "abaixo"] as const).map((n) => <span key={n} className="flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: COR_NIVEL[n] }} />{n === "otima" ? "ótima" : n === "boa" ? "boa" : n === "limite" ? "no limite" : "abaixo"}</span>)}
+              </>}
+              <span className="flex items-center gap-1"><span className="inline-block h-0 w-5 border-t-[3px] border-dotted border-amber-500" /> projeto (não implantado)</span>
             </div>
           </div>
         )}
@@ -1241,6 +1317,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 · código {elSel.codigo}{editando ? " · arraste o ícone para mover" : ""}
               </p>
             ) : <p className="text-slate-500">{TIPO_ELEMENTO_LABEL[elSel.tipo ?? "outro"]} · código {elSel.codigo}{editando ? " · arraste o ícone para mover" : ""}</p>}
+            <SeletorSituacao valor={elSel.situacao} disabled={gravando || !editando} onTrocar={(v) => void trocarSituacao({ k: "el", c: elSel }, v)} />
             {pons(elSel.chave).length ? (
               <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-white shadow-inner" style={{ background: `linear-gradient(135deg, ${COR_NIVEL[nivelPotencia(potDe.get(elSel.chave))]}, #0f172a)` }}>
                 <Activity className="h-4 w-4 shrink-0" />
@@ -1371,6 +1448,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               <option value="">Tipo de cabo…</option>
               {tiposCabo.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.capacidade}F</option>)}
             </select>
+            <SeletorSituacao valor={caboSel.situacao} disabled={gravando || !editando} onTrocar={(v) => void trocarSituacao({ k: "cabo", c: caboSel }, v)} />
             <ul className="space-y-0.5">
               {caboSel.caminho!.slice(1).map((k, t) => {
                 const fs = acesas(caboSel, t);

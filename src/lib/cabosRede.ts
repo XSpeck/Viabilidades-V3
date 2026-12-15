@@ -47,6 +47,8 @@ export interface CaboRede {
   /** Só as fibras anotadas à mão (as demais seguem as rotas ou ficam livres) */
   fibras: FibraCabo[];
   obs?: string;
+  /** Rede de projeto (ainda não implantada). Sem o campo = implantado. */
+  situacao?: "implantada" | "projeto";
   atualizado_por?: string;
   atualizado_em?: string;
 }
@@ -169,6 +171,7 @@ export async function listarCabos(): Promise<CaboRede[]> {
       caminho: Array.isArray(data.caminho) && data.caminho.length >= 2 ? data.caminho : undefined,
       trechos: Array.isArray(data.trechos) && data.trechos.length ? data.trechos : undefined,
       obs: data.obs || undefined,
+      situacao: data.situacao === "projeto" ? "projeto" : undefined,
       atualizado_por: data.atualizado_por,
       atualizado_em: isoDe(data.atualizado_em),
     } as CaboRede;
@@ -193,6 +196,7 @@ export async function salvarCabo(dados: Omit<CaboRede, "id" | "atualizado_em">):
     atualizado_por: dados.atualizado_por ?? "",
     // rede livre: só vai quando a tela mexe nisso (merge mantém o que já estava)
     ...(dados.caminho ? { caminho: dados.caminho } : {}),
+    ...(dados.situacao ? { situacao: dados.situacao } : {}),
     ...(dados.trechos ? { trechos: dados.trechos.map(gravarTrecho) } : {}),
   };
   await setDoc(doc(db, COLECAO, id), { ...registro, atualizado_em: serverTimestamp() }, { merge: true });
