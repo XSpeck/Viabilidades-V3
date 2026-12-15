@@ -457,7 +457,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       const codigo = novo.codigo.trim();
       const cx = await salvarCaixa({
         chave: `PT:${codigo.toUpperCase()}`, nome: novo.nome.trim(), tipo: novo.tipo, codigo, lat: novo.p.lat, lon: novo.p.lon,
-        ...(novo.equip ? { equipamento_id: novo.equip } : {}), portas: [], atualizado_por: usuario,
+        ...(novo.equip ? { equipamento_id: novo.equip } : {}), portas: [], situacao: "projeto", atualizado_por: usuario,
       });
       onCaixa(cx);
       // Estação: a OLT já nasce com o DIO 01 ao lado (o cabo de rede sai dele)
@@ -465,7 +465,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         const cod = proximoCodigoElemento([...caixas.map((c) => c.codigo), codigo]);
         onCaixa(await salvarCaixa({
           chave: `PT:${cod}`, nome: "DIO 01", tipo: "dio", codigo: cod, lat: novo.p.lat, lon: novo.p.lon,
-          ...(novo.equipDio ? { equipamento_id: novo.equipDio } : {}), portas: [], atualizado_por: usuario,
+          ...(novo.equipDio ? { equipamento_id: novo.equipDio } : {}), portas: [], situacao: "projeto", atualizado_por: usuario,
         }));
       }
       if (novo.noCabo) {
@@ -496,7 +496,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       const nome = comCodigo(`${String(tipo.capacidade).padStart(2, "0")} FO · ${nomeCurto(a.nome, 30)} → ${nomeCurto(b.nome, 30)}`, codigo);
       const pos = (k: string) => { const e = elDeDesenho.get(k); return e?.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lon: e.lon } : undefined; };
       const trechos = desenho.trechos.map((pontos, t) => ({ pontos, metros: metrosDoTrecho(pos(desenho.caminho[t]), pontos, pos(desenho.caminho[t + 1])) }));
-      const c = await salvarCabo({ chave: codigo, nome, capacidade: tipo.capacidade, tipo_id: tipo.id, fibras: [], caminho: desenho.caminho, trechos, atualizado_por: usuario });
+      const c = await salvarCabo({ chave: codigo, nome, capacidade: tipo.capacidade, tipo_id: tipo.id, fibras: [], caminho: desenho.caminho, trechos, situacao: "projeto", atualizado_por: usuario });
       onCabo(c);
       // DIO na ponta e sem outro cabo de saída: o cabo sai fundido nos adaptadores (adaptador N → fibra N)
       for (const k of [desenho.caminho[0], desenho.caminho.at(-1)!]) {
@@ -1182,6 +1182,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <div className="space-y-1.5">
             <p className="font-semibold">{novo.tipo === "olt" ? "Nova Estação (OLT + DIO 01)" : `Nova ${TIPO_ELEMENTO_LABEL[novo.tipo]}`}{novo.noCabo ? " (em cima do cabo)" : ""}</p>
             <input className="w-full rounded border px-2 py-1" value={novo.nome} onChange={(e) => setNovo({ ...novo, nome: e.target.value })} placeholder="Nome" autoFocus />
+            <p className="text-[11px] text-amber-700">Nasce como <b>Projeto</b>; depois de instalado, marque &quot;Implantada&quot;.</p>
             <input className="w-full rounded border px-2 py-1" value={novo.codigo} onChange={(e) => setNovo({ ...novo, codigo: e.target.value })} placeholder="Código" />
             {(novo.tipo === "olt" || novo.tipo === "dio") && (
               <select className="w-full rounded border px-2 py-1" value={novo.equip} onChange={(e) => setNovo({ ...novo, equip: e.target.value })}>
