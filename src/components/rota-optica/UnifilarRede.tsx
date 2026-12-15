@@ -311,6 +311,14 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     folgaRef.current = folga;
     if (el && (a.x !== folga.x || a.y !== folga.y)) el.scrollTo({ left: el.scrollLeft + folga.x - a.x, top: el.scrollTop + folga.y - a.y });
   }, [folga]);
+  // A primeira caixa aberta começa no canto do desenho, não no meio da folga vazia
+  const temDesenho = abertas.length > 0;
+  const tinhaDesenho = useRef(temDesenho);
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (temDesenho && !tinhaDesenho.current && el) el.scrollTo({ left: folga.x, top: folga.y });
+    tinhaDesenho.current = temDesenho;
+  }, [temDesenho, folga]);
   // Roda do mouse = zoom (no ponto do cursor); para andar pela tela, arrastar
   const rolarPara = useRef<{ l: number; t: number } | null>(null);
   useEffect(() => {
