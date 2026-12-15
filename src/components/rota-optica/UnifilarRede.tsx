@@ -19,7 +19,7 @@ import {
   type CaboUni, type ModeloUnifilar, type PontoUni,
 } from "@/lib/unifilar";
 import { IconeElemento, iconeSvg } from "./IconesRede";
-import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
+import { cortar, dbmCurto, nomeCurto } from "@/lib/textoCompleto";
 import { CALCULO_PADRAO } from "@/lib/rotaOptica";
 import { potenciaPortasFinais } from "@/lib/potenciaCaixa";
 import { COR_NIVEL, nivelPotencia } from "@/lib/analiseRede";
@@ -902,7 +902,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
       return;
     }
     if (sel.chave !== chave) {
-      setErro(`As ligações são feitas dentro de uma mesma caixa. Agora o ponto escolhido é desta (${curto(infoDe.get(chave)?.nome ?? "", 30)}): clique no destino com anel verde.`);
+      setErro(`As ligações são feitas dentro de uma mesma caixa. Agora o ponto escolhido é desta (${cortar(infoDe.get(chave)?.nome ?? "", 30)}): clique no destino com anel verde.`);
       setSel({ chave, p });
       return;
     }
@@ -1221,7 +1221,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         const fracas: string[] = [];
         for (const k of abertas) {
           const pp = potPortas(k, edDe(k).splitters);
-          for (const [id, v] of pp) if (v < -27) fracas.push(`${curto(infoDe.get(k)?.nome ?? k, 22)} porta ${id.split("|")[1]}: ${dbm(v)} dBm`);
+          for (const [id, v] of pp) if (v < -27) fracas.push(`${cortar(infoDe.get(k)?.nome ?? k, 22)} porta ${id.split("|")[1]}: ${dbm(v)} dBm`);
         }
         if (!fracas.length) return null;
         return (
@@ -1283,7 +1283,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       <title>Arraste para mover a caixa</title>
                     </rect>
                     <g transform={`translate(${cx.x + 8} ${cx.y + 4})`} pointerEvents="none" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 22) }} />
-                    <text x={cx.x + 36} y={cx.y + 13} fontSize={10} fontWeight={800} fill="#fff" pointerEvents="none">{curto(info?.nome ?? cx.chave, 40)}</text>
+                    <text x={cx.x + 36} y={cx.y + 13} fontSize={10} fontWeight={800} fill="#fff" pointerEvents="none">{cortar(info?.nome ?? cx.chave, 40)}</text>
                     <text x={cx.x + 36} y={cx.y + 24} fontSize={8} fill="#f1f5f9" opacity={0.85} pointerEvents="none">{TIPO_ELEMENTO_LABEL[t]}{ehChaveRascunho(cx.chave) ? " · provisória, fora da rede" : onVerNoMapa ? (
                         <tspan pointerEvents="auto" className="cursor-pointer" fill="#fde68a" fontWeight={700} textDecoration="underline" onClick={(e) => { e.stopPropagation(); onVerNoMapa("el", cx.chave); }}>
                           <title>Ver esta caixa no Mapa da rede</title>{` · ⌖ ${cx.chave.startsWith("PT:") ? cx.chave.slice(3) : "no mapa"}`}
@@ -1955,7 +1955,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               };
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-slate-700 p-2">
-                  <p className="font-semibold">Novo splitter · {curto(infoDe.get(novoSpl)?.nome ?? "", 24)}</p>
+                  <p className="font-semibold">Novo splitter · {cortar(infoDe.get(novoSpl)?.nome ?? "", 24)}</p>
                   <p className="text-slate-400">{tipoCx === "hub" ? "HUB: o splitter principal (1º nível), cada perna sai fundida numa fibra do cabo para as CTOs." : "CTO: o splitter de atendimento, cada porta é um cliente. Se a perna vem da HUB, a entrada é a fibra que chega."}</p>
                   <div className="flex flex-wrap gap-1">
                     {opcoes.map((o) => (
@@ -1977,7 +1977,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               const comCliente = portasPara(sp.relacao, sp.portas).filter((p) => p.status === "cliente").length;
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-slate-700 p-2">
-                  <p className="font-semibold">S{idx} · {sp.relacao} · {curto(infoDe.get(splSel.chave)?.nome ?? "", 22)}</p>
+                  <p className="font-semibold">S{idx} · {sp.relacao} · {cortar(infoDe.get(splSel.chave)?.nome ?? "", 22)}</p>
                   <p className="text-slate-400">{sp.entrada.fibra ? `Entrada: ${curto(semCodigo(sp.entrada.fibra.cabo), 22)} F${String(sp.entrada.fibra.fibra).padStart(2, "0")}` : sp.entrada.splitter ? "Entrada: porta de outro splitter (2º nível)" : "Sem entrada"}</p>
                   {comCliente > 0 && <p className="text-amber-300">{comCliente} porta{comCliente !== 1 ? "s" : ""} com cliente: tirar o splitter solta esses clientes.</p>}
                   {alimenta.length > 0
@@ -1997,7 +1997,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               };
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-sky-800 bg-sky-950/40 p-2">
-                  <p className="font-semibold text-sky-200">CT {curto(infoDe.get(fibraCt.chave)?.nome ?? "", 22)} · fibra {fibraCt.fibra}</p>
+                  <p className="font-semibold text-sky-200">CT {cortar(infoDe.get(fibraCt.chave)?.nome ?? "", 22)} · fibra {fibraCt.fibra}</p>
                   <div className="flex gap-1">
                     {(["livre", "cliente"] as StatusPorta[]).map((st) => (
                       <button key={st} type="button" onClick={() => mudarAt(st === "livre" ? { status: "livre", descricao: undefined, cliente_id: undefined } : { status: "cliente" })}
@@ -2028,7 +2028,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
               const ehRamal = pt.status === "ramal";
               return (
                 <div className="mb-3 space-y-1.5 rounded-xl border border-sky-800 bg-sky-950/40 p-2">
-                  <p className="font-semibold text-sky-200">S{ed.splitters.indexOf(sp) + 1} · porta {pt.numero} · {curto(infoDe.get(pernaSel.chave)?.nome ?? "", 20)}</p>
+                  <p className="font-semibold text-sky-200">S{ed.splitters.indexOf(sp) + 1} · porta {pt.numero} · {cortar(infoDe.get(pernaSel.chave)?.nome ?? "", 20)}</p>
                   {ehRamal ? (
                     <p className="text-slate-400">Esta porta está em ramal (ligada numa fibra que sai). Para mudar, use Editar conexões.</p>
                   ) : (
