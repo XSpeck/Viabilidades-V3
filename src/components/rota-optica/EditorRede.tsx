@@ -27,7 +27,7 @@ import { caboComCaixaMovida, cabosPertoDaCaixa, caixaSemCabo, cortarTrechoNaCaix
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
-import { dbmCurto, nomeCurto } from "@/lib/textoCompleto";
+import { dbmCurto, nomeCurto, resumoPons } from "@/lib/textoCompleto";
 import { COR_NIVEL, COR_OCUPACAO, faixaOcupacao, nivelPotencia } from "@/lib/analiseRede";
 
 type Pt = { lat: number; lon: number };
@@ -800,7 +800,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       if (!c.tipo || !norm(`${c.nome} ${c.codigo ?? ""}`).includes(t)) continue;
       const pr = c.predio_id ? elDe.get(c.predio_id) : undefined;
       out.push({ k: "el", id: c.chave, nome: c.nome, tipo: c.tipo, p: posCaixa(c),
-        sub: `${TIPO_ELEMENTO_LABEL[c.tipo]}${c.codigo ? ` · ${c.codigo}` : ""}${pr ? ` · no ${pr.nome}` : ""}${estacaoDe.has(c.chave) ? ` · estação ${elDe.get(estacaoDe.get(c.chave)!)?.nome ?? ""}` : ""}${pons(c.chave).length ? ` · ${pons(c.chave).join(", ")}` : " · sem sinal"}` });
+        sub: `${TIPO_ELEMENTO_LABEL[c.tipo]}${c.codigo ? ` · ${c.codigo}` : ""}${pr ? ` · no ${pr.nome}` : ""}${estacaoDe.has(c.chave) ? ` · estação ${elDe.get(estacaoDe.get(c.chave)!)?.nome ?? ""}` : ""}${pons(c.chave).length ? ` · ${resumoPons(pons(c.chave))}` : " · sem sinal"}` });
     }
     for (const c of clientes) {
       if (!norm(`${c.nome} ${c.codigo} ${c.documento ?? ""} ${c.ont_serial ?? ""} ${c.endereco ?? ""}`).includes(t)) continue;
@@ -906,7 +906,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || caiu || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
                 eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
                 <Tooltip sticky>
-                  <b>{nomeCurto(c.nome, 50)}</b>{projeto ? " · PROJETO" : ""}
+                  <b>{nomeCurto(c.nome, 36)}</b>{projeto ? " · PROJETO" : ""}
                   <br />
                   {aceso ? `${fs.length} fibra${fs.length > 1 ? "s" : ""} com sinal · ${pots.length > 1 && Math.max(...pots) !== piorPot ? `${formatDbm(piorPot)} a ${formatDbm(Math.max(...pots))}` : formatDbm(piorPot)}` : "sem sinal"}
                   {c.trechos?.[t]?.metros ? ` · ${formatMetros(c.trechos[t].metros!)}` : ""}
@@ -992,9 +992,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               dragend: (ev) => { const ll = (ev.target as L.Marker).getLatLng(); void moverElemento(e, { lat: ll.lat, lon: ll.lng }); },
             }}>
             <Tooltip direction="top" offset={[0, -14]}>
-              <b>{e.nome}</b> · {e.tipo === "olt" && diosDa(e.chave).length ? `Estação: OLT + ${diosDa(e.chave).map((d) => d.nome).join(", ")}` : TIPO_ELEMENTO_LABEL[e.tipo!]}
+              <b>{nomeCurto(e.nome, 32)}</b> · {e.tipo === "olt" && diosDa(e.chave).length ? `OLT + ${diosDa(e.chave).length} DIO` : TIPO_ELEMENTO_LABEL[e.tipo!]}{e.situacao === "projeto" ? " · projeto" : ""}
               <br />
-              {pons(e.chave).length ? `${pons(e.chave).join(", ")} · ${formatDbm(potDe.get(e.chave))}` : "sem sinal"}
+              {pons(e.chave).length ? `${resumoPons(pons(e.chave))} · ${formatDbm(potDe.get(e.chave))}` : "sem sinal"}
               {ferr === "cabo" ? <><br />clique para o cabo passar aqui</> : null}
             </Tooltip>
           </Marker>
@@ -1322,7 +1322,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             {pons(elSel.chave).length ? (
               <div className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-white shadow-inner" style={{ background: `linear-gradient(135deg, ${COR_NIVEL[nivelPotencia(potDe.get(elSel.chave))]}, #0f172a)` }}>
                 <Activity className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate font-semibold">{pons(elSel.chave).join(", ")}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold" title={pons(elSel.chave).join(", ")}>{resumoPons(pons(elSel.chave))}</span>
                 <span className="text-sm font-bold tabular-nums">{formatDbm(potDe.get(elSel.chave))}</span>
               </div>
             ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem sinal: ligue uma fibra até aqui no Unifilar.</p>}

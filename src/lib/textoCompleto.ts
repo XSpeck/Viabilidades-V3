@@ -38,3 +38,21 @@ export function dbmCurto(v?: number, unidade = false): string {
   if (v === undefined || !Number.isFinite(v)) return unidade ? "—" : "";
   return `${v > 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")}${unidade ? " dBm" : ""}`;
 }
+
+/**
+ * Lista de PONs curta para balões: "OLT2_DC · PON 0/7/0, OLT2_DC · PON 0/7/1…" vira
+ * "OLT2_DC · 8 PONs (0/7/0 a 0/7/7)"; até 2 PONs de uma OLT continuam por extenso.
+ */
+export function resumoPons(lista: string[]): string {
+  const grupos = new Map<string, string[]>();
+  for (const x of lista) {
+    const m = x.match(/^(.*?) · PON (.+)$/);
+    const [olt, porta] = m ? [m[1], m[2]] : ["", x];
+    grupos.set(olt, [...(grupos.get(olt) ?? []), porta]);
+  }
+  return [...grupos.entries()].map(([olt, ps]) => {
+    const ord = [...ps].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+    const txt = ord.length <= 2 ? `PON ${ord.join(", ")}` : `${ord.length} PONs (${ord[0]} a ${ord[ord.length - 1]})`;
+    return olt ? `${olt} · ${txt}` : txt;
+  }).join(" · ");
+}
