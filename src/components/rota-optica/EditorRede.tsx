@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, AlertTriangle, Cable, Crosshair, Download, Eye, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Pencil, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, ArrowLeftRight, AlertTriangle, Cable, Crosshair, Download, Eye, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Pencil, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
@@ -23,7 +23,7 @@ import { excluirPredio } from "@/lib/prediosRede";
 import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
-import { caboComCaixaMovida, cabosPertoDaCaixa, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
+import { caboComCaixaMovida, caboInvertido, cabosPertoDaCaixa, caixaComCaboInvertido, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
@@ -627,6 +627,27 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setPassarDe(null);
     } catch (err) {
       setErro(err instanceof Error ? err.message : "Não foi possível passar o cabo pela caixa.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  /** O cabo passa a correr no sentido contrário; nas caixas do meio, o lado das fibras dele troca junto */
+  async function inverterCabo(c: CaboRede) {
+    const cam = c.caminho ?? [];
+    if (cam.length < 2) return;
+    if (cam.some((k) => k.includes("~"))) { setErro("Este cabo tem ponta solta de rascunho: termine o rascunho antes de inverter."); return; }
+    const chave = chaveCabo(c.nome);
+    const meio = cam.slice(1, -1).flatMap((k) => { const x = elDe.get(k); const n = x && caixaComCaboInvertido(x, chave); return n ? [n] : []; });
+    const ini = elDe.get(cam[cam.length - 1])?.nome ?? "?", fim = elDe.get(cam[0])?.nome ?? "?";
+    const aviso = meio.length ? ` As ligações dele em ${meio.length} caixa(s) do meio acompanham.` : "";
+    if (!(await confirmar(`Inverter o sentido do cabo ${rotuloCabo(c.nome, 34)}? Ele passa a sair da ${ini} e chegar na ${fim}. Fibras, metros e traçado continuam iguais.${aviso}`, { ok: "Inverter" }))) return;
+    setGravando(true);
+    try {
+      for (const x of meio) onCaixa(await salvarCaixa({ ...x, atualizado_por: usuario }));
+      onCabo(await salvarCabo({ ...caboInvertido(c), atualizado_por: usuario }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível inverter o cabo.");
     } finally {
       setGravando(false);
     }
@@ -1554,6 +1575,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               </div>
             )}
             {editando ? <p className="text-[11px] text-slate-500">Traçado: arraste os pontos brancos, clique no “+” para inserir uma curva e use o clique direito num ponto para apagar. Os metros se refazem sozinhos.</p> : <p className="text-[11px] text-slate-500">Para mudar o traçado, o tipo ou apagar, ligue o modo <b>Editar</b> no alto do mapa.</p>}
+            {editando && <button type="button" disabled={gravando} onClick={() => void inverterCabo(caboSel)} title="Troca o começo e o fim do cabo (o nome e a ordem das caixas)"
+              className="flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"><ArrowLeftRight className="h-3.5 w-3.5" /> Inverter sentido</button>}
             {editando && <button type="button" disabled={gravando} onClick={() => void apagarCabo(caboSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar cabo</button>}
           </div>
         )}

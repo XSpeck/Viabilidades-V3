@@ -3,7 +3,7 @@
 // As rotas (rotas_opticas) não são mais lidas; ficam como cópia de segurança.
 // =====================
 
-import { chaveCabo, type CaboRede, type TrechoCaboRede } from "./cabosRede";
+import { chaveCabo, codigoDoCabo, comCodigo, semCodigo, type CaboRede, type TrechoCaboRede } from "./cabosRede";
 import type { CaixaRede, PontaFibra } from "./caixasRede";
 import { comprimentoTracado, distanciaMetros, type TipoElementoRota } from "./rotaOptica";
 
@@ -58,6 +58,49 @@ export function caixaSemCabo(c: CaixaRede, chave: string): CaixaRede | null {
   const cordoes = (c.cordoes ?? []).filter((x) => !deste(x.para));
   const adaptadores = (c.adaptadores ?? []).map((a) => ({ n: a.n, ...(deste(a.de) ? {} : a.de ? { de: a.de } : {}), ...(deste(a.para) ? {} : a.para ? { para: a.para } : {}) })).filter((a) => a.de || a.para);
   const novo: CaixaRede = { ...c, emendas, regras_emenda: regras, splitters, cordoes, adaptadores };
+  return JSON.stringify(novo) === JSON.stringify(c) ? null : novo;
+}
+
+/** Nome com as pontas trocadas: "12 FO · A → B [CB-…]" vira "12 FO · B → A [CB-…]". Sem uma seta só, fica igual. */
+export function nomeInvertido(nome: string): string {
+  const cod = codigoDoCabo(nome);
+  const sem = semCodigo(nome);
+  const partes = sem.split(" → ");
+  if (partes.length !== 2) return nome;
+  const [esq, dir] = partes;
+  const corte = esq.lastIndexOf(" · ");
+  const prefixo = corte >= 0 ? esq.slice(0, corte + 3) : "";
+  const novo = `${prefixo}${dir} → ${esq.slice(prefixo.length)}`;
+  return cod && sem !== cod ? comCodigo(novo, cod) : novo;
+}
+
+/**
+ * O cabo no sentido contrário: caminho, trechos (e o traçado de cada um) e nome virados. Fibras e metros iguais.
+ * Cabo antigo sem código CB fica com o nome (é pelo nome que as caixas acham ele).
+ */
+export function caboInvertido(c: CaboRede): CaboRede {
+  return {
+    ...c,
+    nome: codigoDoCabo(c.nome) ? nomeInvertido(c.nome) : c.nome,
+    ...(c.caminho ? { caminho: [...c.caminho].reverse() } : {}),
+    ...(c.trechos ? { trechos: [...c.trechos].reverse().map((t) => ({ ...t, pontos: [...t.pontos].reverse() })) } : {}),
+  };
+}
+
+/**
+ * Numa caixa do meio do cabo, depois de inverter o cabo: o lado de cada fibra dele troca ("ant" ↔ "seg"; sem lado
+ * conta como "ant"). Nas pontas o lado não existe e nada muda. null = nada ligado no cabo nesta caixa.
+ */
+export function caixaComCaboInvertido(c: CaixaRede, chave: string): CaixaRede | null {
+  const vira = <T extends PontaFibra | undefined>(p: T): T =>
+    p && chaveCabo(p.cabo) === chave ? ({ ...p, lado_cabo: (p.lado_cabo ?? "ant") === "ant" ? "seg" : "ant" } as T) : p;
+  const novo: CaixaRede = {
+    ...c,
+    ...(c.emendas ? { emendas: c.emendas.map((m) => ({ ...m, de: vira(m.de), para: vira(m.para) })) } : {}),
+    ...(c.splitters ? { splitters: c.splitters.map((s) => ({ ...s, entrada: s.entrada.fibra ? { ...s.entrada, fibra: vira(s.entrada.fibra) } : s.entrada, portas: s.portas.map((q) => (q.saida ? { ...q, saida: vira(q.saida) } : q)) })) } : {}),
+    ...(c.cordoes ? { cordoes: c.cordoes.map((x) => ({ ...x, para: vira(x.para) })) } : {}),
+    ...(c.adaptadores ? { adaptadores: c.adaptadores.map((x) => ({ ...x, ...(x.de ? { de: vira(x.de) } : {}), ...(x.para ? { para: vira(x.para) } : {}) })) } : {}),
+  };
   return JSON.stringify(novo) === JSON.stringify(c) ? null : novo;
 }
 
