@@ -37,12 +37,20 @@ const FRACOES = [0.5, 0.35, 0.65, 0.22, 0.78, 0.42, 0.58, 0.3, 0.7];
 
 /** Etiquetas com o código de cada cabo: cada uma procura, ao longo do próprio cabo, um lugar que não cubra outra
  *  (refeito a cada zoom); sem lugar livre, desce abaixo da que está no caminho. */
-function Etiquetas({ itens }: { itens: { pontos: { lat: number; lon: number }[]; txt: string; cor: string; op: number }[] }) {
+function Etiquetas({ itens, caixasRota, caixasFora }: {
+  itens: { pontos: { lat: number; lon: number }[]; txt: string; cor: string; op: number }[];
+  /** Caixas da rota (ícone + número em cima) e vizinhas: as etiquetas não ficam por cima delas */
+  caixasRota: [number, number][];
+  caixasFora: [number, number][];
+}) {
   const map = useMap();
   // a posição na tela só muda com o zoom ou o tamanho do mapa: refaz nesses dois casos
   const [, refazer] = useState(0);
   useMapEvents({ zoomend: () => refazer((n) => n + 1), resize: () => refazer((n) => n + 1) });
-  const caixas: { x: number; y: number; w: number; h: number }[] = [];
+  const caixas: { x: number; y: number; w: number; h: number }[] = [
+    ...caixasRota.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x, y: p.y - 12, w: 36, h: 58 }; }),
+    ...caixasFora.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x, y: p.y, w: 24, h: 24 }; }),
+  ];
   const bate = (c: { x: number; y: number; w: number; h: number }) => caixas.some((o) => Math.abs(o.x - c.x) * 2 < o.w + c.w && Math.abs(o.y - c.y) * 2 < o.h + c.h);
   const H = 17;
   const postos = itens.map((it) => {
@@ -124,7 +132,7 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
           </Fragment>
         );
       })}
-      <Etiquetas itens={rotulos} />
+      <Etiquetas itens={rotulos} caixasRota={pontos.map(ll)} caixasFora={vizinhas.map(ll)} />
       {vizinhas.map((v) => (
         <Marker key={v.chave} position={ll(v)} icon={icone(v.tipo ?? "ceo", 22, 0.6)}>
           <Popup>{v.nome} (fora desta rota)</Popup>
