@@ -3,11 +3,12 @@
 // Mapa da rota enviada ao técnico: as caixas e o traçado dos cabos, desenhados como no Mapa da rede (só para olhar)
 
 import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { codigoDoCabo, rotuloCabo, semCodigo } from "@/lib/cabosRede";
+import { rotuloCabo } from "@/lib/cabosRede";
+import EtiquetasCabos, { textoEtiquetaCabo } from "@/components/mapa/EtiquetasCabos";
 import { COR_CAPACIDADE, corCapacidade } from "@/lib/corCabo";
 import { formatMetros } from "@/lib/rotaOptica";
 import { mapaDaRota, type RotaTecnico } from "@/lib/rotasTecnico";
@@ -23,78 +24,6 @@ const icone = (tipo: Parameters<typeof iconeSvg>[0], tam = 30, opacidade = 1, nu
       numero === undefined ? "" : `<span style="position:absolute;right:-12px;top:-12px;display:flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:9999px;background:#111827;color:#fff;font:700 12px/1 ui-sans-serif,system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.4)">${numero}</span>`
     }</div>`,
   });
-
-/** Ponto a uma fração do comprimento do traçado (0,5 = meio), medido pelo comprimento e não pelo número de pontos */
-function pontoNaLinha(pts: { lat: number; lon: number }[], fr: number): [number, number] | null {
-  if (!pts.length) return null;
-  if (pts.length === 1) return [pts[0].lat, pts[0].lon];
-  const k = Math.cos((pts[0].lat * Math.PI) / 180);
-  const seg = pts.slice(1).map((b, i) => Math.hypot(b.lat - pts[i].lat, (b.lon - pts[i].lon) * k));
-  let falta = seg.reduce((x, y) => x + y, 0) * fr;
-  for (let i = 0; i < seg.length; i++) {
-    if (falta <= seg[i] || i === seg.length - 1) {
-      const t = seg[i] ? Math.min(1, falta / seg[i]) : 0;
-      return [pts[i].lat + (pts[i + 1].lat - pts[i].lat) * t, pts[i].lon + (pts[i + 1].lon - pts[i].lon) * t];
-    }
-    falta -= seg[i];
-  }
-  return null;
-}
-
-const FRACOES = [0.5, 0.35, 0.65, 0.22, 0.78, 0.42, 0.58, 0.3, 0.7];
-
-/** Etiquetas com o código de cada cabo: cada uma procura, ao longo do próprio cabo, um lugar que não cubra outra
- *  (refeito a cada zoom); sem lugar livre, desce abaixo da que está no caminho. */
-function Etiquetas({ itens, caixasRota, caixasFora }: {
-  itens: { pontos: { lat: number; lon: number }[]; txt: string; cor: string; op: number }[];
-  /** Caixas da rota (ícone + número em cima) e vizinhas: as etiquetas não ficam por cima delas */
-  caixasRota: [number, number][];
-  caixasFora: [number, number][];
-}) {
-  const map = useMap();
-  // a posição na tela só muda com o zoom ou o tamanho do mapa: refaz nesses dois casos
-  const [, refazer] = useState(0);
-  useMapEvents({ zoomend: () => refazer((n) => n + 1), resize: () => refazer((n) => n + 1) });
-  const caixas: { x: number; y: number; w: number; h: number }[] = [
-    ...caixasRota.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x + 4, y: p.y - 4, w: 48, h: 48 }; }),
-    ...caixasFora.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x, y: p.y, w: 24, h: 24 }; }),
-  ];
-  const bate = (c: { x: number; y: number; w: number; h: number }) => caixas.some((o) => Math.abs(o.x - c.x) * 2 < o.w + c.w && Math.abs(o.y - c.y) * 2 < o.h + c.h);
-  const H = 17;
-  const postos = itens.map((it) => {
-    const w = it.txt.length * 6.2 + 12;
-    let escolhido: { ll: [number, number]; x: number; y: number } | null = null;
-    for (const fr of FRACOES) {
-      const ll = pontoNaLinha(it.pontos, fr);
-      if (!ll) break;
-      const p = map.latLngToContainerPoint(ll);
-      if (!bate({ x: p.x, y: p.y, w, h: H })) { escolhido = { ll, x: p.x, y: p.y }; break; }
-      escolhido ??= { ll, x: p.x, y: p.y };
-    }
-    if (!escolhido) return null;
-    let dy = 0;
-    while (dy < H * 8 && bate({ x: escolhido.x, y: escolhido.y + dy, w, h: H })) dy += H;
-    caixas.push({ x: escolhido.x, y: escolhido.y + dy, w, h: H });
-    return { ll: escolhido.ll, dy };
-  });
-  return (
-    <>
-      {itens.map((it, i) => postos[i] && (
-        <Marker key={i} position={postos[i]!.ll} icon={etiqueta(it.txt, it.cor, postos[i]!.dy, it.op)} interactive={false} zIndexOffset={500} />
-      ))}
-    </>
-  );
-}
-
-/** Etiqueta fixa com o código do cabo, para o técnico bater com o diagrama. */
-const etiqueta = (texto: string, cor: string, dy: number, opacidade: number) => {
-  const esc = texto.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
-  return L.divIcon({
-    className: "",
-    iconSize: [0, 0],
-    html: `<div style="position:absolute;left:0;top:${dy}px;transform:translate(-50%,-50%);white-space:nowrap;opacity:${opacidade};font:700 10px/1 ui-monospace,monospace;color:#0f172a;background:#fff;border:2px solid ${cor};border-radius:4px;padding:2px 4px;box-shadow:0 1px 2px rgba(0,0,0,.35)">${esc}</div>`,
-  });
-};
 
 function Enquadrar({ pts }: { pts: [number, number][] }) {
   const map = useMap();
@@ -113,11 +42,9 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
   const todos = [...pontos.map(ll), ...vizinhas.map(ll), ...linhas.flatMap((l) => l.pontos.map(ll))];
   if (!todos.length) return <p className="rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-sm text-gray-500">As caixas desta rota não têm lugar marcado no mapa.</p>;
   // código de cada cabo em cima do traçado, para o técnico bater com o diagrama
-  const rotulos = linhas.map((l) => {
-    const cod = codigoDoCabo(l.nome);
-    const nome = semCodigo(l.nome);
-    return { pontos: l.pontos, txt: cod ?? (nome.length > 16 ? `${nome.slice(0, 15)}…` : nome), cor: corCapacidade(l.capacidade), op: l.entre ? 1 : 0.7 };
-  });
+  const rotulos = linhas.map((l) => ({ pontos: l.pontos.map(ll), txt: textoEtiquetaCabo(l.nome), cor: corCapacidade(l.capacidade), op: l.entre ? 1 : 0.7 }));
+  // a caixa da rota com a bolinha do número no canto, e as vizinhas menores
+  const obstaculos = [...pontos.map((p) => ({ ll: ll(p), w: 48, h: 48, dx: 4, dy: -4 })), ...vizinhas.map((v) => ({ ll: ll(v), w: 24, h: 24 }))];
   const tamanhos = COR_CAPACIDADE.filter(([n]) => linhas.some((l) => l.capacidade !== undefined && corCapacidade(l.capacidade) === corCapacidade(n)));
   return (
     <div className="space-y-1.5">
@@ -140,7 +67,7 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
           </Fragment>
         );
       })}
-      <Etiquetas itens={rotulos} caixasRota={pontos.map(ll)} caixasFora={vizinhas.map(ll)} />
+      <EtiquetasCabos itens={rotulos} obstaculos={obstaculos} />
       {vizinhas.map((v) => (
         <Marker key={v.chave} position={ll(v)} icon={icone(v.tipo ?? "ceo", 22, 0.6)}>
           <Popup>{v.nome} (fora desta rota)</Popup>

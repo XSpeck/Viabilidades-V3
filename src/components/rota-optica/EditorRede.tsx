@@ -6,6 +6,7 @@
 // põe caixa em cima de um cabo, arrasta, apaga. O que liga em quê é no Unifilar; o sinal aparece sozinho.
 // =====================
 import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
+import EtiquetasCabos, { textoEtiquetaCabo } from "@/components/mapa/EtiquetasCabos";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
@@ -228,6 +229,9 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [escolhaDio, setEscolhaDio] = useState<string | null>(null);
   /** Mostrar o nome de cada elemento embaixo do ícone */
   const [nomes, setNomes] = useState(false);
+  /** Código de cada cabo escrito em cima do traçado (preferência guardada neste aparelho) */
+  const [codigosCabo, setCodigosCabo] = useState(() => typeof window === "undefined" || window.localStorage.getItem("fh_mapa_codigos_cabo") !== "nao");
+  useEffect(() => { try { window.localStorage.setItem("fh_mapa_codigos_cabo", codigosCabo ? "sim" : "nao"); } catch { /* sem guardar */ } }, [codigosCabo]);
   const mapaRef = useRef<L.Map | null>(null);
   const guardarMapa = useCallback((m: L.Map | null) => { mapaRef.current = m; }, []);
   /** Cabos desenhados um em cima do outro no ponto clicado: a lista para escolher */
@@ -974,6 +978,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             </Fragment>
           );
         })}
+        {codigosCabo && (
+          <EtiquetasCabos soNaTela empilhar={false} zoomMin={16}
+            // o cabo escolhido primeiro (a etiqueta dele nunca fica de fora); os apagados pelo filtro de PON não levam etiqueta
+            itens={[...linhasCabo].sort((a, b) => Number(caboSel?.chave === b.c.chave) - Number(caboSel?.chave === a.c.chave))
+              .filter(({ c, t, fs }) => !filtroPon || caboSel?.chave === c.chave || fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon))
+              .map(({ c, linha }) => ({ pontos: linha, txt: textoEtiquetaCabo(c.nome), cor: caboSel?.chave === c.chave ? "#facc15" : corCapacidade(c.capacidade) }))}
+            obstaculos={elementos.filter((e) => e.lat !== undefined && e.lon !== undefined && !tiposOcultos.has(grupoFiltro(e.tipo)) && situacaoVisivel(e)).map((e) => ({ ll: [e.lat!, e.lon!] as [number, number], w: 34, h: 34 }))} />
+        )}
         {desenhoLinha.length >= 1 && <Polyline positions={desenhoLinha} className="fh-fluxo" pathOptions={{ color: "#f97316", weight: 4 }} interactive={false} />}
         {desenho?.atual.map((p, k) => <Marker key={`d${k}`} position={[p.lat, p.lon]} icon={iconePonto} interactive={false} />)}
         {rompido && <Marker position={[rompido.p.lat, rompido.p.lon]} icon={iconeRompeu} interactive={false} zIndexOffset={3000} />}
@@ -1102,6 +1114,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           <button type="button" onClick={() => setNomes((v) => !v)} title="Nomes no mapa"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${nomes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             <Tags className="h-3.5 w-3.5" /> Nomes
+          </button>
+          <button type="button" onClick={() => setCodigosCabo((v) => !v)} title={codigosCabo ? "Esconder o código escrito em cima dos cabos" : "Escrever o código em cima dos cabos (aparece de perto, a partir do zoom 16)"}
+            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${codigosCabo ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
+            <Cable className="h-3.5 w-3.5" /> Códigos
           </button>
           <button type="button" onClick={() => setPorOcupacao((v) => !v)} title="Pintar pela ocupação das portas"
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${porOcupacao ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
