@@ -18,17 +18,26 @@ export interface RotaTecnico {
   tecnicos_nomes: string[];
   caixas: CaixaRede[];
   cabos: CaboRede[];
+  /** Só o lugar das caixas de fora da rota onde os cabos dela chegam (para o traçado ir até a ponta) */
+  vizinhas?: CaixaVizinha[];
   criado_por?: string;
   criado_em?: string;
   atualizado_em?: string;
 }
 
-/** O recorte: as caixas escolhidas e todo cabo que passa por alguma delas */
-export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): { caixas: CaixaRede[]; cabos: CaboRede[] } {
+export interface CaixaVizinha { chave: string; nome: string; tipo?: CaixaRede["tipo"]; lat: number; lon: number }
+
+/** O recorte: as caixas escolhidas, todo cabo que passa por alguma delas e o lugar da caixa vizinha de cada trecho que sai */
+export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): { caixas: CaixaRede[]; cabos: CaboRede[]; vizinhas: CaixaVizinha[] } {
   const quer = new Set(chaves);
+  const doRecorte = cabos.filter((c) => c.caminho?.some((k) => quer.has(k)));
+  const fora = new Set<string>();
+  for (const c of doRecorte) (c.caminho ?? []).forEach((k, i, cam) => { if (!quer.has(k) && (quer.has(cam[i - 1]) || quer.has(cam[i + 1]))) fora.add(k); });
   return {
     caixas: caixas.filter((c) => quer.has(c.chave)),
-    cabos: cabos.filter((c) => c.caminho?.some((k) => quer.has(k))),
+    cabos: doRecorte,
+    vizinhas: caixas.flatMap((c) => (fora.has(c.chave) && typeof c.lat === "number" && typeof c.lon === "number"
+      ? [{ chave: c.chave, nome: c.nome, ...(c.tipo ? { tipo: c.tipo } : {}), lat: c.lat, lon: c.lon }] : [])),
   };
 }
 
@@ -57,10 +66,15 @@ export function ordemPelosCabos(caixas: Pick<CaixaRede, "chave">[], cabos: Pick<
 type Ponto = { lat: number; lon: number };
 
 /** O que desenhar no mapa do técnico: as caixas com lugar e o traçado dos cabos entre elas */
-export function mapaDaRota(r: Pick<RotaTecnico, "caixas" | "cabos">): { pontos: (Ponto & { chave: string; nome: string; tipo?: CaixaRede["tipo"] })[]; linhas: { nome: string; pontos: Ponto[]; entre: boolean }[] } {
+export function mapaDaRota(r: Pick<RotaTecnico, "caixas" | "cabos" | "vizinhas">): {
+  pontos: (Ponto & { chave: string; nome: string; tipo?: CaixaRede["tipo"] })[];
+  vizinhas: CaixaVizinha[];
+  linhas: { nome: string; capacidade?: number; projeto: boolean; metros?: number; pontos: Ponto[]; entre: boolean }[];
+} {
   const dentro = new Set(r.caixas.map((c) => c.chave));
   const pontos = r.caixas.flatMap((c) => (typeof c.lat === "number" && typeof c.lon === "number" ? [{ chave: c.chave, nome: c.nome, tipo: c.tipo, lat: c.lat, lon: c.lon }] : []));
-  const lugar = new Map(pontos.map((p) => [p.chave, { lat: p.lat, lon: p.lon }]));
+  const vizinhas = (r.vizinhas ?? []).filter((v) => !dentro.has(v.chave));
+  const lugar = new Map([...pontos, ...vizinhas].map((p) => [p.chave, { lat: p.lat, lon: p.lon }]));
   const linhas = r.cabos.flatMap((c) => (c.trechos ?? []).flatMap((t, i) => {
     const a = c.caminho?.[i], b = c.caminho?.[i + 1];
     if (!a || !b || (!dentro.has(a) && !dentro.has(b))) return [];
@@ -68,9 +82,9 @@ export function mapaDaRota(r: Pick<RotaTecnico, "caixas" | "cabos">): { pontos: 
     const linha = [...(lugar.has(a) ? [lugar.get(a)!] : []), ...(t.pontos ?? []), ...(lugar.has(b) ? [lugar.get(b)!] : [])];
     if (linha.length < 2) return [];
     // entre duas caixas da rota: linha cheia; trecho que sai para fora da rota: tracejado
-    return [{ nome: c.nome, pontos: linha, entre: dentro.has(a) && dentro.has(b) }];
+    return [{ nome: c.nome, capacidade: c.capacidade, projeto: c.situacao === "projeto", metros: t.metros, pontos: linha, entre: dentro.has(a) && dentro.has(b) }];
   }));
-  return { pontos, linhas };
+  return { pontos, vizinhas, linhas };
 }
 
 // ---------- banco ----------

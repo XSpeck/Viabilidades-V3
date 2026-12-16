@@ -21,6 +21,7 @@ import { excluirCaixa, idCaixa, portasFinais, salvarCaixa, type AdaptadorDio, ty
 import { posicionarCliente, type ClienteRede } from "@/lib/clientesRede";
 import { excluirPredio } from "@/lib/prediosRede";
 import { gerarKmlRede, nomeArquivoKml } from "@/lib/exportarKml";
+import { COR_CAPACIDADE, corCapacidade } from "@/lib/corCabo";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caboInvertido, cabosPertoDaCaixa, caixaComCaboInvertido, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
@@ -103,16 +104,7 @@ function IrPara({ p, n, area }: { p: Pt | null; n: number; area?: Pt[] }) {
 }
 
 /** Cor do cabo pela quantidade de fibras (botão "Fibras" do mapa). Capacidade fora da lista usa a menor de baixo. */
-export const COR_CAPACIDADE: [number, string][] = [
-  [1, "#64748b"], [2, "#92400e"], [4, "#f97316"], [6, "#a855f7"], [12, "#16a34a"], [24, "#2563eb"],
-  [36, "#0d9488"], [48, "#db2777"], [72, "#ca8a04"], [96, "#4338ca"], [144, "#0f172a"], [288, "#57534e"],
-];
-export function corCapacidade(n?: number): string {
-  if (!n) return "#94a3b8";
-  let cor = COR_CAPACIDADE[0][1];
-  for (const [c, h] of COR_CAPACIDADE) if (n >= c) cor = h;
-  return cor;
-}
+export { COR_CAPACIDADE, corCapacidade };
 
 /** Ícone do elemento: com sinal, um pulso na cor da potência (sem o número: a caixa tem várias fibras); sem sinal, apagado */
 function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: number, nome?: string,

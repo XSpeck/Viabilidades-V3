@@ -11,7 +11,8 @@ import { canAccess, getCargo } from "@/lib/access";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { demandasDoTecnico, listarRotasTecnico, ordemPelosCabos, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
-import { TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
+import { registrarCapacidadesCabos, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
+import { capacidadesDosCabos } from "@/lib/cabosRede";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
 import { FotoLightbox } from "@/components/analise-rede/Fotos";
 import PosicaoDoTecnico from "@/components/campo/PosicaoDoTecnico";
@@ -82,6 +83,15 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar, onAtualizar, carregando
   // tudo na ordem em que o cabo passa pelas caixas: o número do mapa, a lista e o unifilar
   const ordem = ordemPelosCabos(rota.caixas, rota.cabos);
   const emOrdem = [...rota.caixas].sort((a, b) => ordem.indexOf(a.chave) - ordem.indexOf(b.chave));
+  // o tamanho e o tipo de cada cabo definem tubos e cores das fibras (sem isto o unifilar chutava pelo número da fibra:
+  // F01–F12 num tubo só e a F13 já no tubo 3). O mesmo que a tela da Rota Óptica faz com a rede inteira.
+  const tubos = new Map<string, number>(), construcoes = new Map<string, string>();
+  rota.cabos.forEach((c) => {
+    const t = catalogo.find((i) => i.id === c.tipo_id);
+    if (t?.fibras_por_tubo) tubos.set(c.chave, t.fibras_por_tubo);
+    if (t?.construcao) construcoes.set(c.chave, t.construcao);
+  });
+  registrarCapacidadesCabos(capacidadesDosCabos(rota.cabos, new Map()), tubos, construcoes);
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
