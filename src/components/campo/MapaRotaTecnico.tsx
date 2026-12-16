@@ -13,8 +13,16 @@ import { formatMetros } from "@/lib/rotaOptica";
 import { mapaDaRota, type RotaTecnico } from "@/lib/rotasTecnico";
 import { iconeSvg } from "@/components/rota-optica/IconesRede";
 
-const icone = (tipo: Parameters<typeof iconeSvg>[0], tam = 30, opacidade = 1) =>
-  L.divIcon({ className: "", iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2], html: `<div style="width:${tam}px;height:${tam}px;opacity:${opacidade};filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))">${iconeSvg(tipo, tam)}</div>` });
+/** Ícone da caixa; com número, leva no canto a mesma bolinha preta da lista "Caixas" logo abaixo do mapa */
+const icone = (tipo: Parameters<typeof iconeSvg>[0], tam = 30, opacidade = 1, numero?: number) =>
+  L.divIcon({
+    className: "",
+    iconSize: [tam, tam],
+    iconAnchor: [tam / 2, tam / 2],
+    html: `<div style="position:relative;width:${tam}px;height:${tam}px;opacity:${opacidade}"><div style="filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))">${iconeSvg(tipo, tam)}</div>${
+      numero === undefined ? "" : `<span style="position:absolute;right:-12px;top:-12px;display:flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:9999px;background:#111827;color:#fff;font:700 12px/1 ui-sans-serif,system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.4)">${numero}</span>`
+    }</div>`,
+  });
 
 /** Ponto a uma fração do comprimento do traçado (0,5 = meio), medido pelo comprimento e não pelo número de pontos */
 function pontoNaLinha(pts: { lat: number; lon: number }[], fr: number): [number, number] | null {
@@ -48,7 +56,7 @@ function Etiquetas({ itens, caixasRota, caixasFora }: {
   const [, refazer] = useState(0);
   useMapEvents({ zoomend: () => refazer((n) => n + 1), resize: () => refazer((n) => n + 1) });
   const caixas: { x: number; y: number; w: number; h: number }[] = [
-    ...caixasRota.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x, y: p.y - 12, w: 36, h: 58 }; }),
+    ...caixasRota.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x + 4, y: p.y - 4, w: 48, h: 48 }; }),
     ...caixasFora.map((ll) => { const p = map.latLngToContainerPoint(ll); return { x: p.x, y: p.y, w: 24, h: 24 }; }),
   ];
   const bate = (c: { x: number; y: number; w: number; h: number }) => caixas.some((o) => Math.abs(o.x - c.x) * 2 < o.w + c.w && Math.abs(o.y - c.y) * 2 < o.h + c.h);
@@ -138,13 +146,16 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
           <Popup>{v.nome} (fora desta rota)</Popup>
         </Marker>
       ))}
-      {pontos.map((p) => (
-        <Marker key={p.chave} position={ll(p)} icon={icone(p.tipo ?? "ceo")}>
-          {/* no mapa só o número (com muitas caixas os nomes se empilham); o nome está na lista de baixo e no toque */}
-          <Tooltip direction="top" offset={[0, -14]} permanent><b>{ordem && ordem.indexOf(p.chave) >= 0 ? ordem.indexOf(p.chave) + 1 : p.nome}</b></Tooltip>
-          <Popup>{ordem && ordem.indexOf(p.chave) >= 0 ? `${ordem.indexOf(p.chave) + 1} · ` : ""}{p.nome}</Popup>
-        </Marker>
-      ))}
+      {pontos.map((p) => {
+        // no mapa só o número, na mesma bolinha da lista de baixo (com muitas caixas os nomes se empilham); o nome aparece no toque
+        const n = ordem ? ordem.indexOf(p.chave) + 1 : 0;
+        return (
+          <Marker key={p.chave} position={ll(p)} icon={icone(p.tipo ?? "ceo", 30, 1, n > 0 ? n : undefined)}>
+            {n === 0 && <Tooltip direction="top" offset={[0, -14]} permanent><b>{p.nome}</b></Tooltip>}
+            <Popup>{n > 0 ? `${n} · ` : ""}{p.nome}</Popup>
+          </Marker>
+        );
+      })}
     </MapContainer>
     {tamanhos.length > 0 && (
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
