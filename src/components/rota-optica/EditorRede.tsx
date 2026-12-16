@@ -979,7 +979,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           );
         })}
         {codigosCabo && (
-          <EtiquetasCabos soNaTela empilhar={false} zoomMin={16}
+          <EtiquetasCabos soNaTela empilhar={false} zoomMin={16} margem={{ cima: 150, baixo: 30 }}
             // o cabo escolhido primeiro (a etiqueta dele nunca fica de fora); os apagados pelo filtro de PON não levam etiqueta
             itens={[...linhasCabo].sort((a, b) => Number(caboSel?.chave === b.c.chave) - Number(caboSel?.chave === a.c.chave))
               .filter(({ c, t, fs }) => !filtroPon || caboSel?.chave === c.chave || fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon))

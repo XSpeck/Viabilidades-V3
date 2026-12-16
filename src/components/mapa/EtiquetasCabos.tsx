@@ -52,7 +52,8 @@ export function pontoNaLinha(pts: LL[], fr: number): LL | null {
   return null;
 }
 
-const FRACOES = [0.5, 0.35, 0.65, 0.22, 0.78, 0.42, 0.58, 0.3, 0.7];
+// do meio para as pontas, de 5 em 5%: com zoom bem perto, o meio de um trecho longo fica fora da tela
+const FRACOES = [0.5, ...Array.from({ length: 9 }, (_, i) => [0.45 - i * 0.05, 0.55 + i * 0.05]).flat()];
 const H = 17;
 
 const icone = (texto: string, cor: string, dy: number, opacidade: number) => {
@@ -67,14 +68,16 @@ const icone = (texto: string, cor: string, dy: number, opacidade: number) => {
 /**
  * Cada etiqueta procura, ao longo do próprio cabo, um lugar que não cubra outra etiqueta nem uma caixa (refeito a cada
  * zoom). Sem lugar livre: `empilhar` desce abaixo da que está no caminho; senão a etiqueta fica de fora (rede cheia).
- * `soNaTela` só põe as que caem na parte visível do mapa (rede grande); `zoomMin` esconde todas abaixo desse zoom.
+ * `soNaTela` só põe as que caem na parte visível do mapa (rede grande), tirando `margem` em pixels (botões por cima do
+ * mapa); `zoomMin` esconde todas abaixo desse zoom.
  */
-export default function EtiquetasCabos({ itens, obstaculos = [], empilhar = true, soNaTela = false, zoomMin = 0 }: {
+export default function EtiquetasCabos({ itens, obstaculos = [], empilhar = true, soNaTela = false, zoomMin = 0, margem }: {
   itens: ItemEtiqueta[];
   obstaculos?: Obstaculo[];
   empilhar?: boolean;
   soNaTela?: boolean;
   zoomMin?: number;
+  margem?: { cima?: number; baixo?: number; esq?: number; dir?: number };
 }) {
   const map = useMap();
   const [, refazer] = useState(0);
@@ -82,7 +85,8 @@ export default function EtiquetasCabos({ itens, obstaculos = [], empilhar = true
   useMapEvents({ zoomend: mudou, resize: mudou, moveend: () => { if (soNaTela) mudou(); } });
   if (map.getZoom() < zoomMin) return null;
   const tam = map.getSize();
-  const naTela = (x: number, y: number) => x >= -20 && y >= -20 && x <= tam.x + 20 && y <= tam.y + 20;
+  const m = { cima: 0, baixo: 0, esq: 0, dir: 0, ...margem };
+  const naTela = (x: number, y: number) => x >= m.esq + 40 && y >= m.cima + 10 && x <= tam.x - m.dir - 40 && y <= tam.y - m.baixo - 10;
   const caixas: { x: number; y: number; w: number; h: number }[] = [];
   for (const o of obstaculos) {
     const p = map.latLngToContainerPoint(o.ll);
