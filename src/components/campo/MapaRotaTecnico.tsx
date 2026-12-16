@@ -7,7 +7,7 @@ import { Fragment, useEffect } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { rotuloCabo } from "@/lib/cabosRede";
+import { codigoDoCabo, rotuloCabo, semCodigo } from "@/lib/cabosRede";
 import { COR_CAPACIDADE, corCapacidade } from "@/lib/corCabo";
 import { formatMetros } from "@/lib/rotaOptica";
 import { mapaDaRota, type RotaTecnico } from "@/lib/rotasTecnico";
@@ -15,6 +15,33 @@ import { iconeSvg } from "@/components/rota-optica/IconesRede";
 
 const icone = (tipo: Parameters<typeof iconeSvg>[0], tam = 30, opacidade = 1) =>
   L.divIcon({ className: "", iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2], html: `<div style="width:${tam}px;height:${tam}px;opacity:${opacidade};filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))">${iconeSvg(tipo, tam)}</div>` });
+
+/** Ponto do meio do traçado, medido pelo comprimento (não pelo número de pontos) */
+function meioDaLinha(pts: { lat: number; lon: number }[]): [number, number] | null {
+  if (!pts.length) return null;
+  if (pts.length === 1) return [pts[0].lat, pts[0].lon];
+  const k = Math.cos((pts[0].lat * Math.PI) / 180);
+  const seg = pts.slice(1).map((b, i) => Math.hypot(b.lat - pts[i].lat, (b.lon - pts[i].lon) * k));
+  let falta = seg.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < seg.length; i++) {
+    if (falta <= seg[i] || i === seg.length - 1) {
+      const t = seg[i] ? Math.min(1, falta / seg[i]) : 0;
+      return [pts[i].lat + (pts[i + 1].lat - pts[i].lat) * t, pts[i].lon + (pts[i + 1].lon - pts[i].lon) * t];
+    }
+    falta -= seg[i];
+  }
+  return null;
+}
+
+/** Etiqueta fixa com o código do cabo, para o técnico bater com o diagrama. Várias no mesmo ponto se empilham. */
+const etiqueta = (texto: string, cor: string, pilha: number, opacidade: number) => {
+  const esc = texto.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+  return L.divIcon({
+    className: "",
+    iconSize: [0, 0],
+    html: `<div style="position:absolute;left:0;top:${pilha * 17}px;transform:translate(-50%,-50%);white-space:nowrap;opacity:${opacidade};font:700 10px/1 ui-monospace,monospace;color:#0f172a;background:#fff;border:2px solid ${cor};border-radius:4px;padding:2px 4px;box-shadow:0 1px 2px rgba(0,0,0,.35)">${esc}</div>`,
+  });
+};
 
 function Enquadrar({ pts }: { pts: [number, number][] }) {
   const map = useMap();
@@ -32,6 +59,18 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
   const ll = (p: { lat: number; lon: number }) => [p.lat, p.lon] as [number, number];
   const todos = [...pontos.map(ll), ...vizinhas.map(ll), ...linhas.flatMap((l) => l.pontos.map(ll))];
   if (!todos.length) return <p className="rounded-xl border border-dashed border-gray-300 px-3 py-6 text-center text-sm text-gray-500">As caixas desta rota não têm lugar marcado no mapa.</p>;
+  // código de cada cabo no meio do traçado; quem cai no mesmo lugar vai para baixo do anterior
+  const ocupado = new Map<string, number>();
+  const rotulos = linhas.flatMap((l, i) => {
+    const meio = meioDaLinha(l.pontos);
+    if (!meio) return [];
+    const lugar = `${meio[0].toFixed(5)},${meio[1].toFixed(5)}`;
+    const pilha = ocupado.get(lugar) ?? 0;
+    ocupado.set(lugar, pilha + 1);
+    const cod = codigoDoCabo(l.nome);
+    const txt = cod ?? (semCodigo(l.nome).length > 16 ? `${semCodigo(l.nome).slice(0, 15)}…` : semCodigo(l.nome));
+    return [{ i, meio, pilha, txt, cor: corCapacidade(l.capacidade), op: l.entre ? 1 : 0.7 }];
+  });
   const tamanhos = COR_CAPACIDADE.filter(([n]) => linhas.some((l) => l.capacidade !== undefined && corCapacidade(l.capacidade) === corCapacidade(n)));
   return (
     <div className="space-y-1.5">
@@ -54,6 +93,9 @@ export default function MapaRotaTecnico({ rota, ordem }: { rota: RotaTecnico; /*
           </Fragment>
         );
       })}
+      {rotulos.map((r) => (
+        <Marker key={`rot${r.i}`} position={r.meio} icon={etiqueta(r.txt, r.cor, r.pilha, r.op)} interactive={false} zIndexOffset={500} />
+      ))}
       {vizinhas.map((v) => (
         <Marker key={v.chave} position={ll(v)} icon={icone(v.tipo ?? "ceo", 22, 0.6)}>
           <Popup>{v.nome} (fora desta rota)</Popup>
