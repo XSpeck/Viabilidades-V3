@@ -4,6 +4,7 @@ import { NOME_SISTEMA } from "@/lib/marca";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "@/lib/auth";
+import { mensagemErroLogin } from "@/lib/erroLogin";
 import { getCargo, CARGO_DEFAULT_ROUTE } from "@/lib/access";
 import { Lock, User, Loader2 } from "lucide-react";
 
@@ -23,10 +24,11 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
     try {
-      const userData = await signIn(email, password);
+      // espaço sobrando no e-mail (comum no celular) fazia o login falhar como "senha incorreta"
+      const userData = await signIn(email.trim(), password);
       router.push(CARGO_DEFAULT_ROUTE[getCargo(userData)]);
-    } catch {
-      setError("Login ou senha incorretos!");
+    } catch (e) {
+      setError(mensagemErroLogin(e));
     } finally {
       setLoading(false);
     }
