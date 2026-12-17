@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsuario, definirUsuarioAtivo } from "@/lib/users";
+import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsuario, corrigirEmailLogin, definirUsuarioAtivo } from "@/lib/users";
 import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 import { FUNCOES_TECNICO_LABEL, PAPEL_REDE_LABEL } from "@/types";
 import { MODULOS } from "@/lib/modulos";
@@ -146,6 +146,21 @@ export default function GestaoUsuarios() {
       setConferencia(await conferirLoginUsuario(u.uid));
     } catch (e) {
       setConferencia(e instanceof Error ? e.message : "Não foi possível conferir o login.");
+    }
+  }
+
+  const [corrigindoEmail, setCorrigindoEmail] = useState(false);
+  /** O cadastro diz um e-mail e a conta de login tem outro: passa a conta para o e-mail do cadastro */
+  async function acertarEmailLogin(u: AppUser) {
+    setCorrigindoEmail(true);
+    try {
+      const r = await corrigirEmailLogin(u.uid);
+      setAvisoLista(`Login de ${u.nome} corrigido: era ${r.antes}, agora é ${r.depois}. A senha continua a mesma.`);
+      setConferencia(await conferirLoginUsuario(u.uid));
+    } catch (e) {
+      setConferencia(e instanceof Error ? e.message : "Não foi possível corrigir o e-mail.");
+    } finally {
+      setCorrigindoEmail(false);
     }
   }
 
@@ -515,7 +530,16 @@ export default function GestaoUsuarios() {
             ) : (
               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{conferencia.problema}</span>
+                <div className="space-y-1.5">
+                  <p>{conferencia.problema}</p>
+                  {conferencia.emailDaConta && conferencia.login && !conferencia.uidDoEmail && (
+                    <button type="button" disabled={corrigindoEmail} onClick={() => void acertarEmailLogin(senhaModal)}
+                      className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700 disabled:bg-gray-300">
+                      {corrigindoEmail && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Passar o login para {conferencia.login}
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
             <div>

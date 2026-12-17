@@ -170,6 +170,11 @@ export async function conferirLoginUsuario(uid: string): Promise<{ login: string
   return chamarAdmin("/api/admin/conferir-login", { uid });
 }
 
+/** Acerta o e-mail da conta de login para o e-mail do cadastro */
+export async function corrigirEmailLogin(uid: string): Promise<{ antes: string; depois: string }> {
+  return chamarAdmin("/api/admin/corrigir-email-login", { uid });
+}
+
 /** Desativa (bloqueia o login) ou reativa um usuário */
 export async function definirUsuarioAtivo(uid: string, ativo: boolean): Promise<void> {
   await chamarAdmin("/api/admin/usuario-ativo", { uid, ativo });
