@@ -144,7 +144,7 @@ export async function updateUser(
 }
 
 /** Chama uma rota de administração mandando o token de login (o servidor confere se é ADM) */
-async function chamarAdmin(caminho: string, corpo: Record<string, unknown>): Promise<void> {
+async function chamarAdmin<T = unknown>(caminho: string, corpo: Record<string, unknown>): Promise<T> {
   const { auth } = await import("./firebase");
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Faça login de novo.");
@@ -157,10 +157,17 @@ async function chamarAdmin(caminho: string, corpo: Record<string, unknown>): Pro
     const err = await res.json().catch(() => ({}));
     throw new Error((err as { error?: string }).error ?? "Não foi possível concluir.");
   }
+  return (await res.json().catch(() => ({}))) as T;
 }
 
-export async function changeUserPassword(uid: string, newPassword: string): Promise<void> {
-  await chamarAdmin("/api/admin/change-password", { uid, newPassword });
+/** Troca a senha; devolve o e-mail da conta de login que recebeu a senha nova */
+export async function changeUserPassword(uid: string, newPassword: string): Promise<{ email?: string; desativada?: boolean }> {
+  return chamarAdmin("/api/admin/change-password", { uid, newPassword });
+}
+
+/** Só leitura: o cadastro e a conta de login apontam para o mesmo e-mail? */
+export async function conferirLoginUsuario(uid: string): Promise<{ login: string | null; emailDaConta: string | null; desativada: boolean; ultimoLogin: string | null; uidDoEmail: string | null; ok: boolean; problema: string | null }> {
+  return chamarAdmin("/api/admin/conferir-login", { uid });
 }
 
 /** Desativa (bloqueia o login) ou reativa um usuário */

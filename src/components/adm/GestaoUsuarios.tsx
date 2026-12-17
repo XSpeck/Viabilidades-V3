@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { listUsers, createUser, updateUser, changeUserPassword, definirUsuarioAtivo } from "@/lib/users";
+import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsuario, definirUsuarioAtivo } from "@/lib/users";
 import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 import { FUNCOES_TECNICO_LABEL, PAPEL_REDE_LABEL } from "@/types";
 import { MODULOS } from "@/lib/modulos";
@@ -53,6 +53,10 @@ export default function GestaoUsuarios() {
   const [busca, setBusca] = useState("");
   const [verDesativados, setVerDesativados] = useState(false);
   const [erroLista, setErroLista] = useState("");
+  /** Aviso verde depois de trocar a senha: em qual conta de login ela foi gravada */
+  const [avisoLista, setAvisoLista] = useState("");
+  /** Conferência do login de quem está no "Alterar senha" (cadastro x conta do Firebase) */
+  const [conferencia, setConferencia] = useState<Awaited<ReturnType<typeof conferirLoginUsuario>> | "carregando" | string | null>(null);
   const [pagina, setPagina] = useState(1);
 
   async function load() {
@@ -133,13 +137,26 @@ export default function GestaoUsuarios() {
     }
   }
 
+  /** Abre o "Alterar senha" e já confere (só leitura) se o cadastro e a conta de login são o mesmo e-mail */
+  async function abrirSenha(u: AppUser) {
+    setSenhaModal(u);
+    setAvisoLista("");
+    setConferencia("carregando");
+    try {
+      setConferencia(await conferirLoginUsuario(u.uid));
+    } catch (e) {
+      setConferencia(e instanceof Error ? e.message : "Não foi possível conferir o login.");
+    }
+  }
+
   async function handleChangeSenha() {
     if (!senhaModal || !currentUser) return;
     if (novaSenha.length < 6) { setSenhaError("Mínimo 6 caracteres."); return; }
     setSalvandoSenha(true);
     setSenhaError(null);
     try {
-      await changeUserPassword(senhaModal.uid, novaSenha);
+      const r = await changeUserPassword(senhaModal.uid, novaSenha);
+      setAvisoLista(`Senha nova de ${senhaModal.nome} gravada na conta de login ${r.email ?? senhaModal.login}${r.desativada ? " (a conta está desativada: reative para ela entrar)" : ""}.`);
       setSenhaModal(null);
       setNovaSenha("");
     } catch (e) {
@@ -199,6 +216,7 @@ export default function GestaoUsuarios() {
               Mostrar desativados ({desativados})
             </label>
           )}
+          {avisoLista && <p className="rounded-lg border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800">{avisoLista}</p>}
           {erroLista && <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{erroLista}</p>}
 
           {loading ? (
@@ -264,7 +282,7 @@ export default function GestaoUsuarios() {
                             <button onClick={() => openEdit(u)} className="p-1.5 text-gray-400 hover:text-indigo-600 rounded" title="Editar">
                               <Pencil className="w-4 h-4" />
                             </button>
-                            <button onClick={() => { setSenhaModal(u); setNovaSenha(""); setSenhaError(null); }} className="p-1.5 text-gray-400 hover:text-amber-600 rounded" title="Alterar senha">
+                            <button onClick={() => { void abrirSenha(u); setNovaSenha(""); setSenhaError(null); }} className="p-1.5 text-gray-400 hover:text-amber-600 rounded" title="Alterar senha">
                               <KeyRound className="w-4 h-4" />
                             </button>
                             {u.ativo === false ? (
@@ -484,6 +502,22 @@ export default function GestaoUsuarios() {
             <p className="text-sm text-gray-500">
               Definir nova senha para <strong>{senhaModal.nome}</strong>
             </p>
+            {/* conferência do login: a senha só adianta se a conta de login for a do e-mail que a pessoa digita */}
+            {conferencia === "carregando" ? (
+              <p className="flex items-center gap-1.5 text-xs text-gray-500"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Conferindo a conta de login…</p>
+            ) : typeof conferencia === "string" ? (
+              <p className="text-xs text-gray-500">Não deu para conferir a conta de login: {conferencia}</p>
+            ) : conferencia && (conferencia.ok ? (
+              <p className="rounded-lg bg-gray-50 px-2.5 py-1.5 text-xs text-gray-600">
+                Conta de login: <strong>{conferencia.emailDaConta}</strong>
+                <br />Último login: {conferencia.ultimoLogin ? new Date(conferencia.ultimoLogin).toLocaleString("pt-BR") : "nunca entrou"}
+              </p>
+            ) : (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{conferencia.problema}</span>
+              </div>
+            ))}
             <div>
               <label className="block text-xs text-gray-500 mb-1">Nova senha</label>
               <input
