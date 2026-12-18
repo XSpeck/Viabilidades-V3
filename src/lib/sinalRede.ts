@@ -1,7 +1,7 @@
 // =====================
 // Rede livre: o sinal é calculado, nunca gravado.
 // A rede é física (elementos em caixas_rede, cabos com caminho em cabos_rede) e as ligações ficam dentro de cada
-// caixa (Unifilar). Daqui sai, a partir de cada porta PON: por onde a luz passa, a potência em cada ponto, as
+// caixa (Diagrama). Daqui sai, a partir de cada porta PON: por onde a luz passa, a potência em cada ponto, as
 // "rotas" (um caminho da PON até cada caixa onde a luz termina) e os conflitos (duas PONs se encontrando, laço,
 // luz subindo um splitter pela perna).
 // =====================

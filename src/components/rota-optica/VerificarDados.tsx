@@ -62,7 +62,7 @@ export default function VerificarDados({ caixas, cabos, clientes, onAbrirNoUnifi
                 <li key={k} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate" title={a.texto}>{a.texto}</span>
                   {a.caixa && onAbrirNoUnifilar && (
-                    <button type="button" onClick={() => onAbrirNoUnifilar(a.caixa!)} title="Abrir no Unifilar" className="shrink-0 rounded p-1 text-slate-600 hover:bg-white"><Network className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => onAbrirNoUnifilar(a.caixa!)} title="Abrir no Diagrama" className="shrink-0 rounded p-1 text-slate-600 hover:bg-white"><Network className="h-3.5 w-3.5" /></button>
                   )}
                 </li>
               ))}

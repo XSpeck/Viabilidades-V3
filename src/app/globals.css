@@ -31,7 +31,7 @@ select:disabled {
   color: #6b7280;
 }
 
-/* Barras de rolagem no estilo do site: finas, arredondadas, cinza (escuras no Unifilar) */
+/* Barras de rolagem no estilo do site: finas, arredondadas, cinza (escuras no Diagrama) */
 * {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;

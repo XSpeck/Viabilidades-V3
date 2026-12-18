@@ -36,7 +36,7 @@ interface Props {
   onSoVisivel: (v: boolean) => void;
   onIrPara: (alvo: AlvoMapa) => void;
   onAbrirRota: (id: string) => void;
-  /** Abre a caixa na aba Unifilar (o que tem dentro dela) */
+  /** Abre a caixa na aba Diagrama (o que tem dentro dela) */
   onAbrirNoUnifilar?: (chave: string | string[]) => void;
   /** Uma PON escolhida: dBm que sai da OLT nela */
   potPon?: number;
@@ -238,7 +238,7 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
         </div>
         {onAbrirNoUnifilar && (
           <button type="button" onClick={() => onAbrirNoUnifilar(c.chave)} className="w-full rounded-lg bg-orange-500 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-orange-600">
-            Abrir no Unifilar
+            Abrir no Diagrama
           </button>
         )}
         {chipsPon(c.pons)}
@@ -285,7 +285,7 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
         }
         return pontas.length ? (
           <button type="button" onClick={() => onAbrirNoUnifilar(pontas)} className="w-full rounded-lg bg-orange-500 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-orange-600">
-            Abrir no Unifilar (as duas pontas do cabo)
+            Abrir no Diagrama (as duas pontas do cabo)
           </button>
         ) : null;
       })()}
@@ -307,7 +307,7 @@ function Detalhe_({ detalhe, pons, onAbrirRota, onAbrirNoUnifilar }: { detalhe: 
   );
 }
 
-/** Fibras marcadas como reserva no Unifilar: onde estão e um clique leva ao Unifilar para continuar o projeto */
+/** Fibras marcadas como reserva no Diagrama: onde estão e um clique leva ao Diagrama para continuar o projeto */
 function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; onAbrirNoUnifilar?: (chave: string | string[]) => void }) {
   const [busca, setBusca] = useState("");
   const [olt, setOlt] = useState("");
@@ -318,7 +318,7 @@ function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; o
     .filter((r) => !olt || (olt === "-" ? !r.olts.length : r.olts.includes(olt)))
     .filter((r) => !q || [r.cabo, r.descricao ?? "", ...r.nomes, ...r.olts, `f${String(r.fibra).padStart(2, "0")}`].join(" ").toLowerCase().includes(q));
   if (!reservas.length) {
-    return <p className="text-slate-500">Nenhuma fibra marcada como reserva. No Unifilar, clique numa fibra e use <b>◆ Reserva</b> para guardá-la para um projeto.</p>;
+    return <p className="text-slate-500">Nenhuma fibra marcada como reserva. No Diagrama, clique numa fibra e use <b>◆ Reserva</b> para guardá-la para um projeto.</p>;
   }
   return (
     <div className="space-y-2">
@@ -328,7 +328,7 @@ function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; o
         {semOlt && <option value="-">Cabo sem sinal (sem OLT)</option>}
       </select>
       <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cabo, caixa, fibra ou observação…" className="w-full rounded-lg border border-slate-200 px-2 py-1.5" />
-      <p className="text-[11px] text-slate-500">{lista.length} de {reservas.length} fibra(s) reservada(s). Clique para abrir no Unifilar as caixas das pontas do cabo.</p>
+      <p className="text-[11px] text-slate-500">{lista.length} de {reservas.length} fibra(s) reservada(s). Clique para abrir no Diagrama as caixas das pontas do cabo.</p>
       <ul className="space-y-1.5">
         {lista.map((r) => {
           const cf = corFibra(r.fibra, r.cabo);
@@ -348,7 +348,7 @@ function Reservas_({ reservas, onAbrirNoUnifilar }: { reservas: ReservaMapa[]; o
                   <span className="block truncate text-[10px] font-semibold text-slate-500">{r.olts.length ? r.olts.join(", ") : "cabo sem sinal"}</span>
                   {r.descricao && <span className="block truncate text-[11px] italic text-slate-600">{r.descricao}</span>}
                 </span>
-                <span className="shrink-0 self-center text-[11px] font-semibold text-indigo-700">Unifilar →</span>
+                <span className="shrink-0 self-center text-[11px] font-semibold text-indigo-700">Diagrama →</span>
               </button>
             </li>
           );

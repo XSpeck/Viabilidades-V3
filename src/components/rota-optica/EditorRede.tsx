@@ -3,7 +3,7 @@
 // =====================
 // Mapa da rede livre: onde as coisas estão e por onde o cabo passa.
 // Coloca elemento (OLT, DIO, CEO, CT, HUB, CTO, CDOI), desenha cabo de caixa em caixa (passando pelas do meio),
-// põe caixa em cima de um cabo, arrasta, apaga. O que liga em quê é no Unifilar; o sinal aparece sozinho.
+// põe caixa em cima de um cabo, arrasta, apaga. O que liga em quê é no Diagrama; o sinal aparece sozinho.
 // =====================
 import IrParaCoordenada from "@/components/mapa/IrParaCoordenada";
 import EtiquetasCabos, { textoEtiquetaCabo } from "@/components/mapa/EtiquetasCabos";
@@ -62,7 +62,7 @@ interface Props {
   onClientes?: (c: ClienteRede[]) => void;
   /** Pedido de outra tela para mostrar um cliente; n muda a cada pedido */
   clienteFoco?: { id: string; n: number } | null;
-  /** Caixa ou cabo para mostrar (vindo do Unifilar): fica escolhido, com zoom nele */
+  /** Caixa ou cabo para mostrar (vindo do Diagrama): fica escolhido, com zoom nele */
   foco?: { k: "el" | "cabo"; chave: string; n: number } | null;
 }
 
@@ -615,7 +615,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   /** Uma caixa que já existe passa a ficar no meio de um cabo que corre perto dela (o cabo entra e sai; a caixa não se mexe) */
   async function passarCabo(c: CaboRede, t: number, e: CaixaRede) {
     if (e.lat === undefined || e.lon === undefined) return;
-    if (!(await confirmar(`Passar o cabo ${rotuloCabo(c.nome, 34)} pela ${e.nome}? O trecho se divide em dois, a caixa fica onde está e todas as fibras passam direto (o que ligar nela, é no Unifilar).`, { ok: "Passar por aqui" }))) return;
+    if (!(await confirmar(`Passar o cabo ${rotuloCabo(c.nome, 34)} pela ${e.nome}? O trecho se divide em dois, a caixa fica onde está e todas as fibras passam direto (o que ligar nela, é no Diagrama).`, { ok: "Passar por aqui" }))) return;
     setGravando(true);
     try {
       const m = new Map(elDeDesenho); m.set(e.chave, e);
@@ -756,14 +756,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     onCaixa(await salvarCaixa({ ...e, nome: nome.trim(), atualizado_por: usuario }));
   }
 
-  /** A CEO vira CTO, a HUB vira CEO…: mesmo código, lugar, cabos e emendas; o Unifilar não precisa ser refeito */
+  /** A CEO vira CTO, a HUB vira CEO…: mesmo código, lugar, cabos e emendas; o Diagrama não precisa ser refeito */
   async function trocarTipo(e: CaixaRede, para: (typeof TIPOS_TROCAVEIS)[number]) {
     if (para === e.tipo) return;
     const { caixa, perde } = trocarTipoCaixa(e, para);
     const sai: string[] = [];
     if (perde.splitters.length) sai.push(`o${perde.splitters.length > 1 ? "s" : ""} splitter${perde.splitters.length > 1 ? "s" : ""} ${perde.splitters.join(" + ")}`);
     if (perde.clientes) sai.push(`${perde.clientes} cliente${perde.clientes > 1 ? "s" : ""} nas portas (ficam sem porta)`);
-    if (perde.ramais) sai.push(`${perde.ramais} ${perde.ramais > 1 ? "ramais" : "ramal"} das pernas (refaça como fusão no Unifilar)`);
+    if (perde.ramais) sai.push(`${perde.ramais} ${perde.ramais > 1 ? "ramais" : "ramal"} das pernas (refaça como fusão no Diagrama)`);
     if (perde.atendimento) sai.push(`${perde.atendimento} cliente${perde.atendimento > 1 ? "s" : ""} do atendimento direto da CT`);
     const novoNome = caixa.nome !== e.nome ? ` O nome passa a ser ${caixa.nome}.` : "";
     const texto = sai.length
@@ -906,7 +906,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       setSel({ k: "cabo", chave: r.id });
     }
   }
-  // pedido do Unifilar: a caixa ou o cabo ficam escolhidos, com zoom (o cabo enquadrado inteiro)
+  // pedido do Diagrama: a caixa ou o cabo ficam escolhidos, com zoom (o cabo enquadrado inteiro)
   const [focoMapaVisto, setFocoMapaVisto] = useState<number | null>(null);
   if (foco && foco.n !== focoMapaVisto) {
     setFocoMapaVisto(foco.n);
@@ -948,7 +948,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           const caiu = trechosApagados.has(`${chaveCabo(c.nome)}|${t}`);
           const aceso = fs.length > 0 && !caiu;
           // cabo com luz numa cor só: a do nível da potência (a mesma da legenda), pela pior fibra acesa no trecho.
-          // As cores de cada fibra ficam no Unifilar; no mapa, listras de várias cores viravam um arco-íris.
+          // As cores de cada fibra ficam no Diagrama; no mapa, listras de várias cores viravam um arco-íris.
           const pots = fs.map((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.pot).filter((v): v is number => v !== undefined);
           const piorPot = pots.length ? Math.min(...pots) : undefined;
           const projeto = c.situacao === "projeto";
@@ -1360,7 +1360,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                   <div className="rounded-xl p-1.5 text-white" style={{ background: COR_FAIXA[faixaOnt(sc.ont)] }}><p className="text-sm font-black tabular-nums">{sc.ont !== undefined ? dbmCurto(sc.ont) : "—"}</p><p className="text-[10px]">ONT calculada · {TEXTO_FAIXA[faixaOnt(sc.ont)]}</p></div>
                   <div className="rounded-xl bg-slate-100 p-1.5"><p className="text-sm font-black tabular-nums" style={{ color: cliAtual.pot_medida !== undefined ? COR_FAIXA[faixaOnt(cliAtual.pot_medida)] : undefined }}>{cliAtual.pot_medida !== undefined ? dbmCurto(cliAtual.pot_medida) : "—"}</p><p className="text-[10px] text-slate-500">medida{cliAtual.pot_data ? ` ${cliAtual.pot_data.split("-").reverse().slice(0, 2).join("/")}` : ""}</p></div>
                 </div>
-              ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem ligação: ligue o cliente numa porta no Unifilar → Clientes nas portas.</p>}
+              ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem ligação: ligue o cliente numa porta no Diagrama → Clientes nas portas.</p>}
               {alerta && <p className="flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-800"><AlertTriangle className="h-3.5 w-3.5" /> Medida difere {sc!.diferenca! > 0 ? "+" : ""}{sc!.diferenca} dB da conta.</p>}
               {caiu && <p className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 font-semibold text-red-700"><Zap className="h-3.5 w-3.5" /> Fica sem sinal no rompimento simulado.</p>}
               {caminhoSel && (
@@ -1368,7 +1368,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               )}
               <div className="flex flex-wrap gap-1.5">
                 {editando && <button type="button" onClick={() => setPosicionando(cliAtual.id)} className="flex items-center gap-1 rounded-lg border px-2 py-1.5"><MapPin className="h-3.5 w-3.5" /> {cliAtual.lat !== undefined ? "Mudar a casa" : "Pôr a casa no mapa"}</button>}
-                {sc?.onde && onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(sc.onde!.caixa.chave)} className="rounded-lg border px-2 py-1.5">Abrir {nomeCurto(sc.onde.caixa.nome, 16)} no Unifilar</button>}
+                {sc?.onde && onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(sc.onde!.caixa.chave)} className="rounded-lg border px-2 py-1.5">Abrir {nomeCurto(sc.onde.caixa.nome, 16)} no Diagrama</button>}
               </div>
             </div>
           );
@@ -1416,7 +1416,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 <span className="min-w-0 flex-1 truncate font-semibold" title={pons(elSel.chave).join(", ")}>{ponsSemOlt(elSel)}</span>
                 <span className="text-sm font-bold tabular-nums">{formatDbm(potDe.get(elSel.chave))}</span>
               </div>
-            ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem sinal: ligue uma fibra até aqui no Unifilar.</p>}
+            ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem sinal: ligue uma fibra até aqui no Diagrama.</p>}
             {(() => {
               const o = ocupDe(elSel);
               if (!o) return null;
@@ -1450,7 +1450,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                       })}
                     </ul>
                   )}
-                  {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="text-[11px] font-semibold text-indigo-700 hover:underline">Ligar ou mudar cliente: Unifilar → Clientes nas portas</button>}
+                  {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="text-[11px] font-semibold text-indigo-700 hover:underline">Ligar ou mudar cliente: Diagrama → Clientes nas portas</button>}
                 </div>
               );
             })()}
@@ -1523,7 +1523,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             })()}
             <div className="flex flex-wrap gap-1.5">
               {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
-              {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Unifilar</button>}
+              {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Diagrama</button>}
               {editando && <button type="button" onClick={() => void apagarElemento(elSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar</button>}
             </div>
           </div>
@@ -1773,7 +1773,7 @@ function PonsDaOlt({ editando, olt, dios: diosEstacao, caixas, cabos, catalogo, 
               <div className="flex items-center gap-1.5">
                 <input key={d.nome} readOnly={!editando} defaultValue={d.nome} onBlur={(e) => { if (!editando) return; const v = e.target.value.trim(); if (v && v !== d.nome) void salvarCaixa({ ...d, nome: v, atualizado_por: usuario }).then(onCaixa); }}
                   className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 font-semibold hover:border-slate-300 focus:border-slate-300 focus:bg-white" title="Nome do DIO (toque para renomear)" />
-                <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO no Unifilar" className="flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"><Network className="h-3.5 w-3.5" />Ver</button>
+                <button type="button" onClick={() => onAbrirDio(d.chave)} title="Ver este DIO no Diagrama" className="flex shrink-0 items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"><Network className="h-3.5 w-3.5" />Ver</button>
               </div>
               <div className="flex items-center gap-1.5">
                 <select disabled={!editando} value={d.equipamento_id ?? ""} onChange={(e) => void salvarCaixa({ ...d, equipamento_id: e.target.value, atualizado_por: usuario }).then(onCaixa)} className="w-28 shrink-0 rounded border bg-white px-1 py-0.5 text-[11px]" title="Tipo de DIO do cadastro">

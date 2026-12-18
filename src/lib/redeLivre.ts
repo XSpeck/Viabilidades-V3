@@ -215,7 +215,7 @@ export function proximoCodigoElemento(codigos: (string | undefined)[], extra = 0
 /** Tipos de caixa que podem virar um no outro no mapa (a CEO vira CTO, a HUB vira CEO…) */
 export const TIPOS_TROCAVEIS = ["ceo", "ct", "hub", "cto"] as const satisfies readonly TipoElementoRota[];
 const PREFIXO_TIPO: Record<(typeof TIPOS_TROCAVEIS)[number], string> = { ceo: "CEO", ct: "CT", hub: "HUB", cto: "CTO" };
-/** Só estes têm splitter no Unifilar */
+/** Só estes têm splitter no Diagrama */
 const TEM_SPLITTER = new Set<TipoElementoRota>(["hub", "cto", "cdoi"]);
 
 /** "CEO 3" → "CTO 3" ao trocar o tipo; nome sem o prefixo do tipo fica como está */

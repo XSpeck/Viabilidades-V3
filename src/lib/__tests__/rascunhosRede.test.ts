@@ -20,7 +20,7 @@ describe("rascunho em branco", () => {
     expect(idDoRascunho(r.cabos[0].caminho![0])).toBe("abc");
   });
 
-  it("o Unifilar desenha: um cabo chega, o outro sai, e dá para ligar o splitter", () => {
+  it("o Diagrama desenha: um cabo chega, o outro sai, e dá para ligar o splitter", () => {
     const { caixas, cabos } = redeDosRascunhos([r]);
     const s = calcularSinal(caixas, cabos);
     const m = mapaDaCaixa("RASC:abc", cabos, s);

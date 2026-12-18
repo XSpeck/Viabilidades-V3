@@ -30,7 +30,7 @@ import { COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, sinalDoCliente, TEXTO_FAIXA, typ
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
 
 /**
- * Unifilar da rede (estilo GeoGrid): uma janela escura onde as caixas vão abrindo em sequência.
+ * Diagrama da rede (estilo GeoGrid): uma janela escura onde as caixas vão abrindo em sequência.
  * Começa por uma caixa; clicando numa fibra de um cabo, a caixa do outro lado do cabo abre ao lado,
  * e o caminho da fibra acende em laranja por todas as caixas abertas.
  */
@@ -76,7 +76,7 @@ const textoSobre = (hex: string) => (["#f4f4f0", "#f2c200", "#ee86b0", "#20bdc9"
 
 type Pt = { chave: string; p: PontoUni };
 
-/** O que está aberto e sendo feito no Unifilar fica guardado no navegador (some só com Limpar, o "x" ou Salvar/Descartar) */
+/** O que está aberto e sendo feito no Diagrama fica guardado no navegador (some só com Limpar, o "x" ou Salvar/Descartar) */
 const CHAVE_ESTADO = "unifilar_estado_v1";
 interface EstadoGuardado {
   abertas: string[];
@@ -1251,7 +1251,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             </div>
           ) : (
             <div className="w-max" style={{ padding: `${folga.y}px ${folga.x}px` }}>
-            <svg viewBox={`${minX} ${minY} ${W} ${H}`} width={W * zoom} height={H * zoom} className="block" role="img" aria-label="Unifilar da rede">
+            <svg viewBox={`${minX} ${minY} ${W} ${H}`} width={W * zoom} height={H * zoom} className="block" role="img" aria-label="Diagrama da rede">
               <defs>
                 <linearGradient id="uf-chassi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1e293b" /><stop offset="1" stopColor="#0b1220" /></linearGradient>
                 <linearGradient id="uf-rack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#334155" /><stop offset=".08" stopColor="#1f2937" /><stop offset="1" stopColor="#111827" /></linearGradient>

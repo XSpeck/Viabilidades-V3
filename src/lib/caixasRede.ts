@@ -112,7 +112,7 @@ export interface CaixaRede {
   cordoes?: CordaoPon[];
   /** DIO: o que liga em cada adaptador */
   adaptadores?: AdaptadorDio[];
-  // ---- ligações dentro da caixa (Unifilar) ----
+  // ---- ligações dentro da caixa (Diagrama) ----
   /** Vários splitters (CTO com níveis). Quando existe, vale no lugar de splitter/portas. */
   splitters?: SplitterCaixa[];
   /** CEO: cabos emendados cor com cor */
@@ -127,13 +127,13 @@ export interface CaixaRede {
   splitter_modelo?: string;
   portas: PortaCaixa[];
   obs?: string;
-  /** Unifilar: quanto cada item foi arrastado do lugar automático (cabo, splitter, DIO, OLT) */
+  /** Diagrama: quanto cada item foi arrastado do lugar automático (cabo, splitter, DIO, OLT) */
   layout_unifilar?: LayoutUnifilar;
   atualizado_por?: string;
   atualizado_em?: string;
 }
 
-/** Deslocamento de cada item do desenho da caixa no Unifilar, em relação ao lugar automático */
+/** Deslocamento de cada item do desenho da caixa no Diagrama, em relação ao lugar automático */
 export type LayoutUnifilar = Record<string, { dx: number; dy: number }>;
 
 export const SPLITTERS = ["1:2", "1:4", "1:8", "1:16", "1:32", "1:64"] as const;
@@ -193,7 +193,7 @@ export function splittersDaFibra(spls: SplitterCaixa[], cabo?: string, fibra?: n
 }
 
 /**
- * O splitter que o cadastro da caixa (Unifilar) diz para a fibra que chega por esta rota.
+ * O splitter que o cadastro da caixa (Diagrama) diz para a fibra que chega por esta rota.
  * É ele que manda: no editor da rota o campo fica travado. null = o cadastro não diz (a rota escolhe).
  */
 export function splitterDoCadastro(
@@ -326,7 +326,7 @@ export async function salvarCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">
   const { doc, setDoc, serverTimestamp } = await import("firebase/firestore");
   const { db } = await import("./firebase");
   const { id, registro, caixa } = registroCaixa(dados);
-  // merge: campos que esta tela não mexe (arrumação do Unifilar) continuam
+  // merge: campos que esta tela não mexe (arrumação do Diagrama) continuam
   await setDoc(doc(db, COLECAO, id), { ...registro, atualizado_em: serverTimestamp() }, { merge: true });
   const { registrarHistorico, retratoCaixa } = await import("./historicoRede");
   void registrarHistorico({ alvo: "caixa", doc: id, chave: dados.chave, nome: dados.nome, acao: "gravou", retrato: retratoCaixa(caixa), quem: dados.atualizado_por, nota: opcoes?.nota });
@@ -375,7 +375,7 @@ export function registroCaixa(dados: Omit<CaixaRede, "id" | "atualizado_em">) {
 }
 
 /**
- * Grava só a arrumação do desenho da caixa no Unifilar (não mexe em splitters, emendas, clientes).
+ * Grava só a arrumação do desenho da caixa no Diagrama (não mexe em splitters, emendas, clientes).
  * Layout vazio = volta ao automático.
  */
 export async function salvarLayoutUnifilar(chave: string, nome: string, layout: LayoutUnifilar): Promise<void> {

@@ -33,7 +33,7 @@ interface Props {
   /** Cabos da rede (para a lista de fibras reservadas) */
   cabos?: CaboRede[];
   onAbrirRota: (id: string) => void;
-  /** Abre uma caixa (ou as duas pontas de um cabo) na aba Unifilar */
+  /** Abre uma caixa (ou as duas pontas de um cabo) na aba Diagrama */
   onAbrirNoUnifilar?: (chave: string | string[]) => void;
 }
 
@@ -92,7 +92,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   const [painel, setPainel] = usePref<boolean>("rota_mapa_painel", true);
   const [nomes, setNomes] = useState(false);
   const [aba, setAba] = useState<AbaPainel>("indicadores");
-  /** Fibras marcadas como reserva no Unifilar: onde estão (cabo e caixas das pontas) */
+  /** Fibras marcadas como reserva no Diagrama: onde estão (cabo e caixas das pontas) */
   const reservas = useMemo<ReservaMapa[]>(() => {
     const nomeDe = new Map((caixas ?? []).map((c) => [c.chave, c.nome]));
     // OLT de cada cabo: a de onde vem o sinal que passa por ele (pelas rotas calculadas)
@@ -180,7 +180,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   }
   function irPara(alvo: AlvoMapa) {
     if (alvo.tipo === "rota") { onAbrirRota(alvo.chave); return; }
-    // caixa fora das rotas (sem sinal): o que arrumar está dentro dela, no Unifilar
+    // caixa fora das rotas (sem sinal): o que arrumar está dentro dela, no Diagrama
     if (alvo.tipo === "caixa" && onAbrirNoUnifilar && !analise.caixas.some((c) => c.chave === alvo.chave)) { onAbrirNoUnifilar(alvo.chave); return; }
     if (alvo.lat !== undefined && alvo.lon !== undefined) setFoco({ lat: alvo.lat, lon: alvo.lon, vez: Date.now() });
     selecionar(alvo.tipo, alvo.chave);
@@ -206,7 +206,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
       if (cordao) return { cor: "#94a3b8", peso: 2, opac: 0.6 };
       return { cor: COR_OCUPACAO[faixaOcupacao(c.fibras.length, c.capacidade)], peso: 2.5 + Math.min(6, c.capacidade / 18), opac: 1 };
     }
-    // por tipo de caixa: o cabo numa cor só (as cores de cada fibra ficam no Unifilar; aqui viravam um arco-íris)
+    // por tipo de caixa: o cabo numa cor só (as cores de cada fibra ficam no Diagrama; aqui viravam um arco-íris)
     if (cordao) return { cor: "#94a3b8", peso: 2.5, opac: 0.8 };
     return { cor: "#2563eb", peso: 3.5, opac: 1 };
   }

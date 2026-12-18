@@ -1,6 +1,6 @@
 // =====================
 // Rascunhos de caixa: uma caixa provisória, fora da rede em produção, para desenhar rápido (com o técnico na linha)
-// e copiar depois, com calma, para a caixa de verdade no Unifilar.
+// e copiar depois, com calma, para a caixa de verdade no Diagrama.
 // O rascunho tem a caixa (splitters, emendas…) e cabos "soltos": só o nome, as fibras e se chega ou sai. Nada dele
 // entra no mapa, no sinal ou nos relatórios: fica na coleção rascunhos_rede.
 // =====================
@@ -154,7 +154,7 @@ export function rascunhoDaCaixa(
   };
 }
 
-/** Caixas e cabos dos rascunhos, para o Unifilar desenhar junto com a rede */
+/** Caixas e cabos dos rascunhos, para o Diagrama desenhar junto com a rede */
 export function redeDosRascunhos(rascunhos: RascunhoRede[]): { caixas: CaixaRede[]; cabos: CaboRede[] } {
   return { caixas: rascunhos.map((r) => ({ ...r.caixa, nome: r.nome })), cabos: rascunhos.flatMap((r) => r.cabos) };
 }

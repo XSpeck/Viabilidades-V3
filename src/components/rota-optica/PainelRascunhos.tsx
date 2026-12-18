@@ -1,6 +1,6 @@
 "use client";
 
-// Rascunhos de caixa (Unifilar): caixa provisória para desenhar rápido, fora da rede em produção.
+// Rascunhos de caixa (Diagrama): caixa provisória para desenhar rápido, fora da rede em produção.
 // Aqui se cria (em branco ou copiando uma caixa da rede), abre, acerta os cabos e apaga.
 
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { IconeElemento } from "./IconesRede";
 
 interface Props {
   rascunhos: RascunhoRede[];
-  /** Caixas da rede abertas no Unifilar: dá para começar o rascunho copiando uma delas */
+  /** Caixas da rede abertas no Diagrama: dá para começar o rascunho copiando uma delas */
   abertasDaRede: CaixaRede[];
   cabosDaRede: CaboRede[];
   usuario: string;
@@ -176,7 +176,7 @@ export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede,
               {acao?.id === r.id && acao.tipo === "aplicar" && (
                 <div className="mt-1.5 space-y-1.5 border-t border-slate-800 pt-1.5">
                   {abertasDaRede.length === 0 ? (
-                    <p className="text-slate-400">Abra no Unifilar a caixa de verdade que vai receber este desenho (busca &quot;Abrir caixa…&quot;). Se a caixa é nova, coloque-a no Mapa da rede e lance os cabos primeiro.</p>
+                    <p className="text-slate-400">Abra no Diagrama a caixa de verdade que vai receber este desenho (busca &quot;Abrir caixa…&quot;). Se a caixa é nova, coloque-a no Mapa da rede e lance os cabos primeiro.</p>
                   ) : (
                     <>
                       <select value={alvo} onChange={(e) => escolherAlvo(r, e.target.value)} className={`${campo} w-full`}>
@@ -252,7 +252,7 @@ export default function PainelRascunhos({ rascunhos, abertasDaRede, cabosDaRede,
       {/* Copiar de uma caixa aberta */}
       <div className="space-y-1.5 rounded-lg border border-slate-800 p-2">
         <p className="flex items-center gap-1.5 font-bold text-slate-200"><Copy className="h-3.5 w-3.5 text-amber-400" /> Rascunho a partir de uma caixa aberta</p>
-        {abertasDaRede.length === 0 ? <p className="text-slate-500">Abra no Unifilar a caixa da rede que você quer copiar.</p> : (
+        {abertasDaRede.length === 0 ? <p className="text-slate-500">Abra no Diagrama a caixa da rede que você quer copiar.</p> : (
           <div className="flex gap-1">
             <select value={copiar} onChange={(e) => setCopiar(e.target.value)} className={`${campo} min-w-0 flex-1`}>
               <option value="">Escolha a caixa…</option>

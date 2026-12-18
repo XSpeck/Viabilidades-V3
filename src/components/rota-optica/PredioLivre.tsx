@@ -2,7 +2,7 @@
 
 // =====================
 // Prédio na rede livre: o prédio é um elemento do mapa (o cabo da rua chega nele e as fusões ficam no
-// Unifilar dele). Aqui ficam os blocos e andares e as CDOIs de cada andar: cada CDOI é um elemento com um
+// Diagrama dele). Aqui ficam os blocos e andares e as CDOIs de cada andar: cada CDOI é um elemento com um
 // cabo interno saindo do prédio até ela. O sinal de cada CDOI vem sozinho, pelas ligações.
 // =====================
 import { useEffect, useMemo, useState } from "react";
@@ -314,7 +314,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                 </label>
                 {pct !== null && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${pct >= 50 ? "bg-emerald-600" : pct >= 30 ? "bg-amber-500" : "bg-red-600"}`} title={`${portas} portas para ${aptos} apartamentos (meta 50%)`}>{pct}% aptos</span>}
                 <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: io.cor }}>{!io.existe ? "sem caixa" : io.aceso ? `${dbmCurto(io.pot)} dBm` : "sem sinal"}</span>
-                {onAbrirNoUnifilar && io.existe && <button type="button" onClick={(e) => { e.stopPropagation(); onAbrirNoUnifilar(o.chave); }} title="Abrir no Unifilar" className="rounded-lg p-1 text-slate-600 hover:bg-slate-100"><Network className="h-4 w-4" /></button>}
+                {onAbrirNoUnifilar && io.existe && <button type="button" onClick={(e) => { e.stopPropagation(); onAbrirNoUnifilar(o.chave); }} title="Abrir no Diagrama" className="rounded-lg p-1 text-slate-600 hover:bg-slate-100"><Network className="h-4 w-4" /></button>}
                 <button type="button" onClick={(e) => { e.stopPropagation(); void tirarCdoi(o.chave); }} title="Tirar do prédio" className="rounded-lg p-1 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
               </div>
             );
@@ -357,8 +357,8 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
           })()}
           <button type="button" disabled={gravando} onClick={() => void adicionarCdoi()} className="rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">{gravando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Colocar"}</button>
         </div>
-        <p className="text-slate-500">Cabo novo: a CDOI ganha um cabo interno saindo do prédio, e o splitter dela recebe a fibra 1. Seguir um cabo: o mesmo cabo continua da última CDOI até esta (ex.: 6 FO, F1 sangrada no T e F2 no 4º andar); as outras fibras passam direto. Falta só fundir, no Unifilar do prédio, as fibras da rua nesse cabo.</p>
-        {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(predio.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir o prédio no Unifilar</button>}
+        <p className="text-slate-500">Cabo novo: a CDOI ganha um cabo interno saindo do prédio, e o splitter dela recebe a fibra 1. Seguir um cabo: o mesmo cabo continua da última CDOI até esta (ex.: 6 FO, F1 sangrada no T e F2 no 4º andar); as outras fibras passam direto. Falta só fundir, no Diagrama do prédio, as fibras da rua nesse cabo.</p>
+        {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(predio.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir o prédio no Diagrama</button>}
       </div>
     </div>
   );

@@ -36,7 +36,7 @@ interface Props {
   usuario: string;
   onClientes: (c: ClienteRede[]) => void;
   onCaixas: (c: CaixaRede[]) => void;
-  /** Abre a caixa no Unifilar (onde o cliente se liga na perna) */
+  /** Abre a caixa no Diagrama (onde o cliente se liga na perna) */
   onAbrirNoUnifilar?: (chave: string) => void;
   /** Sinal da rede (potência na porta e na ONT, caminho) */
   sinal?: SinalRede;
@@ -317,10 +317,10 @@ export default function ClientesRede({ rotas, caixas, clientes, usuario, onClien
                 <>
                   <IconeElemento tipo={l.tipo} tamanho={18} />
                   <span className="min-w-0 flex-1">Ligado na <b>{l.caixa}</b> · perna <b>{l.rotulo}</b></span>
-                  {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(l.chave)} className="shrink-0 rounded-md bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-900">Mudar no Unifilar</button>}
+                  {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(l.chave)} className="shrink-0 rounded-md bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-900">Mudar no Diagrama</button>}
                 </>
               ) : (
-                <span>Sem ligação. Para ligar, abra a CTO/CDOI no Unifilar, modo <b>Clientes nas portas</b>, clique na perna e busque pelo código ou nome.</span>
+                <span>Sem ligação. Para ligar, abra a CTO/CDOI no Diagrama, modo <b>Clientes nas portas</b>, clique na perna e busque pelo código ou nome.</span>
               )}
             </div>
           );

@@ -18,8 +18,8 @@ const PASSOS = [
   },
   {
     n: "2",
-    titulo: "Unifilar",
-    onde: "aba Unifilar",
+    titulo: "Diagrama",
+    onde: "aba Diagrama",
     serve: "O que liga em quê dentro de cada caixa. O sinal vem da porta PON e acende sozinho, com a potência em cada ponta.",
     edita: ["splitters (colocar e tirar)", "emendas e cor com cor", "pernas dos splitters", "cliente em cada porta e em cada fibra da CT", "adaptador do DIO (PON + adaptador novo)", "desligar não apaga nada: só tira o sinal", "não deixa duas PONs na mesma fibra"],
     Icone: Cable,
@@ -46,7 +46,7 @@ export default function ComoFunciona() {
   return (
     <div className="space-y-3 p-3 text-xs">
       <p className="text-slate-600">
-        Cada coisa se muda <b>num lugar só</b>. A sequência é: desenhe elementos e cabos no mapa → ligue as fibras no Unifilar (o sinal aparece sozinho) → analise a rede.
+        Cada coisa se muda <b>num lugar só</b>. A sequência é: desenhe elementos e cabos no mapa → ligue as fibras no Diagrama (o sinal aparece sozinho) → analise a rede.
       </p>
       <ol className="grid gap-2 sm:grid-cols-3">
         {PASSOS.map(({ n, titulo, onde, serve, edita, Icone, cor }) => (
@@ -62,7 +62,7 @@ export default function ComoFunciona() {
                 {edita.map((x) => <li key={x}>{x}</li>)}
               </ul>
             ) : (
-              <p className="mt-1.5 opacity-80">Só para ver: cores por PON, potência, ocupação e alertas. Cada caixa e cada cabo têm <b>Abrir no Unifilar</b>.</p>
+              <p className="mt-1.5 opacity-80">Só para ver: cores por PON, potência, ocupação e alertas. Cada caixa e cada cabo têm <b>Abrir no Diagrama</b>.</p>
             )}
           </li>
         ))}

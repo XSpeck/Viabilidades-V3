@@ -58,7 +58,7 @@ export default function RotaOpticaPage() {
   const { user } = useAuth();
   const [caixas, setCaixas] = useState<CaixaRede[]>([]);
   const [cabos, setCabos] = useState<CaboRede[]>([]);
-  /** Rascunhos de caixa (Unifilar): desenho provisório, fora da rede */
+  /** Rascunhos de caixa (Diagrama): desenho provisório, fora da rede */
   const [rascunhos, setRascunhos] = useState<RascunhoRede[]>([]);
   const [catalogo, setCatalogo] = useState<ItemCatalogo[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -73,7 +73,7 @@ export default function RotaOpticaPage() {
   const [clientes, setClientes] = useState<ClienteRede[]>([]);
   /** Cliente que o mapa mostra (vindo do cadastro); n muda a cada pedido */
   const [clienteFoco, setClienteFoco] = useState<{ id: string; n: number } | null>(null);
-  /** Caixa ou cabo que o Unifilar mandou mostrar no Mapa da rede */
+  /** Caixa ou cabo que o Diagrama mandou mostrar no Mapa da rede */
   const [mapaFoco, setMapaFoco] = useState<{ k: "el" | "cabo"; chave: string; n: number } | null>(null);
   /** Janela do simulador de rompimento (OTDR) */
   const [rompimento, setRompimento] = useState<{ x: number; y: number } | null>(null);
@@ -91,7 +91,7 @@ export default function RotaOpticaPage() {
     if (v !== "mapa") { setMapaFoco(null); setClienteFoco(null); }
     try { window.localStorage.setItem("rota_optica_vista", v); } catch { /* sem guardar */ }
   };
-  /** Caixa que a aba Unifilar abre (vindo de outra tela); n muda a cada pedido */
+  /** Caixa que a aba Diagrama abre (vindo de outra tela); n muda a cada pedido */
   const [uniInicial, setUniInicial] = useState<{ chave: string | string[]; n: number } | null>(null);
   /** Aba Mapa da rede: desenhar (editar) ou ver a análise (temas, alertas) */
   const [mapaModo, setMapaModo] = useState<"editar" | "analise">("editar");
@@ -169,7 +169,7 @@ export default function RotaOpticaPage() {
     );
   }
 
-  /** Leva a caixa para a aba Unifilar (onde se muda o que tem dentro dela) */
+  /** Leva a caixa para a aba Diagrama (onde se muda o que tem dentro dela) */
   function abrirNoUnifilar(chave: string | string[]) {
     setModo({ tipo: "ver" });
     setUniInicial((u) => ({ chave, n: (u?.n ?? 0) + 1 }));
@@ -398,7 +398,7 @@ export default function RotaOpticaPage() {
           <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
-            {([["mapa", "Mapa da rede", MapIcon], ["unifilar", "Unifilar", Cable]] as const).map(([k, rot, Ic]) => (
+            {([["mapa", "Mapa da rede", MapIcon], ["unifilar", "Diagrama", Cable]] as const).map(([k, rot, Ic]) => (
               <button
                 key={k}
                 type="button"

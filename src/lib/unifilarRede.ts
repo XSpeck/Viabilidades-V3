@@ -1,5 +1,5 @@
 // =====================
-// Unifilar em cima da rede livre: os cabos que tocam a caixa saem do caminho de cada cabo, e as ligações
+// Diagrama em cima da rede livre: os cabos que tocam a caixa saem do caminho de cada cabo, e as ligações
 // do cadastro da caixa. Cada cabo aparece nos lados que tem na caixa (o trecho de antes e o de depois);
 // o lado vira "chega" ou "sai" pelo sinal (por onde a luz entra), e sem sinal pelo desenho do cabo.
 // Editar mexe só no cadastro da caixa; o sinal se recalcula sozinho.
@@ -9,7 +9,7 @@ import { portasPara, type AdaptadorDio, type CaixaRede, type CordaoPon, type Eme
 import { idPontoRede, type SinalRede } from "./sinalRede";
 import { idPonto, type CaboUni, type Lado, type LigacaoUni, type ModeloUnifilar, type PontoUni, type TipoLigacao } from "./unifilar";
 
-/** O que o Unifilar edita numa caixa */
+/** O que o Diagrama edita numa caixa */
 export interface CadastroRede {
   emendas: EmendaCaixa[];
   regras_emenda: { de: string; para: string }[];

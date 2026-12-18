@@ -1,7 +1,7 @@
 "use client";
 
 // =====================
-// Modo de animação (mapa, Unifilar e prédio): tudo, só nas portas (LEDs, anéis, pulsos) ou nenhuma.
+// Modo de animação (mapa, Diagrama e prédio): tudo, só nas portas (LEDs, anéis, pulsos) ou nenhuma.
 // Fica guardado no navegador e vale para todas as telas ao mesmo tempo.
 // =====================
 import { useSyncExternalStore } from "react";

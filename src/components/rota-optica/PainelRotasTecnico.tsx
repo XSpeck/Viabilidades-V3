@@ -1,6 +1,6 @@
 "use client";
 
-// Enviar ao técnico (Unifilar): o ADM escolhe caixas abertas no desenho e manda o recorte para um ou mais técnicos.
+// Enviar ao técnico (Diagrama): o ADM escolhe caixas abertas no desenho e manda o recorte para um ou mais técnicos.
 // O técnico vê no celular (tela Campo), só para olhar: mapa, caixas e o unifilar delas.
 
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import type { AppUser } from "@/types";
 import { IconeElemento } from "./IconesRede";
 
 interface Props {
-  /** Caixas da rede abertas no Unifilar: são as que podem ir na rota */
+  /** Caixas da rede abertas no Diagrama: são as que podem ir na rota */
   abertasDaRede: CaixaRede[];
   /** A rede inteira, para montar o recorte na hora do envio */
   caixas: CaixaRede[];
@@ -57,7 +57,7 @@ export default function PainelRotasTecnico({ abertasDaRede, caixas, cabos, usuar
   }
 
   async function enviar() {
-    if (!escolhidas.length) { setErro("Abra no Unifilar as caixas que o técnico precisa ver."); return; }
+    if (!escolhidas.length) { setErro("Abra no Diagrama as caixas que o técnico precisa ver."); return; }
     if (!para.size) { setErro("Escolha pelo menos um técnico."); return; }
     const quem = tecnicos.filter((t) => para.has(t.uid));
     await rodar(async () => {
@@ -88,7 +88,7 @@ export default function PainelRotasTecnico({ abertasDaRede, caixas, cabos, usuar
     <div className="absolute left-3 top-full z-30 mt-1 max-h-[70vh] w-[430px] max-w-[calc(100%-1.5rem)] space-y-3 overflow-y-auto rounded-xl border border-slate-700 bg-[#14161a] p-3 text-[11px] text-slate-300 shadow-2xl">
       <div className="flex items-start gap-2">
         <HardHat className="mt-0.5 h-4 w-4 shrink-0 text-teal-400" />
-        <p className="min-w-0 flex-1 text-slate-400"><b className="text-teal-300">Enviar ao técnico.</b> Ele vê no celular o mapa, as caixas e o unifilar delas, só para olhar. É uma cópia de agora: se a rede mudar, use &quot;Atualizar&quot;.</p>
+        <p className="min-w-0 flex-1 text-slate-400"><b className="text-teal-300">Enviar ao técnico.</b> Ele vê no celular o mapa, as caixas e o diagrama delas, só para olhar. É uma cópia de agora: se a rede mudar, use &quot;Atualizar&quot;.</p>
         <button type="button" onClick={onFechar} className="text-slate-500 hover:text-slate-200"><X className="h-4 w-4" /></button>
       </div>
       {erro && <p className="rounded-lg border border-red-900 bg-red-950/60 px-2 py-1.5 text-red-300">{erro}</p>}
@@ -97,7 +97,7 @@ export default function PainelRotasTecnico({ abertasDaRede, caixas, cabos, usuar
       <div className="space-y-2 rounded-lg border border-slate-800 p-2">
         <p className="font-bold text-slate-200">Nova rota com as caixas abertas</p>
         {abertasDaRede.length === 0 ? (
-          <p className="text-slate-500">Abra no Unifilar as caixas que o técnico precisa ver (pela busca &quot;Abrir caixa…&quot;) e volte aqui.</p>
+          <p className="text-slate-500">Abra no Diagrama as caixas que o técnico precisa ver (pela busca &quot;Abrir caixa…&quot;) e volte aqui.</p>
         ) : (
           <>
             <div className="space-y-0.5">

@@ -23,7 +23,7 @@ function rede() {
   return { caixas, cabos };
 }
 
-describe("Unifilar na rede livre", () => {
+describe("Diagrama na rede livre", () => {
   it("o cabo que chega aceso é 'chega' e o que sai da HUB é 'sai'", () => {
     const { caixas, cabos } = rede();
     const s = calcularSinal(caixas, cabos);

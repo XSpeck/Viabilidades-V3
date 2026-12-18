@@ -178,7 +178,7 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar, onAtualizar, carregando
       </div>
 
       <div className="space-y-1.5">
-        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Unifilar</p>
+        <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Diagrama</p>
         <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
         <div className="overflow-hidden rounded-xl">
           <UnifilarRede key={`${rota.id}|${rota.atualizado_em ?? ""}`} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />

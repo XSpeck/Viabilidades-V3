@@ -32,7 +32,7 @@ export const TITULO_GRUPO: Record<GrupoAchado, string> = {
 export interface AchadoDados {
   grupo: GrupoAchado;
   texto: string;
-  /** Caixa onde está (para abrir no Unifilar) */
+  /** Caixa onde está (para abrir no Diagrama) */
   caixa?: string;
 }
 

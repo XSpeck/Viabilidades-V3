@@ -1,5 +1,5 @@
 // =====================
-// Unifilar de uma caixa (estilo GeoGrid): os cabos que chegam e saem, os splitters e as ligações
+// Diagrama de uma caixa (estilo GeoGrid): os cabos que chegam e saem, os splitters e as ligações
 // entre os pontos (fibra ↔ fibra, fibra → entrada do splitter, porta → fibra, porta → splitter).
 // Monta pelo cadastro da caixa + o que as rotas dizem, e edita o cadastro (funções puras).
 // =====================
@@ -313,7 +313,7 @@ export function completarPelasRotas(chave: string, rotas: RotaOptica[], c: Cadas
   const spls = c.splitters.map((s) => ({ ...s, entrada: { ...s.entrada }, portas: portasPara(s.relacao, s.portas).map((p) => ({ ...p })) }));
   let novosSpl = 0, novasPernas = 0;
   const achar = (f: PontaFibra) => spls.find((s) => s.entrada.fibra && mesmaFibra(s.entrada.fibra, f));
-  // fibras que as rotas trazem para esta caixa: splitter numa fibra fora delas foi mudado de entrada no Unifilar
+  // fibras que as rotas trazem para esta caixa: splitter numa fibra fora delas foi mudado de entrada no Diagrama
   const chegamPelaRota = new Set<string>();
   for (const r of rotas) r.elementos.forEach((e, i) => { if (i > 0 && chaveElemento(e) === chave && e.cabo_entrada && e.fibra_entrada) chegamPelaRota.add(`${chaveCabo(e.cabo_entrada)}|${e.fibra_entrada}`); });
   const semRota = (s: SplitterCaixa) => !!s.entrada.fibra && !chegamPelaRota.has(`${chaveCabo(s.entrada.fibra.cabo)}|${s.entrada.fibra.fibra}`);
@@ -324,7 +324,7 @@ export function completarPelasRotas(chave: string, rotas: RotaOptica[], c: Cadas
       const f = { cabo: e.cabo_entrada, fibra: e.fibra_entrada };
       if (achar(f)) return;
       // o que esta rota leva adiante já sai por uma perna de outro splitter: a caixa e a rota discordam
-      // (alguém trocou a entrada no Unifilar). Não inventa outro splitter: a diferença aparece no desenho.
+      // (alguém trocou a entrada no Diagrama). Não inventa outro splitter: a diferença aparece no desenho.
       const prox = r.elementos[i + 1];
       if (prox?.cabo_entrada && prox.fibra_entrada && spls.some((s) => s.portas.some((p) => p.saida && mesmaFibra(p.saida, { cabo: prox.cabo_entrada!, fibra: prox.fibra_entrada! })))) return;
       // um splitter igual (mesmo cabo e relação) está numa fibra que nenhuma rota traz: alguém mudou a entrada dele.
