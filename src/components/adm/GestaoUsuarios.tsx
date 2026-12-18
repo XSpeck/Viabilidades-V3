@@ -2,11 +2,12 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsuario, corrigirEmailLogin, definirUsuarioAtivo } from "@/lib/users";
+import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsuario, corrigirEmailLogin, definirUsuarioAtivo, assumirMaster } from "@/lib/users";
 import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 import { FUNCOES_TECNICO_LABEL, PAPEL_REDE_LABEL } from "@/types";
 import { MODULOS } from "@/lib/modulos";
-import { podeDesenhar } from "@/lib/access";
+import { ehMaster, podeMexerNaConta } from "@/lib/access";
+import { confirmar } from "@/lib/dialogo";
 import { Loader2, AlertTriangle, Users, Plus, Pencil, UserX, UserCheck, Search, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 
 // =====================
@@ -43,7 +44,7 @@ export default function GestaoUsuarios() {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState<ModalState | null>(null);
-  const [form, setForm] = useState({ nome: "", email: "", senha: "", cargo: "usuario" as UserCargo, funcoesTecnico: [] as FuncaoTecnico[], papelFinanceiro: "" as PapelFinanceiro | "", papelRede: "" as PapelRede | "" });
+  const [form, setForm] = useState({ nome: "", email: "", senha: "", cargo: "usuario" as UserCargo, master: false, funcoesTecnico: [] as FuncaoTecnico[], papelFinanceiro: "" as PapelFinanceiro | "", papelRede: "" as PapelRede | "" });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AppUser | null>(null);
@@ -70,7 +71,7 @@ export default function GestaoUsuarios() {
   useEffect(() => { load(); }, []);
 
   function openCreate() {
-    setForm({ nome: "", email: "", senha: "", cargo: "usuario", funcoesTecnico: [], papelFinanceiro: "", papelRede: "" });
+    setForm({ nome: "", email: "", senha: "", cargo: "usuario", master: false, funcoesTecnico: [], papelFinanceiro: "", papelRede: "" });
     setFormError(null);
     setModal({ mode: "create" });
   }
@@ -81,10 +82,10 @@ export default function GestaoUsuarios() {
       email: u.login,
       senha: "",
       cargo: u.cargo ?? (u.nivel === 1 ? "auditor" : "usuario"),
+      master: ehMaster(u),
       funcoesTecnico: u.funcoes_tecnico ?? [],
       papelFinanceiro: u.papel_financeiro ?? "",
-      // ADM sem nada marcado edita a rede (era assim antes desta opção)
-      papelRede: u.papel_rede ?? (u.cargo === "adm" ? "desenho" : ""),
+      papelRede: u.papel_rede ?? "",
     });
     setFormError(null);
     setModal({ mode: "edit", user: u });
@@ -102,9 +103,10 @@ export default function GestaoUsuarios() {
       const funcoesTecnico = form.cargo === "tecnico" ? form.funcoesTecnico : undefined;
       const papelFinanceiro = form.cargo !== "tecnico" ? form.papelFinanceiro || undefined : undefined;
       // o ADM sempre vê a rede: sem escolha, fica só em Ver
-      const papelRede = form.papelRede || (form.cargo === "adm" ? "leitura" as const : undefined);
+      const master = form.cargo === "adm" && form.master;
+      const papelRede = master ? undefined : form.papelRede || (form.cargo === "adm" ? "leitura" as const : undefined);
       if (modal?.mode === "create") {
-        await createUser(form.email, form.senha, form.nome, form.cargo, funcoesTecnico, papelFinanceiro, papelRede);
+        await createUser(form.email, form.senha, form.nome, form.cargo, funcoesTecnico, papelFinanceiro, papelRede, master);
       } else if (modal?.mode === "edit") {
         await updateUser(modal.user.uid, {
           nome: form.nome,
@@ -112,6 +114,7 @@ export default function GestaoUsuarios() {
           funcoes_tecnico: form.cargo === "tecnico" ? (funcoesTecnico ?? null) : null,
           papel_financeiro: papelFinanceiro ?? null,
           papel_rede: papelRede ?? null,
+          ...(souMaster ? { adm_master: master } : {}),
         });
       }
       setModal(null);
@@ -119,6 +122,25 @@ export default function GestaoUsuarios() {
     } catch (e) {
       setFormError(e instanceof Error ? e.message : "Erro ao salvar.");
     } finally {
+      setSaving(false);
+    }
+  }
+
+  /** Ninguém é ADM Master ainda: quem está na tela assume, e os outros ADMs ficam em Ver na rede */
+  async function virarMaster() {
+    if (!currentUser) return;
+    const outros = users.filter((u) => u.cargo === "adm" && u.uid !== currentUser.uid && u.ativo !== false && !u.papel_rede).map((u) => u.nome);
+    if (!(await confirmar(
+      `Só você vai poder mexer em contas de ADM e dar a permissão de editar a rede.${outros.length ? ` Na Rota Óptica, ${outros.join(", ")} ${outros.length > 1 ? "passam" : "passa"} para Ver.` : ""}`,
+      { titulo: "Assumir como ADM Master", ok: "Assumir" },
+    ))) return;
+    setSaving(true);
+    setErroLista("");
+    try {
+      await assumirMaster(currentUser.uid);
+      window.location.reload();
+    } catch (e) {
+      setErroLista(e instanceof Error ? e.message : "Não foi possível assumir.");
       setSaving(false);
     }
   }
@@ -183,6 +205,8 @@ export default function GestaoUsuarios() {
     }
   }
 
+  const souMaster = ehMaster(currentUser);
+  const semMaster = !loading && users.length > 0 && !users.some(ehMaster);
   const desativados = users.filter((u) => u.ativo === false).length;
   const usersFiltrados = users.filter((u) => {
     if (!verDesativados && u.ativo === false) return false;
@@ -218,6 +242,12 @@ export default function GestaoUsuarios() {
         </div>
 
         <div className="p-5 space-y-3">
+          {semMaster && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <span>Ninguém é <b>ADM Master</b> ainda. O Master é o único que mexe nos outros ADMs e libera a edição da rede.</span>
+              <button type="button" onClick={() => void virarMaster()} disabled={saving} className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50">Assumir como Master</button>
+            </div>
+          )}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
@@ -267,7 +297,7 @@ export default function GestaoUsuarios() {
                         <td className="py-2.5 pr-4">
                           <div className="flex flex-wrap gap-1">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${CARGO_COLOR[cargo]}`}>
-                              {CARGO_LABEL[cargo]}
+                              {ehMaster(u) ? "ADM Master" : CARGO_LABEL[cargo]}
                             </span>
                             {u.papel_rede && (
                               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.papel_rede === "desenho" ? "bg-indigo-100 text-indigo-700" : "bg-sky-100 text-sky-700"}`}>
@@ -296,13 +326,13 @@ export default function GestaoUsuarios() {
                         </td>
                         <td className="py-2.5">
                           <div className="flex items-center gap-1 justify-end">
-                            <button onClick={() => openEdit(u)} className="p-1.5 text-gray-400 hover:text-indigo-600 rounded" title="Editar">
+                            {podeMexerNaConta(currentUser, u) && <button onClick={() => openEdit(u)} className="p-1.5 text-gray-400 hover:text-indigo-600 rounded" title="Editar">
                               <Pencil className="w-4 h-4" />
-                            </button>
-                            <button onClick={() => { void abrirSenha(u); setNovaSenha(""); setSenhaError(null); }} className="p-1.5 text-gray-400 hover:text-amber-600 rounded" title="Alterar senha">
+                            </button>}
+                            {(podeMexerNaConta(currentUser, u) || u.uid === currentUser?.uid) && <button onClick={() => { void abrirSenha(u); setNovaSenha(""); setSenhaError(null); }} className="p-1.5 text-gray-400 hover:text-amber-600 rounded" title="Alterar senha">
                               <KeyRound className="w-4 h-4" />
-                            </button>
-                            {u.ativo === false ? (
+                            </button>}
+                            {!podeMexerNaConta(currentUser, u) ? null : u.ativo === false ? (
                               <button onClick={() => handleAtivo(u, true)} disabled={saving} className="p-1.5 text-gray-400 hover:text-green-600 rounded" title="Reativar">
                                 <UserCheck className="w-4 h-4" />
                               </button>
@@ -390,16 +420,23 @@ export default function GestaoUsuarios() {
               <div>
                 <label className="block text-xs text-gray-500 mb-1">Cargo</label>
                 <select
-                  value={form.cargo}
-                  onChange={(e) => setForm((f) => ({ ...f, cargo: e.target.value as UserCargo }))}
-                  className="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  value={form.cargo === "adm" && form.master ? "adm_master" : form.cargo}
+                  disabled={modal.mode === "edit" && modal.user.uid === currentUser?.uid}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setForm((f) => ({ ...f, cargo: (v === "adm_master" ? "adm" : v) as UserCargo, master: v === "adm_master" }));
+                  }}
+                  className="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-gray-100 disabled:text-gray-500"
                 >
                   <option value="usuario">Usuário</option>
                   <option value="auditor">Auditor</option>
                   {(MODULOS.agendamento || form.cargo === "agendamento") && <option value="agendamento">Agendamento</option>}
                   <option value="tecnico">Técnico</option>
-                  <option value="adm">ADM</option>
+                  {souMaster && <option value="adm">ADM</option>}
+                  {souMaster && <option value="adm_master">ADM Master</option>}
                 </select>
+                {modal.mode === "edit" && modal.user.uid === currentUser?.uid ? <p className="mt-1 text-xs text-gray-500">O seu próprio cargo não se muda aqui, para você não se trancar para fora.</p>
+                  : !souMaster && <p className="mt-1 text-xs text-gray-500">Para criar um ADM, fale com o ADM Master.</p>}
               </div>
               {form.cargo === "tecnico" ? (
                 <div>
@@ -441,10 +478,10 @@ export default function GestaoUsuarios() {
             </div>
             {(() => {
               const adm = form.cargo === "adm";
-              const proprio = modal.mode === "edit" && modal.user.uid === currentUser?.uid;
-              // quem só vê a rede não dá a ninguém a permissão de editar (a regra do banco também barra)
-              const podeDar = podeDesenhar(currentUser);
-              const travado = proprio || (!podeDar && form.papelRede === "desenho");
+              if (adm && form.master) return <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-900">O ADM Master edita a rede e é o único que mexe em outros ADMs.</p>;
+              // só o Master dá a permissão de editar a rede (a regra do banco também barra)
+              const podeDar = souMaster;
+              const travado = !podeDar && form.papelRede === "desenho";
               return (
               <div>
                 <label className="block text-xs text-gray-500 mb-1">
@@ -460,8 +497,7 @@ export default function GestaoUsuarios() {
                   <option value="leitura">Ver: vê a rede e faz rascunhos</option>
                   {(podeDar || form.papelRede === "desenho") && <option value="desenho">Editar: edita a rede e aprova rascunhos</option>}
                 </select>
-                {proprio ? <p className="mt-1 text-xs text-gray-500">A sua própria permissão não se muda aqui, para você não se trancar para fora.</p>
-                  : !podeDar && <p className="mt-1 text-xs text-gray-500">Só quem edita a rede pode dar a permissão Editar.</p>}
+                {!podeDar && <p className="mt-1 text-xs text-gray-500">Só o ADM Master dá a permissão Editar.</p>}
               </div>
               );
             })()}

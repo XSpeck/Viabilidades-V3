@@ -46,9 +46,23 @@ export function podeVerRede(user: AppUser | null | undefined): boolean {
   return !!user && (getCargo(user) === "adm" || !!user.papel_rede);
 }
 
-/** Cria, edita e apaga a rede em produção, e aprova rascunhos. O ADM edita, a não ser que o cadastro diga só Ver */
-export function podeDesenhar(user: Pick<AppUser, "cargo" | "nivel" | "papel_rede"> | null | undefined): boolean {
+type Permissoes = Pick<AppUser, "cargo" | "adm_master" | "papel_rede">;
+
+/** ADM Master: mexe em outros ADMs, dá a permissão de editar a rede e sempre edita a rede */
+export function ehMaster(user: Permissoes | null | undefined): boolean {
+  return user?.cargo === "adm" && user.adm_master === true;
+}
+
+/** Cadastro, senha e bloqueio: conta de ADM só o Master mexe; as outras, qualquer ADM */
+export function podeMexerNaConta(quem: Permissoes | null | undefined, alvo: Permissoes | null | undefined): boolean {
+  return ehMaster(quem) || (quem?.cargo === "adm" && alvo?.cargo !== "adm" && alvo?.adm_master !== true);
+}
+
+/** Cria, edita e apaga a rede em produção, e aprova rascunhos */
+export function podeDesenhar(user: Permissoes | null | undefined): boolean {
   if (!user) return false;
+  if (ehMaster(user)) return true;
+  // ADM sem nada marcado só existe antes de alguém assumir como Master (assumirMaster marca os outros como Ver)
   return user.papel_rede === "desenho" || (user.cargo === "adm" && user.papel_rede !== "leitura");
 }
 

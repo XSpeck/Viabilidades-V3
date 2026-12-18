@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebaseAdmin";
-import { exigirAdm, respostaDeErro } from "@/lib/servidor/exigirAdm";
+import { exigirAdm, exigirPoderNaConta, respostaDeErro } from "@/lib/servidor/exigirAdm";
 import { conferirLogin } from "@/lib/servidor/conferirLogin";
 
 export const runtime = "nodejs";
@@ -9,9 +9,10 @@ export const runtime = "nodejs";
 // Só age no caso seguro: a conta do cadastro existe, tem outro e-mail, e nenhuma outra conta usa o e-mail do cadastro.
 export async function POST(request: Request): Promise<NextResponse> {
   try {
-    await exigirAdm(request);
+    const quem = await exigirAdm(request);
     const { uid } = (await request.json()) as { uid?: string };
     if (!uid) return NextResponse.json({ error: "Parâmetros inválidos." }, { status: 400 });
+    await exigirPoderNaConta(quem, uid);
     const c = await conferirLogin(uid);
     if (!c.login) return NextResponse.json({ error: "O cadastro não tem e-mail." }, { status: 400 });
     if (!c.emailDaConta) return NextResponse.json({ error: c.problema ?? "O cadastro não tem conta de login." }, { status: 409 });

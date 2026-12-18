@@ -25,14 +25,19 @@ service cloud.firestore {
       return isAuth() && (eu().get("cargo", "") == "adm" || eu().get("papel_rede", "") in ["leitura", "desenho"]);
     }
 
-    // Este cadastro edita a rede? Permissão "desenho", ou ADM que não esteja marcado como só "leitura"
-    function cadastroDesenha(u) {
-      return u.get("papel_rede", "") == "desenho" || (u.get("cargo", "") == "adm" && u.get("papel_rede", "") != "leitura");
+    // ADM Master: o único que mexe em contas de ADM e dá a permissão de editar a rede
+    function ehMaster() {
+      return isAuth() && eu().get("cargo", "") == "adm" && eu().get("adm_master", false) == true;
     }
 
-    // Edita a rede em produção e aprova rascunhos
+    // Este cadastro é de ADM (normal ou Master)?
+    function contaDeAdm(u) {
+      return u.get("cargo", "") == "adm" || u.get("adm_master", false) == true;
+    }
+
+    // Edita a rede em produção e aprova rascunhos: o Master, ou quem ele marcou com "desenho"
     function desenha() {
-      return isAuth() && cadastroDesenha(eu());
+      return ehMaster() || (isAuth() && eu().get("papel_rede", "") == "desenho");
     }
 
     // Usuários — cada um lê o próprio doc, admin lista e gerencia todos
@@ -40,10 +45,15 @@ service cloud.firestore {
       allow get: if isAuth() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       // Só o ADM mexe em usuários (antes, qualquer cargo de nível 1 podia mudar a própria permissão)
-      // e só quem edita a rede dá a outro (ou a si) a permissão de editar a rede
-      allow create: if ehAdm() && (desenha() || !cadastroDesenha(request.resource.data));
-      allow update: if ehAdm() && (desenha() || !cadastroDesenha(request.resource.data) || cadastroDesenha(resource.data));
-      allow delete: if ehAdm();
+      // O Master mexe em todos, mas não tira o próprio Master (o sistema ficaria sem nenhum).
+      // O ADM normal não mexe em contas de ADM (nem na dele), não cria ADM e não dá a permissão "desenho"
+      allow create: if ehMaster()
+        || (ehAdm() && !contaDeAdm(request.resource.data) && request.resource.data.get("papel_rede", "") != "desenho");
+      allow update: if (ehMaster() && (uid != request.auth.uid
+            || (request.resource.data.get("cargo", "") == "adm" && request.resource.data.get("adm_master", false) == true)))
+        || (ehAdm() && !contaDeAdm(resource.data) && !contaDeAdm(request.resource.data)
+            && (request.resource.data.get("papel_rede", "") != "desenho" || resource.data.get("papel_rede", "") == "desenho"));
+      allow delete: if (ehMaster() && uid != request.auth.uid) || (ehAdm() && !contaDeAdm(resource.data));
     }
 
     // Viabilizações
@@ -89,7 +99,7 @@ service cloud.firestore {
 
     // ---------- Rede óptica (tela Rota Óptica) ----------
     // Quem entra: ADM sempre; os demais pela "Permissão na Rota Óptica" do cadastro (papel_rede).
-    // O ADM edita, a não ser que o cadastro dele diga "leitura".
+    // O ADM Master sempre edita; o ADM normal só vê, a não ser que o Master libere.
     //   leitura = vê a rede e mexe só em rascunhos · desenho = edita a rede e aprova rascunhos
     match /rotas_opticas/{id} {
       allow read: if veRede();

@@ -158,7 +158,7 @@ export default function Sidebar() {
               {user && (
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className={`text-xs font-medium ${CARGO_BADGE_COLOR[getCargo(user)]}`}>
-                    {CARGO_LABEL[getCargo(user)]}
+                    {user.adm_master ? "ADM Master" : CARGO_LABEL[getCargo(user)]}
                   </span>
                   {MODULOS.financeiro && user.papel_financeiro && (
                     <span className="text-xs font-medium text-emerald-400">

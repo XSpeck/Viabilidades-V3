@@ -1,4 +1,4 @@
-import { collection, getDocs, doc, setDoc, updateDoc, deleteField } from "firebase/firestore";
+import { collection, getDocs, doc, setDoc, updateDoc, deleteField, writeBatch } from "firebase/firestore";
 import { db } from "./firebase";
 import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 
@@ -12,7 +12,7 @@ export function inferFuncoesTecnico(data: { funcoes_tecnico?: unknown; funcao_te
   return funcoes;
 }
 
-const USERS_CACHE_KEY = "viab_users_v1";
+const USERS_CACHE_KEY = "viab_users_v2";
 const USERS_CACHE_TTL = 5 * 60 * 1000;
 
 function getUsersCache(): AppUser[] | null {
@@ -48,6 +48,7 @@ export async function listUsers(): Promise<AppUser[]> {
       funcoes_tecnico: inferFuncoesTecnico(u),
       papel_financeiro: u.papel_financeiro,
       papel_rede: u.papel_rede === "leitura" || u.papel_rede === "desenho" ? u.papel_rede : undefined,
+      adm_master: u.adm_master === true ? true : undefined,
       ativo: u.ativo === false ? false : undefined,
     };
   });
@@ -86,7 +87,8 @@ export async function createUser(
   cargo: UserCargo,
   funcoesTecnico?: FuncaoTecnico[],
   papelFinanceiro?: PapelFinanceiro,
-  papelRede?: PapelRede
+  papelRede?: PapelRede,
+  admMaster?: boolean
 ): Promise<void> {
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY!;
   const res = await fetch(
@@ -107,6 +109,7 @@ export async function createUser(
   if (funcoesTecnico && funcoesTecnico.length > 0) docData.funcoes_tecnico = funcoesTecnico;
   if (papelFinanceiro) docData.papel_financeiro = papelFinanceiro;
   if (papelRede) docData.papel_rede = papelRede;
+  if (admMaster) docData.adm_master = true;
   await setDoc(doc(db, "users", localId), docData);
   bustUsersCache();
 }
@@ -119,6 +122,7 @@ export async function updateUser(
     funcoes_tecnico?: FuncaoTecnico[] | null;
     papel_financeiro?: PapelFinanceiro | null;
     papel_rede?: PapelRede | null;
+    adm_master?: boolean;
   }
 ): Promise<void> {
   const updates: Record<string, unknown> = {};
@@ -139,7 +143,25 @@ export async function updateUser(
   if (data.papel_rede !== undefined) {
     updates.papel_rede = data.papel_rede === null ? deleteField() : data.papel_rede;
   }
+  if (data.adm_master !== undefined) updates.adm_master = data.adm_master ? true : deleteField();
   await updateDoc(doc(db, "users", uid), updates);
+  bustUsersCache();
+}
+
+/**
+ * O primeiro ADM Master: só existe enquanto ninguém é (depois, a regra do banco só deixa um Master criar outro).
+ * Na mesma gravação, os outros ADMs sem permissão marcada ficam em Ver na Rota Óptica.
+ */
+export async function assumirMaster(uid: string): Promise<void> {
+  const snap = await getDocs(collection(db, "users"));
+  if (snap.docs.some((d) => d.data().adm_master === true)) throw new Error("Já existe um ADM Master.");
+  const lote = writeBatch(db);
+  lote.update(doc(db, "users", uid), { adm_master: true });
+  snap.docs.forEach((d) => {
+    const u = d.data();
+    if (d.id !== uid && u.cargo === "adm" && !u.papel_rede) lote.update(d.ref, { papel_rede: "leitura" });
+  });
+  await lote.commit();
   bustUsersCache();
 }
 

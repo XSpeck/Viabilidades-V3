@@ -3,7 +3,7 @@ export type UserCargo = "adm" | "auditor" | "agendamento" | "usuario" | "tecnico
 /** Papel adicional do módulo financeiro — não substitui o cargo principal, coexiste com ele (ex: um "auditor" também pode ser "financeiro"). */
 export type PapelFinanceiro = "auditor_servico" | "financeiro";
 /**
- * Permissão na Rota Óptica, à parte do cargo (o ADM tem tudo sem precisar dela):
+ * Permissão na Rota Óptica, à parte do cargo (o ADM Master edita sem precisar dela):
  * "leitura" vê a rede e mexe só em rascunhos; "desenho" cria, edita e apaga a rede e aprova rascunhos.
  */
 export type PapelRede = "leitura" | "desenho";
@@ -21,6 +21,8 @@ export interface AppUser {
   login: string;
   nivel: UserNivel;
   cargo?: UserCargo;
+  /** ADM Master (cargo "adm" + este campo): o único que mexe em outros ADMs e dá a permissão de editar a rede */
+  adm_master?: boolean;
   /** false = desativado (não faz login; continua no histórico) */
   ativo?: boolean;
   /** Só usado quando cargo === "tecnico"; um técnico pode acumular as duas funções. */

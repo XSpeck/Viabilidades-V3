@@ -1,4 +1,5 @@
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
+import { podeMexerNaConta } from "@/lib/access";
 
 /**
  * Confere o login de quem chamou a rota (token do Firebase no cabeçalho Authorization: Bearer ...)
@@ -19,6 +20,15 @@ export async function exigirAdm(request: Request): Promise<string> {
     throw Object.assign(new Error("Só administradores podem fazer isso."), { status: 403 });
   }
   return uid;
+}
+
+/** A conta de um ADM (senha, e-mail, bloqueio) só o ADM Master mexe; a própria pode, quando `propria` */
+export async function exigirPoderNaConta(quem: string, alvo: string, propria = false): Promise<void> {
+  if (propria && quem === alvo) return;
+  const [a, b] = await Promise.all([quem, alvo].map((id) => adminDb.collection("users").doc(id).get()));
+  if (!podeMexerNaConta(a.data(), b.data())) {
+    throw Object.assign(new Error("Só o ADM Master mexe na conta de outro ADM."), { status: 403 });
+  }
 }
 
 export function respostaDeErro(e: unknown): { error: string; status: number } {

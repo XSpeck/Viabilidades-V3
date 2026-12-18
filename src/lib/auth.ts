@@ -25,6 +25,7 @@ export async function getUserData(uid: string): Promise<AppUser | null> {
     funcoes_tecnico: inferFuncoesTecnico(data),
     papel_financeiro: data.papel_financeiro,
     papel_rede: data.papel_rede === "leitura" || data.papel_rede === "desenho" ? data.papel_rede : undefined,
+    adm_master: data.adm_master === true ? true : undefined,
     ativo: data.ativo === false ? false : undefined,
   };
   _userCache.set(uid, user);
