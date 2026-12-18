@@ -1,6 +1,6 @@
 "use client";
 
-import { Cable, HardHat, History, Map as MapIcon, Pencil, PencilRuler, ShieldCheck, Users, Zap, Boxes } from "lucide-react";
+import { Cable, HardHat, History, Map as MapIcon, MapPinCheck, Pencil, PencilRuler, ShieldCheck, Users, Zap, Boxes } from "lucide-react";
 
 /**
  * O mapa do sistema: para que serve cada tela e onde se muda cada coisa.
@@ -68,6 +68,7 @@ const BOTOES_MAPA = [
 ] as const;
 
 const OUTROS = [
+  { titulo: "Viabilidade", onde: "aba ao lado do Diagrama", serve: "Cole o local ou clique no mapa: mostra as caixas mais perto a pé, com porta livre e sinal previsto. Só consulta, não reserva porta.", Icone: MapPinCheck },
   { titulo: "Simular rompimento", onde: "no topo", serve: "Onde rompeu pela medida do OTDR, quem fica sem sinal e a certificação da rota.", Icone: Zap },
   { titulo: "Enviar ao técnico", onde: "no Diagrama", serve: "Manda as caixas abertas para o celular dele, na tela Campo. É uma cópia: mudou a rede, use Atualizar.", Icone: HardHat },
   { titulo: "Rascunhos", onde: "no Diagrama", serve: "Caixa provisória, fora da rede, para desenhar rápido e depois aplicar numa caixa de verdade.", Icone: PencilRuler },

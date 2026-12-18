@@ -31,7 +31,7 @@ import CadastroEquipamentos from "@/components/rota-optica/CadastroEquipamentos"
 import { Janela, JanelasProvider } from "@/components/rota-optica/Janelas";
 import { IconeCabo, IconeElemento } from "@/components/rota-optica/IconesRede";
 import { tipoVisual, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
-import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, Pencil, Route, ShieldCheck, Trash2, Users, X, Zap, History } from "lucide-react";
+import { Boxes, Cable, HelpCircle, Loader2, Map as MapIcon, MapPinCheck, Pencil, Route, ShieldCheck, Trash2, Users, X, Zap, History } from "lucide-react";
 import ComoFunciona from "@/components/rota-optica/ComoFunciona";
 import PredioLivre from "@/components/rota-optica/PredioLivre";
 
@@ -39,6 +39,7 @@ import PredioLivre from "@/components/rota-optica/PredioLivre";
 const FRASE_VISTA = {
   mapa: "Onde as coisas estão e por onde o cabo passa: coloque elementos e desenhe cabos. O sinal aparece sozinho.",
   unifilar: "O que liga em quê dentro de cada caixa: splitters, emendas, DIO e clientes nas portas.",
+  viabilidade: "Dá para atender aqui? As caixas mais perto a pé, com porta livre e sinal previsto, pela rede desenhada.",
 } as const;
 
 function CarregandoMapa({ h }: { h: string }) {
@@ -50,9 +51,11 @@ function CarregandoMapa({ h }: { h: string }) {
 }
 const RotaMapa = dynamic(() => import("@/components/rota-optica/RotaMapa"), { ssr: false, loading: () => <CarregandoMapa h="h-[420px]" /> });
 const EditorRede = dynamic(() => import("@/components/rota-optica/EditorRede"), { ssr: false, loading: () => <CarregandoMapa h="h-[520px]" /> });
+const ViabilidadeRede = dynamic(() => import("@/components/rota-optica/ViabilidadeRede"), { ssr: false, loading: () => <CarregandoMapa h="h-[520px]" /> });
 const MapaRede = dynamic(() => import("@/components/rota-optica/MapaRede"), { ssr: false, loading: () => <CarregandoMapa h="h-[520px]" /> });
 
 type Modo = { tipo: "ver" };
+type Vista = "mapa" | "unifilar" | "viabilidade";
 
 export default function RotaOpticaPage() {
   const { user } = useAuth();
@@ -79,13 +82,13 @@ export default function RotaOpticaPage() {
   const [rompimento, setRompimento] = useState<{ x: number; y: number } | null>(null);
   /** Tela principal: árvore das portas PON ou mapa da rede */
   // a aba escolhida continua ao atualizar a página
-  const [vista, setVistaEstado] = useState<"mapa" | "unifilar">(() => {
+  const [vista, setVistaEstado] = useState<Vista>(() => {
     try {
       const v = typeof window !== "undefined" ? window.localStorage.getItem("rota_optica_vista") : null;
-      return v === "mapa" ? "mapa" : "unifilar";
+      return v === "mapa" || v === "viabilidade" ? v : "unifilar";
     } catch { return "unifilar"; }
   });
-  const setVista = (v: "mapa" | "unifilar") => {
+  const setVista = (v: Vista) => {
     setVistaEstado(v);
     // saindo do mapa, o pedido de foco já foi atendido: voltar pela aba não pula de novo para a mesma caixa
     if (v !== "mapa") { setMapaFoco(null); setClienteFoco(null); }
@@ -398,7 +401,7 @@ export default function RotaOpticaPage() {
           <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <div className="inline-flex rounded-xl bg-slate-100 p-1" role="tablist">
-            {([["mapa", "Mapa da rede", MapIcon], ["unifilar", "Diagrama", Cable]] as const).map(([k, rot, Ic]) => (
+            {([["mapa", "Mapa da rede", MapIcon], ["unifilar", "Diagrama", Cable], ["viabilidade", "Viabilidade", MapPinCheck]] as const).map(([k, rot, Ic]) => (
               <button
                 key={k}
                 type="button"
@@ -438,6 +441,8 @@ export default function RotaOpticaPage() {
               onRascunho={(r) => setRascunhos((l) => [r, ...l.filter((x) => x.id !== r.id)])}
               onRascunhoFora={(id) => setRascunhos((l) => l.filter((x) => x.id !== id))}
             />
+          ) : vista === "viabilidade" ? (
+            <ViabilidadeRede caixas={caixas} sinal={sinal} catalogo={catalogo} onAbrirNoUnifilar={abrirNoUnifilar} />
           ) : (
             <div className="space-y-2">
               {desenha && <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs">
