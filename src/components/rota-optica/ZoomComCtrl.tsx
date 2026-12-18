@@ -38,6 +38,8 @@ export default function ZoomComCtrl() {
     return () => {
       el.removeEventListener("wheel", onWheel);
       window.clearTimeout(timer);
+      // saiu da tela no meio da animação de zoom: sem isto o Leaflet termina a animação num mapa que já não existe e dá erro
+      (map as unknown as { _animatingZoom: boolean })._animatingZoom = false;
     };
   }, [map]);
 
