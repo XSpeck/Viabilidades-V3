@@ -10,7 +10,7 @@ export const PAGE_CARGOS: Record<string, UserCargo[]> = {
   "agenda-tecnica": ["adm", "agendamento"],
   relatorios:       ["adm", "auditor"],
   "analise-rede":   ["adm", "auditor"],
-  // "rota-optica" não é por cargo: ADM sempre, os demais pela permissão de rede (podeVerRede)
+  // "rota-optica" não é por cargo: ADM sempre vê, os demais pela permissão de rede (podeVerRede)
   campo:            ["adm", "tecnico"],
   adm:              ["adm"],
 };
@@ -41,14 +41,15 @@ function canAccessFinanceiro(user: AppUser): boolean {
   return cargo === "adm" || cargo === "tecnico" || !!user.papel_financeiro;
 }
 
-/** Vê a Rota Óptica (mapa e unifilar) e mexe em rascunhos */
+/** Vê a Rota Óptica (mapa e diagrama) e mexe em rascunhos */
 export function podeVerRede(user: AppUser | null | undefined): boolean {
   return !!user && (getCargo(user) === "adm" || !!user.papel_rede);
 }
 
-/** Cria, edita e apaga a rede em produção, e aprova rascunhos */
-export function podeDesenhar(user: AppUser | null | undefined): boolean {
-  return !!user && (getCargo(user) === "adm" || user.papel_rede === "desenho");
+/** Cria, edita e apaga a rede em produção, e aprova rascunhos. O ADM edita, a não ser que o cadastro diga só Ver */
+export function podeDesenhar(user: Pick<AppUser, "cargo" | "nivel" | "papel_rede"> | null | undefined): boolean {
+  if (!user) return false;
+  return user.papel_rede === "desenho" || (user.cargo === "adm" && user.papel_rede !== "leitura");
 }
 
 export function canAccess(user: AppUser | null, page: string): boolean {

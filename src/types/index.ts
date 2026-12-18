@@ -7,7 +7,7 @@ export type PapelFinanceiro = "auditor_servico" | "financeiro";
  * "leitura" vê a rede e mexe só em rascunhos; "desenho" cria, edita e apaga a rede e aprova rascunhos.
  */
 export type PapelRede = "leitura" | "desenho";
-export const PAPEL_REDE_LABEL: Record<PapelRede, string> = { leitura: "Rede: leitura", desenho: "Rede: desenho" };
+export const PAPEL_REDE_LABEL: Record<PapelRede, string> = { leitura: "Rede: ver", desenho: "Rede: editar" };
 
 export type FuncaoTecnico = "rede" | "manutencao";
 export const FUNCOES_TECNICO_LABEL: Record<FuncaoTecnico, string> = {

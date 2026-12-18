@@ -6,6 +6,7 @@ import { listUsers, createUser, updateUser, changeUserPassword, conferirLoginUsu
 import type { AppUser, UserCargo, PapelFinanceiro, PapelRede, FuncaoTecnico } from "@/types";
 import { FUNCOES_TECNICO_LABEL, PAPEL_REDE_LABEL } from "@/types";
 import { MODULOS } from "@/lib/modulos";
+import { podeDesenhar } from "@/lib/access";
 import { Loader2, AlertTriangle, Users, Plus, Pencil, UserX, UserCheck, Search, KeyRound, ChevronLeft, ChevronRight } from "lucide-react";
 
 // =====================
@@ -82,7 +83,8 @@ export default function GestaoUsuarios() {
       cargo: u.cargo ?? (u.nivel === 1 ? "auditor" : "usuario"),
       funcoesTecnico: u.funcoes_tecnico ?? [],
       papelFinanceiro: u.papel_financeiro ?? "",
-      papelRede: u.papel_rede ?? "",
+      // ADM sem nada marcado edita a rede (era assim antes desta opção)
+      papelRede: u.papel_rede ?? (u.cargo === "adm" ? "desenho" : ""),
     });
     setFormError(null);
     setModal({ mode: "edit", user: u });
@@ -99,8 +101,8 @@ export default function GestaoUsuarios() {
     try {
       const funcoesTecnico = form.cargo === "tecnico" ? form.funcoesTecnico : undefined;
       const papelFinanceiro = form.cargo !== "tecnico" ? form.papelFinanceiro || undefined : undefined;
-      // o ADM já tem tudo na rede: a permissão só vale para os outros cargos
-      const papelRede = form.cargo !== "adm" ? form.papelRede || undefined : undefined;
+      // o ADM sempre vê a rede: sem escolha, fica só em Ver
+      const papelRede = form.papelRede || (form.cargo === "adm" ? "leitura" as const : undefined);
       if (modal?.mode === "create") {
         await createUser(form.email, form.senha, form.nome, form.cargo, funcoesTecnico, papelFinanceiro, papelRede);
       } else if (modal?.mode === "edit") {
@@ -267,7 +269,7 @@ export default function GestaoUsuarios() {
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${CARGO_COLOR[cargo]}`}>
                               {CARGO_LABEL[cargo]}
                             </span>
-                            {u.papel_rede && u.cargo !== "adm" && (
+                            {u.papel_rede && (
                               <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.papel_rede === "desenho" ? "bg-indigo-100 text-indigo-700" : "bg-sky-100 text-sky-700"}`}>
                                 {PAPEL_REDE_LABEL[u.papel_rede]}
                               </span>
@@ -437,22 +439,32 @@ export default function GestaoUsuarios() {
                 </div>
               )}
             </div>
-            {form.cargo !== "adm" && (
+            {(() => {
+              const adm = form.cargo === "adm";
+              const proprio = modal.mode === "edit" && modal.user.uid === currentUser?.uid;
+              // quem só vê a rede não dá a ninguém a permissão de editar (a regra do banco também barra)
+              const podeDar = podeDesenhar(currentUser);
+              const travado = proprio || (!podeDar && form.papelRede === "desenho");
+              return (
               <div>
                 <label className="block text-xs text-gray-500 mb-1">
                   Permissão na Rota Óptica <span className="font-normal">(além do cargo acima)</span>
                 </label>
                 <select
-                  value={form.papelRede}
+                  value={adm ? form.papelRede || "leitura" : form.papelRede}
+                  disabled={travado}
                   onChange={(e) => setForm((f) => ({ ...f, papelRede: e.target.value as PapelRede | "" }))}
-                  className="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  className="w-full px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-gray-100 disabled:text-gray-500"
                 >
-                  <option value="">Nenhuma (não vê a rede)</option>
-                  <option value="leitura">Leitura: vê a rede e faz rascunhos</option>
-                  <option value="desenho">Desenho: edita a rede e aprova rascunhos</option>
+                  {!adm && <option value="">Nenhuma (não vê a rede)</option>}
+                  <option value="leitura">Ver: vê a rede e faz rascunhos</option>
+                  {(podeDar || form.papelRede === "desenho") && <option value="desenho">Editar: edita a rede e aprova rascunhos</option>}
                 </select>
+                {proprio ? <p className="mt-1 text-xs text-gray-500">A sua própria permissão não se muda aqui, para você não se trancar para fora.</p>
+                  : !podeDar && <p className="mt-1 text-xs text-gray-500">Só quem edita a rede pode dar a permissão Editar.</p>}
               </div>
-            )}
+              );
+            })()}
             {formError && (
               <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
                 <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />

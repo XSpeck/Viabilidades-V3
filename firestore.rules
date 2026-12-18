@@ -25,9 +25,14 @@ service cloud.firestore {
       return isAuth() && (eu().get("cargo", "") == "adm" || eu().get("papel_rede", "") in ["leitura", "desenho"]);
     }
 
+    // Este cadastro edita a rede? Permissão "desenho", ou ADM que não esteja marcado como só "leitura"
+    function cadastroDesenha(u) {
+      return u.get("papel_rede", "") == "desenho" || (u.get("cargo", "") == "adm" && u.get("papel_rede", "") != "leitura");
+    }
+
     // Edita a rede em produção e aprova rascunhos
     function desenha() {
-      return isAuth() && (eu().get("cargo", "") == "adm" || eu().get("papel_rede", "") == "desenho");
+      return isAuth() && cadastroDesenha(eu());
     }
 
     // Usuários — cada um lê o próprio doc, admin lista e gerencia todos
@@ -35,7 +40,10 @@ service cloud.firestore {
       allow get: if isAuth() && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       // Só o ADM mexe em usuários (antes, qualquer cargo de nível 1 podia mudar a própria permissão)
-      allow write: if ehAdm();
+      // e só quem edita a rede dá a outro (ou a si) a permissão de editar a rede
+      allow create: if ehAdm() && (desenha() || !cadastroDesenha(request.resource.data));
+      allow update: if ehAdm() && (desenha() || !cadastroDesenha(request.resource.data) || cadastroDesenha(resource.data));
+      allow delete: if ehAdm();
     }
 
     // Viabilizações
@@ -81,6 +89,7 @@ service cloud.firestore {
 
     // ---------- Rede óptica (tela Rota Óptica) ----------
     // Quem entra: ADM sempre; os demais pela "Permissão na Rota Óptica" do cadastro (papel_rede).
+    // O ADM edita, a não ser que o cadastro dele diga "leitura".
     //   leitura = vê a rede e mexe só em rascunhos · desenho = edita a rede e aprova rascunhos
     match /rotas_opticas/{id} {
       allow read: if veRede();
@@ -131,7 +140,7 @@ service cloud.firestore {
 
     // Rotas enviadas ao técnico de campo (cópia de algumas caixas e cabos): quem desenha grava, o técnico lê só as dele
     match /rotas_tecnico/{id} {
-      allow read: if desenha() || (isAuth() && request.auth.uid in resource.data.tecnicos);
+      allow read: if ehAdm() || desenha() || (isAuth() && request.auth.uid in resource.data.tecnicos);
       allow write: if desenha();
     }
 
