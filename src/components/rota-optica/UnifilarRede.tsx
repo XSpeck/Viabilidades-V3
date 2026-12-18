@@ -1232,7 +1232,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
           </>
         )}
         <span className="ml-auto flex items-center gap-0.5">
-          <SeletorAnimacao escuro />
+          {/* o recorte do técnico não tem a OLT: sem luz, não há o que animar */}
+          {!somenteVer && <SeletorAnimacao escuro />}
           <button type="button" onClick={() => setZoom((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800" aria-label="Diminuir zoom"><ZoomOut className="h-4 w-4" /></button>
           <button type="button" onClick={() => setZoom(1)} title="Zoom: roda do mouse (no ponto do cursor) · clique volta a 100% · arraste a tela para andar" className="w-10 rounded py-1 text-center tabular-nums hover:bg-slate-800">{Math.round(zoom * 100)}%</button>
           <button type="button" onClick={() => setZoom((z) => Math.min(2.5, +(z + 0.15).toFixed(2)))} className="rounded p-1.5 hover:bg-slate-800" aria-label="Aumentar zoom"><ZoomIn className="h-4 w-4" /></button>
