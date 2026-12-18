@@ -118,3 +118,31 @@ const ORDEM: Record<Veredito, number> = { atende: 0, ressalva: 1, conferir: 2, n
 export function ordenarAvaliadas<T extends { av: Avaliacao }>(l: T[]): T[] {
   return [...l].sort((a, b) => ORDEM[a.av.veredito] - ORDEM[b.av.veredito] || a.av.drop_m - b.av.drop_m);
 }
+
+/** Os pedaços de um traçado que ficam a até `raio_m` do centro (o cabo que só passa perto aparece cortado no limite) */
+export function recortarNoRaio(pts: { lat: number; lon: number }[], centro: { lat: number; lon: number }, raio_m: number): { lat: number; lon: number }[][] {
+  // em metros, com o centro na origem: no alcance de um drop a Terra é plana
+  const ky = 111_320, kx = ky * Math.cos((centro.lat * Math.PI) / 180);
+  const out: { lat: number; lon: number }[][] = [];
+  let atual: { lat: number; lon: number }[] = [];
+  const fecha = () => { if (atual.length >= 2) out.push(atual); atual = []; };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const ax = (a.lon - centro.lon) * kx, ay = (a.lat - centro.lat) * ky;
+    const dx = (b.lon - a.lon) * kx, dy = (b.lat - a.lat) * ky;
+    // |a + t·d| = raio → onde o segmento entra (t0) e sai (t1) do círculo
+    const A = dx * dx + dy * dy, B = 2 * (ax * dx + ay * dy), C = ax * ax + ay * ay - raio_m * raio_m;
+    const delta = B * B - 4 * A * C;
+    if (A === 0) continue;
+    if (delta <= 0) { fecha(); continue; }
+    const t0 = Math.max(0, (-B - Math.sqrt(delta)) / (2 * A)), t1 = Math.min(1, (-B + Math.sqrt(delta)) / (2 * A));
+    if (t0 >= t1) { fecha(); continue; }
+    const em = (t: number) => ({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t });
+    if (t0 > 0) fecha();
+    if (!atual.length) atual.push(em(t0));
+    atual.push(em(t1));
+    if (t1 < 1) fecha();
+  }
+  fecha();
+  return out;
+}

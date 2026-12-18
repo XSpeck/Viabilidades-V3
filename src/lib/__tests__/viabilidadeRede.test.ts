@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { CaboRede } from "../cabosRede";
 import type { CaixaRede, PortaCaixa } from "../caixasRede";
+import { haversineDistance } from "../ctos";
 import { calcularSinal } from "../sinalRede";
-import { avaliar, caixasPerto, CONFIG_PADRAO, ordenarAvaliadas, type CaixaPerto } from "../viabilidadeRede";
+import { avaliar, caixasPerto, CONFIG_PADRAO, ordenarAvaliadas, recortarNoRaio, type CaixaPerto } from "../viabilidadeRede";
 
 const el = (codigo: string, nome: string, tipo: CaixaRede["tipo"], extra: Partial<CaixaRede> = {}): CaixaRede =>
   ({ id: codigo, chave: `PT:${codigo}`, codigo, nome, tipo, portas: [], ...extra });
@@ -66,5 +67,19 @@ describe("veredito", () => {
   it("as que atendem vêm antes, mesmo mais longe", () => {
     const l = [{ n: "x", av: avaliar({ ...a, livres: 0 }, 5, CONFIG_PADRAO) }, { n: "y", av: avaliar(a, 200, CONFIG_PADRAO) }, { n: "z", av: avaliar(a, 100, CONFIG_PADRAO) }];
     expect(ordenarAvaliadas(l).map((i) => i.n)).toEqual(["z", "y", "x"]);
+  });
+});
+
+describe("cabos na região", () => {
+  const leste = (m: number, norte = 0) => ({ lat: P.lat + norte / 111_320, lon: P.lon + m / (111_320 * Math.cos((P.lat * Math.PI) / 180)) });
+  it("cabo comprido que só passa perto é cortado no limite, dos dois lados", () => {
+    const r = recortarNoRaio([leste(-5000, 100), leste(5000, 100)], P, 300);
+    expect(r).toHaveLength(1);
+    for (const p of r[0]) expect(Math.abs(haversineDistance(P.lat, P.lon, p.lat, p.lon) - 300)).toBeLessThan(2);
+  });
+  it("de fora não aparece; todo dentro fica igual; sai e volta vira dois pedaços", () => {
+    expect(recortarNoRaio([leste(-5000, 400), leste(5000, 400)], P, 300)).toEqual([]);
+    expect(recortarNoRaio([leste(0), leste(50), leste(50, 80)], P, 300)[0]).toHaveLength(3);
+    expect(recortarNoRaio([leste(0), leste(900), leste(900, 100), leste(0, 100)], P, 300)).toHaveLength(2);
   });
 });

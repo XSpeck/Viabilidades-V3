@@ -68,7 +68,7 @@ const CAMADAS = [
 ] as const;
 
 const OUTROS = [
-  { titulo: "Viabilidade", onde: "aba", serve: "Cole o local ou clique no mapa: mostra as caixas mais perto a pé, com porta livre e sinal previsto. O botão Cabos mostra se passa fibra na rua, implantada ou em projeto. Só consulta, não reserva porta.", Icone: MapPinCheck },
+  { titulo: "Viabilidade", onde: "aba", serve: "Cole o local ou clique no mapa: mostra as caixas mais perto a pé, com porta livre e sinal previsto. O botão Cabos mostra a fibra em volta do local, até o drop máximo, implantada ou em projeto. Só consulta, não reserva porta.", Icone: MapPinCheck },
   { titulo: "Rompimento", onde: "aba", serve: "Clique onde o cabo rompeu, ou use a medida do OTDR: mostra quem fica sem sinal. Tem também a certificação da rota.", Icone: Zap },
   { titulo: "Enviar ao técnico", onde: "no Diagrama", serve: "Manda as caixas abertas para o celular dele, na tela Campo. É uma cópia: mudou a rede, use Atualizar.", Icone: HardHat },
   { titulo: "Rascunhos", onde: "no Diagrama", serve: "Caixa provisória, fora da rede, para desenhar rápido e depois aplicar numa caixa de verdade.", Icone: PencilRuler },

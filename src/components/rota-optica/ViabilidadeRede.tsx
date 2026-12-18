@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { Cable, Loader2, Search } from "lucide-react";
 import { rotuloCabo, type CaboRede } from "@/lib/cabosRede";
@@ -12,7 +12,7 @@ import { distanciasAPe, getWalkingRoute } from "@/lib/ctos";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { formatDbm } from "@/lib/rotaOptica";
 import { tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
-import { avaliar, caixasPerto, CONFIG_PADRAO, ordenarAvaliadas, RAIO_PREDIO_M, type Avaliacao, type CaixaPerto, type ConfigViabilidade, type Veredito } from "@/lib/viabilidadeRede";
+import { avaliar, caixasPerto, CONFIG_PADRAO, ordenarAvaliadas, RAIO_PREDIO_M, recortarNoRaio, type Avaliacao, type CaixaPerto, type ConfigViabilidade, type Veredito } from "@/lib/viabilidadeRede";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import ZoomComCtrl from "./ZoomComCtrl";
 
@@ -83,7 +83,7 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
   const [camada, setCamada] = useCamada();
   const [conf, setConfEstado] = useState<ConfigViabilidade>(lerConf);
   /** Por onde a fibra passa (preferência guardada neste aparelho) */
-  const [verCabos, setVerCabosEstado] = useState(() => { try { return window.localStorage.getItem(CHAVE_CABOS) === "sim"; } catch { return false; } });
+  const [verCabos, setVerCabosEstado] = useState(() => { try { return window.localStorage.getItem(CHAVE_CABOS) !== "nao"; } catch { return true; } });
   const setVerCabos = (v: boolean) => {
     setVerCabosEstado(v);
     try { window.localStorage.setItem(CHAVE_CABOS, v ? "sim" : "nao"); } catch { /* sem guardar */ }
@@ -164,14 +164,15 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idRota]);
 
-  /** O traçado dos cabos, trecho a trecho; o de dentro do prédio não tem lugar na rua e fica de fora */
+  /** Os cabos em volta do local, até o drop máximo; o de dentro do prédio não tem lugar na rua e fica de fora */
   const tracados = useMemo(() => {
+    if (!consulta || !verCabos) return [];
     const elDe = new Map(caixas.map((c) => [c.chave, c]));
     return cabos.flatMap((c) => (c.caminho ?? []).slice(1).flatMap((_, t) => {
-      const pts = tracadoDoTrecho(c, t, elDe).map((p) => [p.lat, p.lon] as [number, number]);
-      return pts.length >= 2 ? [{ id: `${c.chave}|${t}`, nome: rotuloCabo(c.nome, 40), projeto: c.situacao === "projeto", pts }] : [];
-    }));
-  }, [cabos, caixas]);
+      return recortarNoRaio(tracadoDoTrecho(c, t, elDe), consulta.ponto, conf.drop_max_m)
+        .map((l, k) => ({ id: `${c.chave}|${t}|${k}`, nome: rotuloCabo(c.nome, 40), projeto: c.situacao === "projeto", pts: l.map((p) => [p.lat, p.lon] as [number, number]) }));
+    })).sort((a, b) => Number(a.projeto) - Number(b.projeto)); // o projeto por cima do implantado na mesma rua
+  }, [cabos, caixas, consulta, verCabos, conf.drop_max_m]);
 
   const base = useMemo(
     () => caixas.filter((c) => (c.tipo === "cto" || c.tipo === "cdoi") && c.lat !== undefined && c.lon !== undefined).map((c) => [c.lat!, c.lon!] as [number, number]),
@@ -213,7 +214,8 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
             <ZoomComCtrl />
             <CliqueNoMapa onPonto={(p) => { setTexto(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`); void consultar(p); }} />
             <Enquadrar pontos={enquadra} chave={consulta ? `c${consulta.n}` : "inicio"} />
-            {verCabos && tracados.map((t) => (
+            {verCabos && consulta && <Circle center={[consulta.ponto.lat, consulta.ponto.lon]} radius={conf.drop_max_m} pathOptions={{ color: "#4f46e5", weight: 1.5, opacity: 0.6, dashArray: "4 6", fillOpacity: 0.04 }} interactive={false} />}
+            {tracados.map((t) => (
               <Polyline key={`${t.id}|${t.projeto}`} positions={t.pts} pathOptions={{ color: t.projeto ? COR_REDE.projeto : COR_REDE.implantada, weight: 4, opacity: 0.85, dashArray: t.projeto ? "2 8" : undefined }}>
                 <Tooltip sticky>{t.nome} · {t.projeto ? "projeto" : "implantado"}</Tooltip>
               </Polyline>
@@ -232,13 +234,14 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
           </MapContainer>
           <div className="absolute right-2 top-2 z-[500] flex flex-col items-end gap-1.5">
             <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setVerCabos(!verCabos)} aria-pressed={verCabos} title="Por onde a fibra passa, implantada ou em projeto"
+              <button type="button" onClick={() => setVerCabos(!verCabos)} aria-pressed={verCabos} title="Por onde a fibra passa em volta do local, até o drop máximo"
                 className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow ${verCabos ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white/95 text-slate-700 hover:bg-slate-100"}`}>
                 <Cable className="h-3.5 w-3.5" /> Cabos
               </button>
               <SeletorCamada valor={camada} onMudar={setCamada} />
             </div>
-            {verCabos && (
+            {verCabos && consulta && !tracados.length && <p className="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-medium text-slate-700 shadow">Nenhum cabo a até {conf.drop_max_m} m</p>}
+            {verCabos && tracados.length > 0 && (
               <div className="flex gap-3 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-medium text-slate-700 shadow">
                 <span className="flex items-center gap-1"><span className="w-5 border-t-4" style={{ borderColor: COR_REDE.implantada }} /> Implantado</span>
                 <span className="flex items-center gap-1"><span className="w-5 border-t-4 border-dotted" style={{ borderColor: COR_REDE.projeto }} /> Projeto</span>
