@@ -1088,7 +1088,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         </div>
       )}
       {/* ferramentas */}
-      <div className="pointer-events-none absolute left-2 right-2 top-2 z-[500] flex flex-wrap items-start gap-2">
+      <div className="pointer-events-none absolute left-2 right-2 top-2 z-[600] flex flex-wrap items-start gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/60 bg-slate-100/80 p-1 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-md">
           <ModoMapa atual={editando ? "editar" : "ver"} onMudar={(m) => (m === "analise" ? onAnalise?.() : trocarModo(m === "editar"))} />
           {editando && <span className="mx-1 h-5 w-px bg-slate-300" />}
