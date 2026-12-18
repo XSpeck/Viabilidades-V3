@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { Circle, CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -21,6 +21,8 @@ const CANDIDATAS = 15;
 const MOSTRA = 5;
 const CHAVE_CABOS = "rota_optica_viabilidade_cabos";
 const COR_REDE = { implantada: "#2563eb", projeto: "#d97706" } as const;
+/** A rota a pé e o pino do cliente: cor que não é de cabo (azul, laranja) nem de resultado (verde, âmbar, vermelho) */
+const COR_ROTA = "#db2777";
 const CHAVE_CONF = "rota_optica_viabilidade_conf";
 
 const COR: Record<Veredito, string> = { atende: "#16a34a", ressalva: "#d97706", conferir: "#64748b", nao: "#dc2626" };
@@ -32,7 +34,7 @@ interface Linha { c: CaixaPerto; av: Avaliacao }
 
 const iconeCliente = L.divIcon({
   className: "", iconSize: [28, 40], iconAnchor: [14, 38],
-  html: `<svg width="28" height="40" viewBox="0 0 28 40" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))"><path d="M14 1C7 1 1.5 6.4 1.5 13.3 1.5 22.5 14 39 14 39s12.5-16.5 12.5-25.7C26.5 6.4 21 1 14 1z" fill="#4f46e5" stroke="#fff" stroke-width="2"/><circle cx="14" cy="13.5" r="4.6" fill="#fff"/></svg>`,
+  html: `<svg width="28" height="40" viewBox="0 0 28 40" style="filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))"><path d="M14 1C7 1 1.5 6.4 1.5 13.3 1.5 22.5 14 39 14 39s12.5-16.5 12.5-25.7C26.5 6.4 21 1 14 1z" fill="${COR_ROTA}" stroke="#fff" stroke-width="2"/><circle cx="14" cy="13.5" r="4.6" fill="#fff"/></svg>`,
 });
 const iconeCaixa = (n: number, v: Veredito, ativo: boolean) => {
   const t = ativo ? 34 : 26;
@@ -214,7 +216,7 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
             <ZoomComCtrl />
             <CliqueNoMapa onPonto={(p) => { setTexto(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`); void consultar(p); }} />
             <Enquadrar pontos={enquadra} chave={consulta ? `c${consulta.n}` : "inicio"} />
-            {verCabos && consulta && <Circle center={[consulta.ponto.lat, consulta.ponto.lon]} radius={conf.drop_max_m} pathOptions={{ color: "#4f46e5", weight: 1.5, opacity: 0.6, dashArray: "4 6", fillOpacity: 0.04 }} interactive={false} />}
+            {verCabos && consulta && <Circle center={[consulta.ponto.lat, consulta.ponto.lon]} radius={conf.drop_max_m} pathOptions={{ color: "#475569", weight: 1.5, opacity: 0.7, dashArray: "4 6", fillOpacity: 0.04 }} interactive={false} />}
             {tracados.map((t) => (
               <Polyline key={`${t.id}|${t.projeto}`} positions={t.pts} pathOptions={{ color: t.projeto ? COR_REDE.projeto : COR_REDE.implantada, weight: 4, opacity: 0.85, dashArray: t.projeto ? "2 8" : undefined }}>
                 <Tooltip sticky>{t.nome} · {t.projeto ? "projeto" : "implantado"}</Tooltip>
@@ -222,7 +224,10 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
             ))}
             {base.map((p, i) => <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "#fff", weight: 1, fillColor: "#334155", fillOpacity: 0.8 }} interactive={false} />)}
             {rota && rota.id === idRota && (
-              <Polyline positions={rota.pts} pathOptions={{ color: "#4f46e5", weight: 5, opacity: 0.85, dashArray: rota.reta ? "6 8" : undefined }} interactive={false} />
+              <Fragment key={rota.id}>
+                <Polyline positions={rota.pts} pathOptions={{ color: "#fff", weight: 9, opacity: 0.9 }} interactive={false} />
+                <Polyline positions={rota.pts} pathOptions={{ color: COR_ROTA, weight: 5, opacity: 1, dashArray: rota.reta ? "6 8" : undefined }} interactive={false} />
+              </Fragment>
             )}
             {visiveis.map((l, i) => (
               <Marker key={l.c.chave} position={[l.c.lat, l.c.lon]} icon={iconeCaixa(i + 1, l.av.veredito, l === ativa)} zIndexOffset={l === ativa ? 1000 : 0}
@@ -243,6 +248,7 @@ export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbri
             {verCabos && consulta && !tracados.length && <p className="rounded-lg bg-white/95 px-2 py-1 text-[11px] font-medium text-slate-700 shadow">Nenhum cabo a até {conf.drop_max_m} m</p>}
             {verCabos && tracados.length > 0 && (
               <div className="flex gap-3 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-medium text-slate-700 shadow">
+                <span className="flex items-center gap-1"><span className="w-5 border-t-4" style={{ borderColor: COR_ROTA }} /> Rota a pé</span>
                 <span className="flex items-center gap-1"><span className="w-5 border-t-4" style={{ borderColor: COR_REDE.implantada }} /> Implantado</span>
                 <span className="flex items-center gap-1"><span className="w-5 border-t-4 border-dotted" style={{ borderColor: COR_REDE.projeto }} /> Projeto</span>
               </div>
