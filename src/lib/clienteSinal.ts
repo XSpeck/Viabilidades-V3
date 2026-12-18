@@ -26,8 +26,7 @@ export function ondeEstaCliente(id: string, caixas: CaixaRede[]): OndeCliente | 
 /** Potência (dBm) que chega em cada fibra de entrada da caixa, pelo sinal */
 export function entradasDaCaixa(chave: string, sinal: SinalRede): { cabo: string; fibra: number; pot?: number }[] {
   const out: { cabo: string; fibra: number; pot?: number }[] = [];
-  for (const k of sinal.entradas) {
-    if (!k.startsWith(`${chave}#`)) continue;
+  for (const k of sinal.entradasDe.get(chave) ?? []) {
     const m = /^f:(.+)\|(\d+)\|(ant|seg)$/.exec(k.slice(chave.length + 1));
     if (m) out.push({ cabo: m[1], fibra: +m[2], pot: sinal.pontos.get(k)?.pot });
   }

@@ -61,7 +61,7 @@ export function caixasPerto(
       .filter((f) => f.porta.status === "livre")
       .map((f) => ({ spl: f.spl.id, numero: f.porta.numero, pot: pots.get(`${f.spl.id}|${f.porta.numero}`) }))
       .sort((a, b) => (b.pot ?? -Infinity) - (a.pot ?? -Infinity) || 0);
-    const acesa = [...sinal.entradas].find((k) => k.startsWith(`${c.chave}#`) && sinal.pontos.get(k));
+    const acesa = sinal.entradasDe.get(c.chave)?.find((k) => sinal.pontos.get(k));
     out.push({
       chave: c.chave, nome: c.nome, tipo: c.tipo, predio: predio?.nome, lat, lon,
       projeto: c.situacao === "projeto" || predio?.situacao === "projeto",

@@ -78,10 +78,12 @@ export interface SinalRede {
   caixas: Map<string, Set<string>>;
   /** `${caixa}#${idPontoRede}` das fibras por onde a luz ENTRA na caixa (o resto, por onde sai) */
   entradas: Set<string>;
+  /** As mesmas entradas, por caixa: chave da caixa → ids completos (para não percorrer a rede toda atrás de uma caixa) */
+  entradasDe: Map<string, string[]>;
   conflitos: ConflitoSinal[];
 }
 
-type Aresta = { a: PontoRede; b: PontoRede; tipo: "fusao" | "entrada" | "perna" | "nivel2" | "cordao" | "dio"; so?: "a>b" };
+type Aresta = { a: PontoRede; b: PontoRede; /** idPontoRede de a e de b */ ia: string; ib: string; tipo: "fusao" | "entrada" | "perna" | "nivel2" | "cordao" | "dio"; so?: "a>b" };
 
 interface Passo {
   caixa: CaixaRede;
@@ -128,11 +130,18 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
     return lado ? { k: "fibra", cabo: chaveCabo(p.cabo), fibra: p.fibra, lado } : null;
   };
 
-  // ligações de cada caixa
-  const arestasDe = new Map<string, Aresta[]>();
+  // ligações de cada caixa, por ponto: id do ponto → as ligações que tocam nele, na ordem do cadastro
+  // (um DIO tem centenas de ligações; procurar na lista inteira a cada passo deixava a conta lenta em rede grande)
+  const ligacoesDe = new Map<string, Map<string, Aresta[]>>();
   for (const x of elementos) {
-    const ar: Aresta[] = [];
-    const add = (a: PontoRede | null, b: PontoRede | null, tipo: Aresta["tipo"], so?: "a>b") => { if (a && b) ar.push({ a, b, tipo, so }); };
+    const noPonto = new Map<string, Aresta[]>();
+    const guardar = (id: string, e: Aresta) => { const l = noPonto.get(id); if (l) l.push(e); else noPonto.set(id, [e]); };
+    const add = (a: PontoRede | null, b: PontoRede | null, tipo: Aresta["tipo"], so?: "a>b") => {
+      if (!a || !b) return;
+      const e: Aresta = { a, b, ia: idPontoRede(a), ib: idPontoRede(b), tipo, so };
+      guardar(e.ia, e);
+      if (e.ib !== e.ia) guardar(e.ib, e);
+    };
     const avulsas = new Set<string>();
     for (const m of x.emendas ?? []) {
       const a = fib(x.chave, m.de), b = fib(x.chave, m.para);
@@ -159,21 +168,26 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
       if (a.de) add(fib(x.chave, a.de), { k: "adaptador", n: a.n }, "dio");
       if (a.para) add({ k: "adaptador", n: a.n }, fib(x.chave, a.para), "dio");
     }
-    arestasDe.set(x.chave, ar);
+    ligacoesDe.set(x.chave, noPonto);
   }
 
   const pontos = new Map<string, SinalPonto>();
   const trechos = new Map<string, SinalPonto>();
   const caixasCom = new Map<string, Set<string>>();
   const entradas = new Set<string>();
+  const entradasDe = new Map<string, string[]>();
   const conflitos: ConflitoSinal[] = [];
   const rotas: RotaOptica[] = [];
   const rotasVistas = new Set<string>();
   /** Quem já passou em cada nó (trecho de cabo ou splitter): para achar duas PONs e laço */
   const dono = new Map<string, string>();
 
+  const conflitosVistos = new Set<string>();
   const conflito = (c: ConflitoSinal) => {
-    if (!conflitos.some((x) => x.tipo === c.tipo && x.caixa === c.caixa && x.onde === c.onde)) conflitos.push(c);
+    const k = [c.tipo, c.caixa, c.onde].join("\n");
+    if (conflitosVistos.has(k)) return;
+    conflitosVistos.add(k);
+    conflitos.push(c);
   };
 
   for (const olt of elementos.filter((e) => e.tipo === "olt" && e.cordoes?.length)) {
@@ -184,7 +198,8 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
       const visto = new Set<string>();
       /** A luz chega no ponto `p` da caixa `x`, com o caminho até aqui */
       const andar = (x: CaixaRede, entrada: PontoRede, trilha: Passo[]) => {
-        const ar = arestasDe.get(x.chave) ?? [];
+        const noPonto = ligacoesDe.get(x.chave);
+        const tocam = (id: string) => noPonto?.get(id) ?? [];
         const passo = trilha[trilha.length - 1];
         caixasCom.set(x.chave, (caixasCom.get(x.chave) ?? new Set()).add(rotulo));
         /** Saídas: fibra pela qual a luz deixa a caixa e os splitters atravessados até ela */
@@ -208,15 +223,16 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
             dono.set(nk, pon);
             const comS = [...spls, s];
             let algumaSai = false;
+            let algumaLivre = false;
             for (const pt of portasPara(s.relacao, s.portas)) {
-              const pp: PontoRede = { k: "porta", spl: s.id, porta: pt.numero };
-              const sai = ar.filter((e) => idPontoRede(e.a) === idPontoRede(pp));
-              if (!sai.length) continue;
+              const ip = idPontoRede({ k: "porta", spl: s.id, porta: pt.numero });
+              const sai = tocam(ip).filter((e) => e.ia === ip);
+              if (!sai.length) { algumaLivre = true; continue; }
               algumaSai = true;
-              for (const e of sai) percorrer(e.b, comS, [...aqui, idPontoRede(pp)], idPontoRede(pp));
+              for (const e of sai) percorrer(e.b, comS, [...aqui, ip], ip);
             }
             // porta livre ou com cliente: a luz termina aqui
-            if (!algumaSai || portasPara(s.relacao, s.portas).some((pt) => !ar.some((e) => idPontoRede(e.a) === idPontoRede({ k: "porta", spl: s.id, porta: pt.numero })))) {
+            if (!algumaSai || algumaLivre) {
               finais.push({ spls: comS, pts: aqui });
             }
             return;
@@ -227,19 +243,19 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
             return;
           }
           // fibra que chegou (ou porta PON): segue pelas ligações
-          const ligadas = ar.filter((e) => idPontoRede(e.a) === id || (!e.so && idPontoRede(e.b) === id));
-          const contra = ar.filter((e) => e.so && e.tipo === "perna" && idPontoRede(e.b) === id);
+          const ligadas = tocam(id).filter((e) => e.ia === id || !e.so);
+          const contra = tocam(id).filter((e) => e.so && e.tipo === "perna" && e.ib === id);
           if (contra.length && !ligadas.length) {
             conflito({ tipo: "contramao", caixa: x.chave, onde: id, pons: [pon], texto: `Na ${x.nome}, a luz da ${rotulo} entraria no splitter pela perna.` });
             return;
           }
           for (const e of ligadas) {
-            const outro = idPontoRede(e.a) === id ? e.b : e.a;
+            const outro = e.ia === id ? e.b : e.a;
             if (outro.k === "adaptador") {
-              const prox = ar.filter((z) => z !== e && (idPontoRede(z.a) === idPontoRede(outro) || idPontoRede(z.b) === idPontoRede(outro)));
-              for (const z of prox) {
-                const q = idPontoRede(z.a) === idPontoRede(outro) ? z.b : z.a;
-                percorrer(q, spls, [...aqui, idPontoRede(outro)], id);
+              const io = e.ia === id ? e.ib : e.ia;
+              for (const z of tocam(io)) {
+                if (z === e) continue;
+                percorrer(z.ia === io ? z.b : z.a, spls, [...aqui, io], id);
               }
               continue;
             }
@@ -294,7 +310,12 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
           dono.set(nk, pon);
           const aqui: Passo = { ...passo, splitters: s.spls, passagem, pontosSaida: s.pts };
           const chega: PontoRede = { k: "fibra", cabo: chaveCabo(c.nome), fibra: s.q.fibra, lado: s.q.lado === "seg" ? "ant" : "seg" };
-          entradas.add(`${y.chave}#${idPontoRede(chega)}`);
+          const entra = `${y.chave}#${idPontoRede(chega)}`;
+          if (!entradas.has(entra)) {
+            entradas.add(entra);
+            const l = entradasDe.get(y.chave);
+            if (l) l.push(entra); else entradasDe.set(y.chave, [entra]);
+          }
           const prox: Passo = { caixa: y, cabo: c, fibra: s.q.fibra, trecho: t, splitters: [], passagem: false, pontosEntrada: [idPontoRede(chega)], pontosSaida: [] };
           seguiu++;
           andar(y, chega, [...trilha.slice(0, -1), aqui, prox]);
@@ -358,7 +379,7 @@ export function calcularSinal(elementos: CaixaRede[], cabos: CaboRede[], op: Opc
       andar(olt, inicio, [{ caixa: olt, splitters: [], passagem: false, pontosEntrada: [idPontoRede(inicio)], pontosSaida: [] }]);
     }
   }
-  return { rotas, pontos, trechos, caixas: caixasCom, entradas, conflitos };
+  return { rotas, pontos, trechos, caixas: caixasCom, entradas, entradasDe, conflitos };
 }
 
 /** Traçado completo de um trecho do cabo: a caixa de antes, as curvas e a caixa de depois */

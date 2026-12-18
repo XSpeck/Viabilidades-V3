@@ -80,13 +80,18 @@ export function gerarKmlRede({ caixas, cabos, sinal, pon, nome }: OpcoesKml): st
 
   // ---------- cabos ----------
   const daEstacao = (k: string) => { const t = elDe.get(k)?.tipo; return t === "olt" || t === "dio"; };
+  const ponsDoCabo = new Map<string, Set<string>>();
+  for (const [key, v] of sinal.trechos) {
+    const k = key.replace(/\|[^|]*\|[^|]*$/, ""); // "<cabo>|<fibra>|<trecho>"
+    ponsDoCabo.set(k, (ponsDoCabo.get(k) ?? new Set()).add(v.rotulo));
+  }
   const linhasCabo = cabos.flatMap((c) => {
     const cam = c.caminho ?? [];
     if (cam.length < 2) return [];
     if (cam.some((k) => elDe.get(k)?.predio_id)) return []; // cabo interno do prédio: sem traçado na rua
     if ((c.capacidade ?? 0) <= 1 && cam.length === 2 && daEstacao(cam[0]) && daEstacao(cam[1])) return []; // cordão da estação
     const k = chaveCabo(c.nome);
-    const ponsCabo = [...new Set([...sinal.trechos.entries()].filter(([key]) => key.startsWith(`${k}|`)).map(([, v]) => v.rotulo))];
+    const ponsCabo = [...(ponsDoCabo.get(k) ?? [])];
     if (pon && !ponsCabo.includes(pon)) return [];
     const pts: { lat: number; lon: number }[] = [];
     let metros = 0;
