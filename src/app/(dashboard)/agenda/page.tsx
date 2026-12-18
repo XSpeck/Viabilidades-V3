@@ -830,7 +830,7 @@ function DemandaModal({ d, onRefresh, onClose }: {
     setSaving(true);
     try {
       await reabrirDemanda(d.id);
-      done("↩️ Agendamento cancelado — demanda devolvida para a fila em Análise de Rede.");
+      done("↩️ Agendamento cancelado — demanda devolvida para a fila em Demandas.");
     } catch { void avisar("Erro ao cancelar agendamento."); }
     finally { setSaving(false); }
   }
@@ -1041,7 +1041,7 @@ function DemandaModal({ d, onRefresh, onClose }: {
             disabled={saving}
             className="w-full text-xs text-gray-400 hover:text-red-500 transition-colors disabled:opacity-50 text-center py-1"
           >
-            ↩ Cancelar agendamento — devolver para Análise de Rede
+            ↩ Cancelar agendamento — devolver para Demandas
           </button>
         </div>
       )}

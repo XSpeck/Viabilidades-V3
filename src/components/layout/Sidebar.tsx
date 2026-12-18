@@ -42,7 +42,7 @@ const navItems: NavItem[] = [
   { href: "/resultados",     label: "Meus Resultados",        icon: <BarChart2 className="w-4 h-4" />,    page: "resultados" },
   { href: "/viabilidades",   label: "Viabilidades",           icon: <ClipboardList className="w-4 h-4" />, page: "viabilidades" },
   { href: "/auditoria",      label: "Auditoria",              icon: <Search className="w-4 h-4" />,        page: "auditoria" },
-  { href: "/analise-rede",   label: "Análise da Rede",        icon: <Network className="w-4 h-4" />,      page: "analise-rede" },
+  { href: "/analise-rede",   label: "Demandas",               icon: <Network className="w-4 h-4" />,      page: "analise-rede" },
   { href: "/rota-optica",    label: "Rota Óptica",            icon: <Route className="w-4 h-4" />,        page: "rota-optica" },
   { href: "/campo",          label: "Campo (técnico)",        icon: <HardHat className="w-4 h-4" />,      page: "campo" },
   { href: "/agenda",         label: "Agenda FTTA/UTP",        icon: <CalendarDays className="w-4 h-4" />, page: "agenda" },
@@ -88,7 +88,7 @@ export default function Sidebar() {
 
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  // Estruturas de prédio que chegaram na Análise da Rede e ainda não foram agendadas
+  // Estruturas de prédio que chegaram em Demandas e ainda não foram agendadas
   const [estruturasNovas, setEstruturasNovas] = useState(0);
   const veAnalise = canAccess(user ?? null, "analise-rede");
   useEffect(() => {

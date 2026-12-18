@@ -641,7 +641,7 @@ export async function enviarDadosPredio(
   if (!MODULOS.agendamento) await sincronizarDemandaEstruturaViaApi(id);
 }
 
-// ─── Espelho em Análise de Rede das visitas de estruturação ────────
+// ─── Espelho em Demandas das visitas de estruturação ────────
 // Mantém uma demanda em "demandas_rede" sincronizada com o ciclo de vida
 // da visita de estruturação de prédio/condomínio, só para visibilidade
 // unificada — a origem e a agenda continuam sendo a própria Viabilizacao.
@@ -718,7 +718,7 @@ async function concluirDemandaEstrutura(viabilizacaoId: string, obs?: string): P
   bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1", "viab_demandas_arquivadas_v1");
 }
 
-// Cascade ao excluir a viabilização — evita órfão preso em Análise de Rede
+// Cascade ao excluir a viabilização — evita órfão preso em Demandas
 // (sem "Excluir"/"Cancelar" disponíveis para demandas-espelho na UI).
 async function excluirDemandaEstrutura(viabilizacaoId: string): Promise<void> {
   const ref = await resolveDemandaEstruturaRef(viabilizacaoId);
@@ -787,7 +787,7 @@ export async function proporDataVisita(
 
 // Usuário confirma a proposta do auditor → agendado
 // Nota: chamado pelo cliente (role "usuario", sem permissão de escrita direta em demandas_rede) —
-// o espelho em Análise de Rede é sincronizado via rota de API com Admin SDK (bypassa a regra do Firestore).
+// o espelho em Demandas é sincronizado via rota de API com Admin SDK (bypassa a regra do Firestore).
 export async function confirmarPropostaVisita(id: string, dados: {
   proposta_visita_data: string;
   proposta_visita_periodo: string;
@@ -910,7 +910,7 @@ export async function finalizarEstruturado(
 }
 
 // =====================
-// Estrutura de prédio/condomínio feita pela equipe de rede (Análise da Rede), sem o módulo de agendamento
+// Estrutura de prédio/condomínio feita pela equipe de rede (tela Demandas), sem o módulo de agendamento
 // =====================
 
 export async function getViabilizacaoPorId(id: string): Promise<Viabilizacao | null> {
@@ -925,7 +925,7 @@ export async function demandaDaEstrutura(viabilizacaoId: string): Promise<string
   return snap.exists() ? ref.id : null;
 }
 
-/** Manda um pedido com os dados do síndico para a Análise da Rede (demanda aberta, sem data) */
+/** Manda um pedido com os dados do síndico para Demandas (demanda aberta, sem data) */
 export async function enviarEstruturaParaRede(viabilizacaoId: string, criadoPor: string): Promise<void> {
   const v = await getViabilizacaoPorId(viabilizacaoId);
   if (!v) throw new Error("Pedido não encontrado.");

@@ -33,7 +33,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: "Viabilização não encontrada." }, { status: 404 });
     }
 
-    // Sem o módulo de agendamento: dados do síndico enviados → demanda aberta (sem data) na Análise da Rede
+    // Sem o módulo de agendamento: dados do síndico enviados → demanda aberta (sem data) em Demandas
     if (!MODULOS.agendamento && v.status_predio === "pronto_auditoria") {
       const col0 = adminDb.collection("demandas_rede");
       const ref0 = col0.doc(mirrorDemandaId(viabilizacaoId));

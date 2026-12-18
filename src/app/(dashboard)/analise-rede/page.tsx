@@ -117,7 +117,7 @@ export default function AnaliseRedePage() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-gray-900">Análise da Rede</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Demandas</h1>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => load()} title="Recarregar bairros e técnicos" className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-gray-50">
             <RefreshCw className="h-4 w-4" />

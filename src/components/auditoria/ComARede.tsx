@@ -9,7 +9,7 @@ import type { PropsEtapa } from "./tipos";
 
 /**
  * Sem o módulo de agendamento: com os dados do síndico, a estrutura fica com a equipe de rede
- * (demanda na Análise da Rede). Aqui o auditor só acompanha — e manda para lá se faltou a demanda.
+ * (tela Demandas). Aqui o auditor só acompanha — e manda para lá se faltou a demanda.
  */
 export default function ComARede({ v, auditor, onFeito }: PropsEtapa) {
   const cond = v.tipo_instalacao === "Condomínio";
@@ -33,15 +33,15 @@ export default function ComARede({ v, auditor, onFeito }: PropsEtapa) {
       </Caixa>
       {demanda === undefined ? null : demanda ? (
         <Link href="/analise-rede" className="flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
-          <Network className="h-4 w-4" /> Ver a demanda na Análise da Rede
+          <Network className="h-4 w-4" /> Ver em Demandas
         </Link>
       ) : (
         <div className="space-y-2">
-          <p className="text-xs text-amber-700">Ainda não há demanda na Análise da Rede para este pedido.</p>
+          <p className="text-xs text-amber-700">Este pedido ainda não está em Demandas.</p>
           <MsgErro erro={acao.erro} />
           <Botao ocupado={acao.ocupado} className="w-full"
-            onClick={() => acao.rodar(() => enviarEstruturaParaRede(v.id, auditor.nome), () => { setDemanda("ok"); onFeito("Estrutura enviada para a Análise da Rede."); })}>
-            Enviar para a Análise da Rede
+            onClick={() => acao.rodar(() => enviarEstruturaParaRede(v.id, auditor.nome), () => { setDemanda("ok"); onFeito("Estrutura enviada para Demandas."); })}>
+            Enviar para Demandas
           </Botao>
         </div>
       )}

@@ -54,7 +54,7 @@ export default function GerenciarBairros() {
         <div className="flex items-center gap-3 px-5 py-4 border-b bg-gray-50">
           <span className="text-xl">🏘️</span>
           <div>
-            <h3 className="font-semibold text-gray-800">Bairros — Análise de Rede</h3>
+            <h3 className="font-semibold text-gray-800">Bairros das demandas</h3>
             <p className="text-xs text-gray-500">Lista de bairros disponíveis para filtrar demandas</p>
           </div>
         </div>
