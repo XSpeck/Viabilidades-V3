@@ -33,13 +33,15 @@ interface Props {
   onCabo: (c: CaboRede) => void;
   onCaboFora: (chave: string) => void;
   onAbrirNoUnifilar?: (chave: string) => void;
+  /** Mapa no modo Ver: mostra tudo, sem mudar nem gravar nada */
+  somenteVer?: boolean;
 }
 
 const vazio = (p: CaixaRede): PredioRede => ({
   id: idCaixa(p.chave), nome: p.nome, blocos: [{ id: novoId(), nome: "Bloco A", andares: 10, subsolos: 0, aptos: 4 }], pontos: [], chaves: [],
 });
 
-export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar }: Props) {
+export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, somenteVer = false }: Props) {
   const [dados, setDados] = useState<PredioRede | null>(null);
   const [modoAnim] = useModoAnimacao();
   const [erro, setErro] = useState<string | null>(null);
@@ -265,27 +267,28 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   return (
     <div className="space-y-3 p-3 text-xs text-slate-700">
       {erro && <p className="rounded-lg bg-red-50 px-2 py-1 text-red-700">{erro}</p>}
-      <div className="flex flex-wrap items-center gap-2">
+      {somenteVer && <p className="rounded-lg bg-slate-100 px-2 py-1 text-slate-600">Modo Ver: nada muda aqui. Para alterar o prédio, escolha Editar no mapa.</p>}
+      <fieldset disabled={somenteVer} className="flex flex-wrap items-center gap-2">
         <input value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold" placeholder="Nome do prédio" />
         <input value={dados.endereco ?? ""} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} className="min-w-0 flex-1 rounded border px-2 py-1" placeholder="Endereço" />
-        <button type="button" disabled={gravando} onClick={() => void gravar(dados)} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white disabled:opacity-60">Gravar</button>
-      </div>
+        {!somenteVer && <button type="button" disabled={gravando} onClick={() => void gravar(dados)} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white disabled:opacity-60">Gravar</button>}
+      </fieldset>
 
       {/* blocos */}
-      <div className="space-y-1">
+      <fieldset disabled={somenteVer} className="space-y-1">
         {dados.blocos.map((b) => (
           <div key={b.id} className="flex flex-wrap items-center gap-1.5">
             <input value={b.nome} onChange={(e) => mudarBloco(b.id, { nome: e.target.value })} className="w-24 rounded border px-1.5 py-1" />
             <label>andares <input type="number" min={0} value={b.andares} onChange={(e) => mudarBloco(b.id, { andares: Math.max(0, +e.target.value) })} className="w-14 rounded border px-1 py-1" /></label>
             <label>subsolos <input type="number" min={0} value={b.subsolos} onChange={(e) => mudarBloco(b.id, { subsolos: Math.max(0, +e.target.value) })} className="w-12 rounded border px-1 py-1" /></label>
             <label>aptos/andar <input type="number" min={0} value={b.aptos} onChange={(e) => mudarBloco(b.id, { aptos: Math.max(0, +e.target.value) })} className="w-12 rounded border px-1 py-1" /></label>
-            {dados.blocos.length > 1 && !dados.pontos.some((o) => o.bloco === b.id) && (
+            {!somenteVer && dados.blocos.length > 1 && !dados.pontos.some((o) => o.bloco === b.id) && (
               <button type="button" onClick={() => setDados({ ...dados, blocos: dados.blocos.filter((x) => x.id !== b.id) })} className="text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
             )}
           </div>
         ))}
-        <button type="button" onClick={() => setDados({ ...dados, blocos: [...dados.blocos, { id: novoId(), nome: `Bloco ${String.fromCharCode(65 + dados.blocos.length)}`, andares: 10, subsolos: 0, aptos: 4 }] })} className="flex items-center gap-1 text-indigo-700"><Plus className="h-3.5 w-3.5" /> bloco</button>
-      </div>
+        {!somenteVer && <button type="button" onClick={() => setDados({ ...dados, blocos: [...dados.blocos, { id: novoId(), nome: `Bloco ${String.fromCharCode(65 + dados.blocos.length)}`, andares: 10, subsolos: 0, aptos: 4 }] })} className="flex items-center gap-1 text-indigo-700"><Plus className="h-3.5 w-3.5" /> bloco</button>}
+      </fieldset>
 
       {/* desenho do prédio: cabo da rua, DG, prumadas e os andares que cada CDOI atende */}
       <div className="overflow-x-auto rounded-2xl shadow-inner ring-1 ring-slate-200">
@@ -294,14 +297,14 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
           info={infoDe}
           selecionada={selCdoi}
           onSelecionar={(id) => setSelCdoi((x) => (x === id ? null : id))}
-          onAndar={selCdoi ? ajustarAtende : undefined}
+          onAndar={selCdoi && !somenteVer ? ajustarAtende : undefined}
           dbm={dbmCurto}
           anim={modoAnim}
           fibrasRua={fibrasRua}
         />
       </div>
       <div className="flex justify-end"><SeletorAnimacao /></div>
-      {selCdoi && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.filter((o) => o.id === selCdoi).map(nomeDa)} atender até ali (acima ou abaixo dela). Depois, Gravar.</p>}
+      {selCdoi && !somenteVer && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.filter((o) => o.id === selCdoi).map(nomeDa)} atender até ali (acima ou abaixo dela). Depois, Gravar.</p>}
 
       {/* CDOIs: onde ficam, até onde atendem, sinal e cobertura */}
       {dados.pontos.length > 0 && (
@@ -320,7 +323,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                 className={`flex cursor-pointer flex-wrap items-center gap-2 rounded-xl border p-2 transition-all ${sel ? "border-sky-400 bg-sky-50 shadow" : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"}`}>
                 <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: io.cor }} />
                 <div className="min-w-0 flex-1">
-                  {io.existe ? (
+                  {io.existe && !somenteVer ? (
                     <input
                       key={io.nome}
                       defaultValue={io.nome}
@@ -338,7 +341,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                   ) : <p className="truncate font-bold text-slate-800">{io.nome}</p>}
                   <p className="text-[11px] text-slate-500">{b?.nome} · {rotuloAndar(o.andar)}</p>
                 </div>
-                <label className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>atende
+                {somenteVer ? <span>atende {rotuloAndarCurto(de)} ao {rotuloAndarCurto(ate)}</span> : <label className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>atende
                   <select value={de} onChange={(e) => setDados({ ...dados, pontos: dados.pontos.map((x) => (x.id === o.id ? { ...x, atende_de: +e.target.value, atende_ate: Math.max(+e.target.value, ate) } : x)) })} className="rounded border px-1 py-0.5">
                     {b && andaresDoBloco(b).map((a) => <option key={a} value={a}>{rotuloAndarCurto(a)}</option>)}
                   </select>
@@ -346,11 +349,11 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                   <select value={ate} onChange={(e) => setDados({ ...dados, pontos: dados.pontos.map((x) => (x.id === o.id ? { ...x, atende_ate: +e.target.value, atende_de: Math.min(+e.target.value, de) } : x)) })} className="rounded border px-1 py-0.5">
                     {b && andaresDoBloco(b).map((a) => <option key={a} value={a}>{rotuloAndarCurto(a)}</option>)}
                   </select>
-                </label>
+                </label>}
                 {pct !== null && <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold text-white ${pct >= 50 ? "bg-emerald-600" : pct >= 30 ? "bg-amber-500" : "bg-red-600"}`} title={`${portas} portas para ${aptos} apartamentos (meta 50%)`}>{pct}% aptos</span>}
                 <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: io.cor }}>{!io.existe ? "sem caixa" : io.aceso ? `${dbmCurto(io.pot)} dBm` : "sem sinal"}</span>
                 {onAbrirNoUnifilar && io.existe && <button type="button" onClick={(e) => { e.stopPropagation(); onAbrirNoUnifilar(o.chave); }} title="Abrir no Diagrama" className="rounded-lg p-1 text-slate-600 hover:bg-slate-100"><Network className="h-4 w-4" /></button>}
-                <button type="button" onClick={(e) => { e.stopPropagation(); void tirarCdoi(o.chave); }} title="Tirar do prédio" className="rounded-lg p-1 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                {!somenteVer && <button type="button" onClick={(e) => { e.stopPropagation(); void tirarCdoi(o.chave); }} title="Tirar do prédio" className="rounded-lg p-1 text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>}
               </div>
             );
           })}
@@ -358,7 +361,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
       )}
 
       {/* CDOI nova */}
-      <div className="space-y-1.5 rounded-xl border border-slate-200 p-2">
+      {!somenteVer && <div className="space-y-1.5 rounded-xl border border-slate-200 p-2">
         <p className="font-semibold">Colocar CDOI</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <select value={blocoNovo} onChange={(e) => setNova({ ...nova, bloco: e.target.value })} className="rounded border px-1.5 py-1">
@@ -393,8 +396,8 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
           <button type="button" disabled={gravando} onClick={() => void adicionarCdoi()} className="rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">{gravando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Colocar"}</button>
         </div>
         <p className="text-slate-500">Cabo novo: a CDOI ganha um cabo interno saindo do prédio, e o splitter dela recebe a fibra 1. Seguir um cabo: o mesmo cabo continua da última CDOI até esta (ex.: 6 FO, F1 sangrada no T e F2 no 4º andar); as outras fibras passam direto. Falta só fundir, no Diagrama do prédio, as fibras da rua nesse cabo.</p>
-        {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(predio.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir o prédio no Diagrama</button>}
-      </div>
+      </div>}
+      {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(predio.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir o prédio no Diagrama</button>}
     </div>
   );
 }

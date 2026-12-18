@@ -102,8 +102,10 @@ export default function RotaOpticaPage() {
   /** Veio da Análise pelo botão Editar: o mapa já abre editando */
   const [mapaEditando, setMapaEditando] = useState(false);
   /** Janela do prédio (blocos, andares e CDOIs) */
-  const [predioAberto, setPredioAberto] = useState<{ chave: string; x: number; y: number } | null>(null);
-  const abrirPredio = (chave: string) => setPredioAberto({ chave, x: Math.max(8, (window.innerWidth - 720) / 2), y: 60 });
+  const [predioAberto, setPredioAberto] = useState<{ chave: string; x: number; y: number; editar: boolean } | null>(null);
+  const abrirPredio = (chave: string, editar = true) => setPredioAberto({ chave, editar, x: Math.max(8, (window.innerWidth - 720) / 2), y: 60 });
+  /** O prédio aberto acompanha o Ver / Editar do mapa; o que foi digitado e não gravado continua na janela */
+  const modoDoPredio = (editar: boolean) => setPredioAberto((p) => p && { ...p, editar });
   /** Janela "Verificar dados" (só leitura) */
   const [historico, setHistorico] = useState<{ x: number; y: number } | null>(null);
   const [verificar, setVerificar] = useState<{ x: number; y: number } | null>(null);
@@ -225,6 +227,7 @@ export default function RotaOpticaPage() {
             onCabo={(c) => setCabos((l) => [...l.filter((x) => x.chave !== c.chave), c])}
             onCaboFora={(k) => setCabos((l) => l.filter((x) => x.chave !== k))}
             onAbrirNoUnifilar={(k) => { setPredioAberto(null); abrirNoUnifilar(k); }}
+            somenteVer={!desenha || !predioAberto.editar}
           />
         </Janela>
       )}
@@ -349,7 +352,7 @@ export default function RotaOpticaPage() {
               inicial={uniInicial?.chave}
               clientes={clientes}
               soRascunhos={!desenha}
-              onEditarPredio={desenha ? abrirPredio : undefined}
+              onEditarPredio={desenha ? (k) => abrirPredio(k) : undefined}
               onVerNoMapa={desenha ? (k, chave) => { setVista("mapa"); setMapaModo("editar"); setMapaFoco({ k, chave, n: Date.now() }); } : undefined}
               cabos={cabos}
               caixas={caixas}
@@ -371,11 +374,11 @@ export default function RotaOpticaPage() {
             <div className="space-y-2">
               {mapaModo === "analise" || !desenha ? (
                 <MapaRede rotas={rotas} caixas={caixas} cabos={cabos} onAbrirRota={abrirRota} onAbrirNoUnifilar={abrirNoUnifilar}
-                  onModo={desenha ? (m) => { setMapaModo(m === "analise" ? "analise" : "editar"); setMapaEditando(m === "editar"); } : undefined} />
+                  onModo={desenha ? (m) => { setMapaModo(m === "analise" ? "analise" : "editar"); setMapaEditando(m === "editar"); modoDoPredio(m === "editar"); } : undefined} />
               ) : (
               <EditorRede
                 comecaEditando={mapaEditando}
-                onAnalise={() => { setMapaModo("analise"); setMapaEditando(false); setMapaFoco(null); setClienteFoco(null); }}
+                onAnalise={() => { modoDoPredio(false); setMapaModo("analise"); setMapaEditando(false); setMapaFoco(null); setClienteFoco(null); }}
                 clientes={clientes}
                 onClientes={setClientes}
                 clienteFoco={clienteFoco}
@@ -391,6 +394,7 @@ export default function RotaOpticaPage() {
                 onCaboFora={(k) => setCabos((l) => l.filter((x) => x.chave !== k))}
                 onAbrirNoUnifilar={abrirNoUnifilar}
                 onAbrirPredio={abrirPredio}
+                onModoEdicao={modoDoPredio}
               />
               )}
             </div>

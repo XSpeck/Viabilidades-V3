@@ -56,7 +56,9 @@ interface Props {
   onCaboFora: (chave: string) => void;
   onAbrirNoUnifilar?: (chave: string) => void;
   /** Prédio: blocos, andares e as CDOIs de cada andar */
-  onAbrirPredio?: (chave: string) => void;
+  onAbrirPredio?: (chave: string, editar: boolean) => void;
+  /** Trocou entre Ver e Editar (a janela do prédio aberta acompanha) */
+  onModoEdicao?: (editar: boolean) => void;
   /** Clientes do cadastro (nome de quem está em cada porta) */
   clientes?: ClienteRede[];
   /** Cliente que mudou (posição da casa, drop) */
@@ -227,7 +229,7 @@ function Escolha({ rotulo, valor, onMudar, opcoes }: { rotulo: string; valor: bo
   );
 }
 
-export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco, foco, onAnalise, comecaEditando = false }: Props) {
+export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, onModoEdicao, clientes = [], onClientes, clienteFoco, foco, onAnalise, comecaEditando = false }: Props) {
   const [camada, setCamada] = useCamada();
   const [ferr, setFerr] = useState<Ferramenta>("navegar");
   /** Modo edição: só nele dá para arrastar, desenhar e gravar (no modo ver, nada se mexe sem querer) */
@@ -384,6 +386,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
   function trocarModo(ed: boolean) {
     setEditando(ed);
+    onModoEdicao?.(ed);
     if (!ed) {
       setFerr("navegar");
       setNovo(null);
@@ -1458,7 +1461,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               );
             })()}
             <div className="flex flex-wrap gap-1.5">
-              {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
+              {elSel.tipo === "predio" && onAbrirPredio && <button type="button" onClick={() => onAbrirPredio(elSel.chave, editando)} className="flex items-center gap-1 rounded-lg bg-sky-700 px-2 py-1.5 font-semibold text-white">Abrir prédio</button>}
               {onAbrirNoUnifilar && <button type="button" onClick={() => onAbrirNoUnifilar(elSel.chave)} className="flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white"><Network className="h-3.5 w-3.5" /> Abrir no Diagrama</button>}
               {editando && <button type="button" onClick={() => void apagarElemento(elSel)} className="flex items-center gap-1 rounded-lg border border-red-300 px-2 py-1.5 text-red-700"><Trash2 className="h-3.5 w-3.5" /> Apagar</button>}
             </div>
