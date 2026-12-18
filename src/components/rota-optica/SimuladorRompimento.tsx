@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClienteRede } from "@/lib/clientesRede";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, ArrowRight, Loader2, Route as RouteIcon, Zap } from "lucide-react";
@@ -40,6 +41,7 @@ const MapaRompimento = dynamic(() => import("./MapaRompimento"), {
 interface Props {
   rotas: RotaOptica[];
   caixas: CaixaRede[];
+  clientes?: ClienteRede[];
   onAbrirRota: (id: string) => void;
   /** Começar já com esta rota / caixa */
   inicio?: { rotaId: string; ref?: number };
@@ -96,7 +98,7 @@ function ModosRompimento(props: Props) {
           ))}
         </div>
       </div>
-      {modo === "mapa" ? <RompimentoMapa rotas={props.rotas} caixas={props.caixas} onAbrirRota={props.onAbrirRota} /> : <Rompimento {...props} />}
+      {modo === "mapa" ? <RompimentoMapa rotas={props.rotas} caixas={props.caixas} clientes={props.clientes} onAbrirRota={props.onAbrirRota} /> : <Rompimento {...props} />}
     </div>
   );
 }

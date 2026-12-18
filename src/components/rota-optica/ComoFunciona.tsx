@@ -9,8 +9,8 @@ import { Cable, HardHat, History, Map as MapIcon, MapPinCheck, Pencil, PencilRul
 const PASSOS = [
   {
     n: "1",
-    titulo: "Mapa da rede · Rede",
-    onde: "aba Mapa da rede, botão Rede, chave Ver / Editar",
+    titulo: "Mapa da rede · Ver e Editar",
+    onde: "aba Mapa da rede, chave Ver | Editar | Análise",
     serve: "Onde as coisas estão e por onde o cabo passa. Em Ver nada se mexe sem querer; para desenhar, ligue Editar.",
     itens: [
       "colocar Estação (OLT e DIO), CEO, CT, HUB, CTO e Prédio",
@@ -43,7 +43,7 @@ const PASSOS = [
   {
     n: "3",
     titulo: "Mapa da rede · Análise",
-    onde: "aba Mapa da rede, botão Análise",
+    onde: "aba Mapa da rede, chave em Análise",
     serve: "A rede inteira com o caminho da luz calculado. Só para ver.",
     itens: [
       "cores por PON, potência e ocupação",
@@ -57,25 +57,25 @@ const PASSOS = [
   },
 ] as const;
 
-/** Botões de cima do mapa (aba Rede) */
-const BOTOES_MAPA = [
-  ["Nomes", "o nome de cada caixa"],
-  ["Códigos", "o código CB em cima do cabo, com zoom perto"],
-  ["Ocupação", "caixas pintadas pelas portas usadas"],
-  ["Fibras", "ligado, cabo pintado pelo tamanho; desligado, pelo sinal"],
-  ["Clientes", "as casas e o drop até a CTO"],
-  ["Filtros", "escolhe o que aparece e baixa o KML"],
+/** O que tem no botão Camadas do mapa */
+const CAMADAS = [
+  ["Mostrar", "nomes das caixas, códigos dos cabos (de perto) e as casas dos clientes"],
+  ["Cores dos cabos", "pelo tamanho (12 FO, 24 FO…) ou pelo sinal"],
+  ["Cores das caixas", "pelo sinal ou pela ocupação das portas"],
+  ["Filtros", "tipos de caixa, implantada ou projeto, e uma PON só"],
+  ["Animação", "luz correndo, só nas portas ou parado"],
+  ["Baixar KML", "a rede para Google Earth e outros mapas"],
 ] as const;
 
 const OUTROS = [
-  { titulo: "Viabilidade", onde: "aba ao lado do Diagrama", serve: "Cole o local ou clique no mapa: mostra as caixas mais perto a pé, com porta livre e sinal previsto. Só consulta, não reserva porta.", Icone: MapPinCheck },
-  { titulo: "Simular rompimento", onde: "no topo", serve: "Onde rompeu pela medida do OTDR, quem fica sem sinal e a certificação da rota.", Icone: Zap },
+  { titulo: "Viabilidade", onde: "aba", serve: "Cole o local ou clique no mapa: mostra as caixas mais perto a pé, com porta livre e sinal previsto. Só consulta, não reserva porta.", Icone: MapPinCheck },
+  { titulo: "Rompimento", onde: "aba", serve: "Clique onde o cabo rompeu, ou use a medida do OTDR: mostra quem fica sem sinal. Tem também a certificação da rota.", Icone: Zap },
   { titulo: "Enviar ao técnico", onde: "no Diagrama", serve: "Manda as caixas abertas para o celular dele, na tela Campo. É uma cópia: mudou a rede, use Atualizar.", Icone: HardHat },
   { titulo: "Rascunhos", onde: "no Diagrama", serve: "Caixa provisória, fora da rede, para desenhar rápido e depois aplicar numa caixa de verdade.", Icone: PencilRuler },
-  { titulo: "Clientes", onde: "em Mais", serve: "Cadastro do cliente e a casa dele no mapa. A porta se liga no Diagrama.", Icone: Users },
-  { titulo: "Cadastros (equipamentos)", onde: "em Mais", serve: "Tipos de cabo, splitter, DIO e OLT.", Icone: Boxes },
-  { titulo: "Verificar dados", onde: "em Mais", serve: "Aponta restos sem dono na rede. Não muda nada.", Icone: ShieldCheck },
-  { titulo: "Histórico do desenho", onde: "em Mais", serve: "Quem gravou ou apagou cada caixa e cada cabo.", Icone: History },
+  { titulo: "Clientes", onde: "em Cadastros", serve: "Cadastro do cliente e a casa dele no mapa, com Exportar CSV. A porta se liga no Diagrama.", Icone: Users },
+  { titulo: "Equipamentos", onde: "em Cadastros", serve: "Tipos de cabo, splitter, DIO e OLT.", Icone: Boxes },
+  { titulo: "Verificar dados", onde: "em Cadastros", serve: "Aponta restos sem dono na rede. Não muda nada.", Icone: ShieldCheck },
+  { titulo: "Histórico do desenho", onde: "em Cadastros", serve: "Quem gravou ou apagou cada caixa e cada cabo.", Icone: History },
 ] as const;
 
 export default function ComoFunciona() {
@@ -100,9 +100,9 @@ export default function ComoFunciona() {
         ))}
       </ol>
       <div className="rounded-xl border border-slate-200 bg-white p-2.5">
-        <p className="font-bold text-slate-800">Botões do mapa</p>
+        <p className="font-bold text-slate-800">Botão Camadas, no mapa</p>
         <ul className="mt-1 grid gap-x-4 gap-y-0.5 text-slate-600 sm:grid-cols-2">
-          {BOTOES_MAPA.map(([b, faz]) => <li key={b}><b className="text-slate-800">{b}</b>: {faz}</li>)}
+          {CAMADAS.map(([b, faz]) => <li key={b}><b className="text-slate-800">{b}</b>: {faz}</li>)}
         </ul>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">

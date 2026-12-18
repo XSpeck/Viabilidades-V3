@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Building2, Network, Settings, Users, Wrench } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { canAccess } from "@/lib/access";
+import { canAccess, ehMaster } from "@/lib/access";
+import ComecarRedeNova from "@/components/adm/ComecarRedeNova";
 import RestaurarArquivados from "@/components/adm/RestaurarArquivados";
 import ImportCtos from "@/components/adm/ImportCtos";
 import ImportRedes from "@/components/adm/ImportRedes";
@@ -76,6 +77,7 @@ function Conteudo() {
       {aba === "ferramentas" && (
         <div className="grid grid-cols-1 gap-6">
           <RestaurarArquivados />
+          {ehMaster(user) && <ComecarRedeNova />}
         </div>
       )}
     </div>

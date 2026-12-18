@@ -2,7 +2,7 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, ChevronRight, Loader2, MapPin, Plus, Route, Save, Search, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronRight, Download, Loader2, MapPin, Plus, Route, Save, Search, Trash2, UserRound } from "lucide-react";
 import type { SinalRede } from "@/lib/sinalRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
@@ -22,6 +22,7 @@ import {
   soDigitos,
   type ClienteRede,
 } from "@/lib/clientesRede";
+import { clientesParaCSV } from "@/lib/csvClientes";
 import { IconeElemento } from "./IconesRede";
 
 /**
@@ -342,6 +343,16 @@ export default function ClientesRede({ rotas, caixas, clientes, usuario, onClien
     );
   }
 
+  /** Baixa a lista da tela (com a busca aplicada) */
+  function exportar() {
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + clientesParaCSV(lista, ligacoes)], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `clientes_rede_${new Date().toLocaleDateString("sv-SE")}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   // ---------- Lista ----------
   const ligados = clientes.filter((c) => ligacoes.has(c.id)).length;
   return (
@@ -355,9 +366,14 @@ export default function ClientesRede({ rotas, caixas, clientes, usuario, onClien
           <Plus className="h-4 w-4" /> Novo cliente
         </button>
       </div>
-      <p className="text-[11px] text-slate-500">
-        {clientes.length} cliente{clientes.length !== 1 ? "s" : ""} · {ligados} ligado{ligados !== 1 ? "s" : ""} na rede
-      </p>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>{clientes.length} cliente{clientes.length !== 1 ? "s" : ""} · {ligados} ligado{ligados !== 1 ? "s" : ""} na rede</span>
+        {lista.length > 0 && (
+          <button type="button" onClick={exportar} title="Planilha com o cadastro, a caixa e a porta de cada cliente da lista" className="flex items-center gap-1 font-semibold text-indigo-700 hover:underline">
+            <Download className="h-3.5 w-3.5" /> Exportar CSV ({lista.length})
+          </button>
+        )}
+      </div>
       {erro && <p className="text-xs text-red-600">{erro}</p>}
       {lista.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">

@@ -60,7 +60,7 @@ export default function BuscaCliente({
       {aberta && t && (
         <ul className="absolute left-0 right-0 top-full z-20 mt-0.5 max-h-52 overflow-auto rounded-md border border-slate-200 bg-white py-0.5 shadow-lg">
           {achados.length === 0 ? (
-            <li className="px-2 py-1.5 text-[11px] text-slate-500">Nenhum cliente com “{texto}”. Cadastre em Mais → Clientes.</li>
+            <li className="px-2 py-1.5 text-[11px] text-slate-500">Nenhum cliente com “{texto}”. Cadastre em Cadastros → Clientes.</li>
           ) : (
             achados.map((c) => {
               const preso = ocupado(c.id);

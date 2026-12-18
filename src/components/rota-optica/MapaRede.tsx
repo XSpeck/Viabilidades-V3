@@ -6,6 +6,7 @@ import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { Maximize2, Minimize2, PanelRightClose, PanelRightOpen } from "lucide-react";
+import ModoMapa, { type ModoDoMapa } from "./mapa/ModoMapa";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { formatMetros, type RotaOptica, type TipoElementoRota } from "@/lib/rotaOptica";
@@ -35,6 +36,8 @@ interface Props {
   onAbrirRota: (id: string) => void;
   /** Abre uma caixa (ou as duas pontas de um cabo) na aba Diagrama */
   onAbrirNoUnifilar?: (chave: string | string[]) => void;
+  /** Quem desenha: volta para Ver ou Editar */
+  onModo?: (m: ModoDoMapa) => void;
 }
 
 const COR_GRAV: Record<Gravidade, string> = { critico: "#dc2626", atencao: "#f97316", cadastro: "#0284c7" };
@@ -84,7 +87,7 @@ function Controle({ onLimites, foco, cheia }: { onLimites: (b: L.LatLngBounds) =
   return null;
 }
 
-export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, onAbrirNoUnifilar }: Props) {
+export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, onAbrirNoUnifilar, onModo }: Props) {
   const [pon, setPon] = useState<string>("");
   const [camada, setCamada] = useCamada();
   const [tema, setTema] = usePref<TemaMapa>("rota_mapa_tema", "tipo");
@@ -215,6 +218,7 @@ export default function MapaRede({ rotas, caixas = [], cabos = [], onAbrirRota, 
   return (
     <div className={`isolate overflow-hidden border border-gray-200 bg-white ${cheia ? "fixed inset-0 z-50 flex flex-col rounded-none" : "rounded-xl"}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2">
+        {onModo && <ModoMapa atual="analise" onMudar={onModo} />}
         <select className={controle} value={pon} onChange={(e) => setPon(e.target.value)} aria-label="Porta PON">
           <option value="">Todas as PONs ({analise.pons.length})</option>
           {/* agrupadas pela OLT: o rótulo é "OLT · PON 0/1/2" */}

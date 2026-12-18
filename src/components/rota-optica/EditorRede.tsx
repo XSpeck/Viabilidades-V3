@@ -12,8 +12,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents, ZoomControl } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Activity, ArrowLeftRight, AlertTriangle, Cable, Crosshair, Download, Eye, Filter, Gauge, Hand, Home, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Pencil, Scissors, Search, Tags, Trash2, Undo2, Users, X, Zap } from "lucide-react";
+import { Activity, ArrowLeftRight, AlertTriangle, Cable, Crosshair, Download, Hand, Home, Layers, Loader2, MapPin, Maximize2, Minimize2, MousePointer2, Network, Search, Trash2, Undo2, Users, X } from "lucide-react";
 import { caminhoDoCliente, COR_FAIXA, DIFERENCA_ALERTA, faixaOnt, ondeEstaCliente, sinalDoCliente, TEXTO_FAIXA, type SinalCliente } from "@/lib/clienteSinal";
+import ModoMapa from "./mapa/ModoMapa";
 import ZoomComCtrl from "./ZoomComCtrl";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { iconeSvg } from "./IconesRede";
@@ -27,7 +28,7 @@ import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { confirmar } from "@/lib/dialogo";
 import { caboComCaixaMovida, caboInvertido, cabosPertoDaCaixa, caixaComCaboInvertido, caixaSemCabo, cortarTrechoNaCaixa, metrosDoTrecho, proximoCodigoElemento, tirarCaixaDoCabo, TIPOS_TROCAVEIS, trocarTipoCaixa } from "@/lib/redeLivre";
 import { corFibra, distanciaMetros, formatDbm, formatMetros, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
-import { calcularSinal, tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
+import { tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { CSS_MODO_ANIMACAO, SeletorAnimacao, useModoAnimacao } from "./ModoAnimacao";
 import { dbmCurto, nomeCurto, resumoPons } from "@/lib/textoCompleto";
 import { COR_NIVEL, COR_OCUPACAO, faixaOcupacao, nivelPotencia } from "@/lib/analiseRede";
@@ -39,7 +40,7 @@ const PALETA: TipoElementoRota[] = ["olt", "ceo", "ct", "hub", "cto", "predio"];
 /** Grupo do filtro: o DIO vai com a Estação e a CDOI com o Prédio */
 const grupoFiltro = (t?: TipoElementoRota) => (t === "dio" ? "olt" : t === "cdoi" ? "predio" : t ?? "");
 const rotuloPaleta = (t: TipoElementoRota) => (t === "olt" ? "Estação" : t === "cdoi" ? "CDOI" : t === "predio" ? "Prédio" : t.toUpperCase());
-type Ferramenta = "navegar" | "cabo" | "romper" | TipoElementoRota;
+type Ferramenta = "navegar" | "cabo" | TipoElementoRota;
 /** Portas de atendimento de uma caixa: usadas (cliente ou ramal), clientes e total */
 type Ocupacao = { u: number; cli: number; t: number };
 
@@ -64,15 +65,18 @@ interface Props {
   clienteFoco?: { id: string; n: number } | null;
   /** Caixa ou cabo para mostrar (vindo do Diagrama): fica escolhido, com zoom nele */
   foco?: { k: "el" | "cabo"; chave: string; n: number } | null;
+  /** Vai para a Análise (o outro mapa) */
+  onAnalise?: () => void;
+  /** Já abre no modo Editar (vindo da Análise) */
+  comecaEditando?: boolean;
 }
 
-/** Casa do cliente: cor pela potência na ONT, aviso quando a medida foge da conta, vermelho quando cai */
-function iconeCasa(cor: string, sel: boolean, alerta: boolean, caiu: boolean) {
+/** Casa do cliente: cor pela potência na ONT, aviso quando a medida foge da conta, a escolhida pulsa */
+function iconeCasa(cor: string, sel: boolean, alerta: boolean) {
   const t = sel ? 30 : 22;
-  const c = caiu ? "#dc2626" : cor;
   return L.divIcon({
     className: "", iconSize: [t, t], iconAnchor: [t / 2, t / 2],
-    html: `<div style="position:relative;width:${t}px;height:${t}px">${caiu || sel ? `<span class="fh-pulso" style="position:absolute;inset:-3px;border-radius:9999px;border:2px solid ${c}"></span>` : ""}<div style="width:${t}px;height:${t}px;border-radius:9999px;background:${c};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center"><svg width="${t * 0.6}" height="${t * 0.6}" viewBox="0 0 24 24" fill="#fff"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg></div>${alerta ? `<span style="position:absolute;right:-5px;top:-5px;width:12px;height:12px;border-radius:9999px;background:#f59e0b;border:1.5px solid #fff;color:#fff;font:900 9px/10px system-ui;text-align:center">!</span>` : ""}</div>`,
+    html: `<div style="position:relative;width:${t}px;height:${t}px">${sel ? `<span class="fh-pulso" style="position:absolute;inset:-3px;border-radius:9999px;border:2px solid ${cor}"></span>` : ""}<div style="width:${t}px;height:${t}px;border-radius:9999px;background:${cor};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center"><svg width="${t * 0.6}" height="${t * 0.6}" viewBox="0 0 24 24" fill="#fff"><path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/></svg></div>${alerta ? `<span style="position:absolute;right:-5px;top:-5px;width:12px;height:12px;border-radius:9999px;background:#f59e0b;border:1.5px solid #fff;color:#fff;font:900 9px/10px system-ui;text-align:center">!</span>` : ""}</div>`,
   });
 }
 
@@ -109,15 +113,14 @@ export { COR_CAPACIDADE, corCapacidade };
 
 /** Ícone do elemento: com sinal, um pulso na cor da potência (sem o número: a caixa tem várias fibras); sem sinal, apagado */
 function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: number, nome?: string,
-  extra: { falha?: boolean; ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number; projeto?: boolean } = {}) {
+  extra: { ocup?: Ocupacao | null; porOcupacao?: boolean; dios?: number; projeto?: boolean } = {}) {
   const tam = ativo ? 40 : 32;
   const corOcup = extra.ocup ? COR_OCUPACAO[faixaOcupacao(extra.ocup.u, extra.ocup.t)] : "#94a3b8";
-  const cor = extra.falha ? "#dc2626" : extra.porOcupacao ? corOcup : aceso ? COR_NIVEL[nivelPotencia(pot)] : "#94a3b8";
-  if (extra.falha) aceso = true;
+  const cor = extra.porOcupacao ? corOcup : aceso ? COR_NIVEL[nivelPotencia(pot)] : "#94a3b8";
   const barra = extra.ocup
     ? `<span style="position:absolute;left:50%;top:${tam + 1}px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;white-space:nowrap;padding:1px 4px;border-radius:6px;background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(0,0,0,.3);font:700 8.5px/11px system-ui,sans-serif;color:#0f172a"><span style="display:inline-block;width:22px;height:5px;border-radius:3px;background:#e2e8f0;overflow:hidden"><span style="display:block;height:100%;width:${Math.round((extra.ocup.u / Math.max(1, extra.ocup.t)) * 100)}%;background:${corOcup}"></span></span>${extra.ocup.u}/${extra.ocup.t}</span>`
     : "";
-  const alerta = !extra.falha && aceso && pot !== undefined && nivelPotencia(pot) === "abaixo"
+  const alerta = aceso && pot !== undefined && nivelPotencia(pot) === "abaixo"
     ? `<span title="Abaixo de −27 dBm" style="position:absolute;left:-6px;top:-6px;width:15px;height:15px;border-radius:9999px;background:#dc2626;color:#fff;border:2px solid #fff;font:900 9px/11px system-ui,sans-serif;text-align:center">!</span>`
     : "";
   const estacao = extra.dios
@@ -136,7 +139,7 @@ function icone(tipo: TipoElementoRota, ativo: boolean, aceso: boolean, pot?: num
     className: "",
     iconSize: [tam, tam],
     iconAnchor: [tam / 2, tam / 2],
-    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${extra.falha ? "filter:drop-shadow(0 0 6px #dc2626);" : brilho}transition:transform .15s${extra.projeto ? ";opacity:.75" : ""}">${iconeSvg(tipo, tam)}</div>${projeto}${alerta}${barra}${estacao}${rotulo}</div>`,
+    html: `<div style="position:relative;width:${tam}px;height:${tam}px">${pulso}<div style="position:relative;width:${tam}px;height:${tam}px;${brilho}transition:transform .15s${extra.projeto ? ";opacity:.75" : ""}">${iconeSvg(tipo, tam)}</div>${projeto}${alerta}${barra}${estacao}${rotulo}</div>`,
   });
 }
 
@@ -170,8 +173,6 @@ const ESTILO_ANIMACAO = `
 /** Curva do cabo (arrasta) e o "+" para inserir uma curva no meio de um segmento */
 const iconeCurva = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7], html: `<div style="width:14px;height:14px;border-radius:9999px;background:#fff;border:3px solid #4f46e5;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:grab"></div>` });
 const iconeMais = L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7], html: `<div style="width:14px;height:14px;border-radius:9999px;background:rgba(79,70,229,.85);color:#fff;font:800 11px/13px system-ui,sans-serif;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.35);cursor:copy">+</div>` });
-/** Onde o cabo rompeu */
-const iconeRompeu = L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15], html: `<div style="position:relative;width:30px;height:30px"><span class="fh-pulso" style="position:absolute;inset:-4px;border-radius:9999px;border:3px solid #dc2626"></span><div style="width:30px;height:30px;border-radius:9999px;background:#dc2626;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;color:#fff;font:900 16px/16px system-ui">⚡</div></div>` });
 const iconePonto = L.divIcon({ className: "", iconSize: [10, 10], iconAnchor: [5, 5], html: `<div style="width:10px;height:10px;border-radius:9999px;background:#fff;border:2px solid #f97316"></div>` });
 
 /** Guarda o mapa do Leaflet numa ref (para medir em pixels fora dos componentes do mapa) */
@@ -203,11 +204,34 @@ function Enquadrar({ pts }: { pts: [number, number][] }) {
   return null;
 }
 
-export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco, foco }: Props) {
+/** Painel Camadas: liga e desliga */
+function Marca({ on, onMudar, rotulo, dica }: { on: boolean; onMudar: (v: boolean) => void; rotulo: string; dica?: string }) {
+  return (
+    <label title={dica} className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-1.5 py-1 ${on ? "bg-slate-100" : "opacity-60"}`}>
+      <input type="checkbox" checked={on} onChange={(e) => onMudar(e.target.checked)} /> {rotulo}
+    </label>
+  );
+}
+/** Painel Camadas: uma de duas cores */
+function Escolha({ rotulo, valor, onMudar, opcoes }: { rotulo: string; valor: boolean; onMudar: (v: boolean) => void; opcoes: [boolean, string][] }) {
+  return (
+    <div className="flex items-center justify-between gap-2" role="radiogroup" aria-label={`Cor: ${rotulo}`}>
+      <span>{rotulo}</span>
+      <span className="inline-flex rounded-lg bg-slate-100 p-0.5">
+        {opcoes.map(([v, r]) => (
+          <button key={r} type="button" role="radio" aria-checked={valor === v} onClick={() => onMudar(v)}
+            className={`rounded-md px-2 py-0.5 font-semibold ${valor === v ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-white"}`}>{r}</button>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, onCaixa, onCaixaFora, onCabo, onCaboFora, onAbrirNoUnifilar, onAbrirPredio, clientes = [], onClientes, clienteFoco, foco, onAnalise, comecaEditando = false }: Props) {
   const [camada, setCamada] = useCamada();
   const [ferr, setFerr] = useState<Ferramenta>("navegar");
   /** Modo edição: só nele dá para arrastar, desenhar e gravar (no modo ver, nada se mexe sem querer) */
-  const [editando, setEditando] = useState(false);
+  const [editando, setEditando] = useState(comecaEditando);
   const [sel, setSel] = useState<{ k: "el" | "cabo"; chave: string } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [gravando, setGravando] = useState(false);
@@ -243,8 +267,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [verSituacao, setVerSituacao] = useState({ implantada: true, projeto: true });
   const situacaoVisivel = (x?: { situacao?: string }) => (x?.situacao === "projeto" ? verSituacao.projeto : verSituacao.implantada);
   const [modoAnim] = useModoAnimacao();
-  /** Simulador: o trecho de cabo que rompeu (e onde) */
-  const [rompido, setRompido] = useState<{ chave: string; nome: string; t: number; p: Pt } | null>(null);
   /** Pintar os elementos pela potência ou pela ocupação das portas */
   const [porOcupacao, setPorOcupacao] = useState(false);
   /** Camada dos clientes (casa + drop) */
@@ -253,9 +275,10 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   const [busca, setBusca] = useState("");
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [mira, setMira] = useState<{ p: Pt; n: number } | null>(null);
-  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [camadasAbertas, setCamadasAbertas] = useState(false);
   const [tiposOcultos, setTiposOcultos] = useState<Set<string>>(new Set());
   const [filtroPon, setFiltroPon] = useState("");
+  const filtrosAtivos = tiposOcultos.size + (filtroPon ? 1 : 0) + (verSituacao.implantada && verSituacao.projeto ? 0 : 1);
   /** Cliente escolhido no mapa e o que espera o clique para pôr a casa */
   const [cliSel, setCliSel] = useState<string | null>(null);
   const [posicionando, setPosicionando] = useState<string | null>(null);
@@ -307,20 +330,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     txDe: (o: CaixaRede) => catalogo.find((c) => c.id === o.equipamento_id)?.potencia_tx,
     perdaModelo: (id?: string) => (id ? catalogo.find((c) => c.id === id)?.perda_db : undefined),
   }), [catalogo]);
-  /** O sinal com o trecho rompido cortado: o que apaga é o que estava aceso e não está mais */
-  const sinalRompido = useMemo(
-    () => (rompido ? calcularSinal(caixas, cabos, { ...opSinal, cortes: new Set([`${chaveCabo(rompido.nome)}|${rompido.t}`]) }) : null),
-    [rompido, caixas, cabos, opSinal],
-  );
-  const apagadas = useMemo(
-    () => (sinalRompido ? caixas.filter((c) => sinal.caixas.has(c.chave) && !sinalRompido.caixas.has(c.chave)) : []),
-    [sinalRompido, sinal, caixas],
-  );
-  const trechosApagados = useMemo(() => {
-    const out = new Set<string>();
-    if (sinalRompido) for (const k of sinal.trechos.keys()) if (!sinalRompido.trechos.has(k)) { const [cb, , t] = k.split("|"); out.add(`${cb}|${t}`); }
-    return out;
-  }, [sinalRompido, sinal]);
   /** Ocupação das portas de atendimento (CTO, CDOI, HUB com splitter) */
   const ocupDe = (c?: CaixaRede): Ocupacao | null => {
     const f = c?.splitters?.length ? portasFinais(c.splitters) : [];
@@ -333,11 +342,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     for (const c of clientes) m.set(c.id, sinalDoCliente(c, caixas, sinal, opSinal.perdaModelo));
     return m;
   }, [clientes, caixas, sinal, opSinal]);
-  /** Clientes que ficam sem sinal no rompimento simulado */
-  const clientesCaidos = useMemo(() => {
-    const k = new Set(apagadas.map((x) => x.chave));
-    return clientes.filter((c) => { const o = sinalCli.get(c.id)?.onde; return !!o && k.has(o.caixa.chave); });
-  }, [apagadas, clientes, sinalCli]);
   /** Onde a CTO do cliente fica no mapa (CDOI de prédio: o prédio) */
   const posCaixa = (c: CaixaRede): Pt | null => {
     const x = elDeDesenho.get(c.chave) ?? c;
@@ -381,7 +385,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   function trocarModo(ed: boolean) {
     setEditando(ed);
     if (!ed) {
-      if (ferr !== "romper") setFerr("navegar");
+      setFerr("navegar");
       setNovo(null);
       setDesenho(null);
       setPosicionando(null);
@@ -391,7 +395,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
 
   function escolher(f: Ferramenta) {
     setFerr(f);
-    if (f !== "romper") setRompido(null);
     setNovo(null);
     setDesenho(f === "cabo" ? { caminho: [], trechos: [], atual: [] } : null);
     setErro(null);
@@ -408,14 +411,13 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
     setErro(null);
     setMira(null);
     setBuscaAberta(false);
-    setFiltrosAbertos(false);
+    setCamadasAbertas(false);
     if (posicionando) { void porCasa(posicionando, p); return; }
     if (ferr === "cabo") {
       if (!desenho?.caminho.length) { setErro("Comece o cabo clicando numa caixa."); return; }
       setDesenho({ ...desenho, atual: [...desenho.atual, p] });
       return;
     }
-    if (ferr === "romper") return;
     if (ferr !== "navegar") { novoElemento(ferr, p); return; }
     setSel(null);
     setCliSel(null);
@@ -479,7 +481,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
   function clicarCabo(c: CaboRede, t: number, p: Pt) {
     setEscolhaCabo(null);
     setErro(null);
-    if (ferr === "romper") { setRompido({ chave: c.chave, nome: c.nome, t, p }); return; }
     if (TIPOS.includes(ferr as TipoElementoRota)) { novoElemento(ferr as TipoElementoRota, p, { chave: c.chave, t }); return; }
     if (ferr === "navegar") setSel({ k: "cabo", chave: c.chave });
   }
@@ -945,17 +946,16 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         <Enquadrar pts={pts} />
         {linhasCabo.map(({ c, t, linha, fs }) => {
           const ativo = caboSel?.chave === c.chave;
-          const caiu = trechosApagados.has(`${chaveCabo(c.nome)}|${t}`);
-          const aceso = fs.length > 0 && !caiu;
+          const aceso = fs.length > 0;
           // cabo com luz numa cor só: a do nível da potência (a mesma da legenda), pela pior fibra acesa no trecho.
           // As cores de cada fibra ficam no Diagrama; no mapa, listras de várias cores viravam um arco-íris.
           const pots = fs.map((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.pot).filter((v): v is number => v !== undefined);
           const piorPot = pots.length ? Math.min(...pots) : undefined;
           const projeto = c.situacao === "projeto";
-          const cor = caiu ? "#dc2626" : corPorFibras ? corCapacidade(c.capacidade) : aceso ? COR_NIVEL[nivelPotencia(piorPot)] : "#94a3b8";
+          const cor = corPorFibras ? corCapacidade(c.capacidade) : aceso ? COR_NIVEL[nivelPotencia(piorPot)] : "#94a3b8";
           const grosso = Math.min(3, (c.capacidade ?? 12) / 24);
           // tracejado: projeto sempre pontilhado; no modo "Sinal", o cabo sem luz também tracejado (como antes)
-          const traco = projeto ? "1 9" : caiu ? "10 6" : aceso || corPorFibras ? undefined : "7 7";
+          const traco = projeto ? "1 9" : aceso || corPorFibras ? undefined : "7 7";
           if (filtroPon && !ativo && !fs.some((f) => sinal.trechos.get(`${chaveCabo(c.nome)}|${f}|${t}`)?.rotulo === filtroPon)) {
             return <Polyline key={`${c.chave}|${t}`} positions={linha} pathOptions={{ color: "#94a3b8", weight: 2, opacity: 0.35, dashArray: "3 6" }}
               eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarNoCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }} />;
@@ -965,7 +965,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
               {(aceso || ativo) && <Polyline positions={linha} interactive={false} pathOptions={{ color: ativo ? "#facc15" : cor, weight: 14 + grosso * 2, opacity: ativo ? 0.45 : 0.18, lineCap: "round", lineJoin: "round" }} />}
               <Polyline positions={linha} interactive={false} pathOptions={{ color: "#0f172a", weight: (aceso ? 7 : 5) + grosso, opacity: aceso ? 0.55 : 0.25, lineCap: "round", lineJoin: "round" }} />
               <Polyline positions={linha}
-                pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso || caiu ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || caiu || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
+                pathOptions={{ color: ativo ? "#facc15" : cor, weight: (aceso ? 4.5 : 3) + grosso + (projeto ? 1 : 0), opacity: aceso || corPorFibras ? 1 : 0.9, dashArray: traco, lineCap: "round", lineJoin: "round" }}
                 eventHandlers={{ click: (ev) => { L.DomEvent.stopPropagation(ev); clicarNoCabo(c, t, { lat: ev.latlng.lat, lon: ev.latlng.lng }); } }}>
                 <Tooltip sticky>
                   <b>{rotuloCabo(c.nome, 30)}</b>{projeto ? " · PROJETO" : ""}
@@ -988,7 +988,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         )}
         {desenhoLinha.length >= 1 && <Polyline positions={desenhoLinha} className="fh-fluxo" pathOptions={{ color: "#f97316", weight: 4 }} interactive={false} />}
         {desenho?.atual.map((p, k) => <Marker key={`d${k}`} position={[p.lat, p.lon]} icon={iconePonto} interactive={false} />)}
-        {rompido && <Marker position={[rompido.p.lat, rompido.p.lon]} icon={iconeRompeu} interactive={false} zIndexOffset={3000} />}
         {editando && ferr === "navegar" && caboSel?.caminho && caboSel.caminho.slice(1).map((_, t) => {
           if (caboSel.caminho!.some((k) => elDe.get(k)?.predio_id)) return null;
           const pts0 = caboSel.trechos?.[t]?.pontos ?? [];
@@ -1027,16 +1026,15 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
           const sc = sinalCli.get(c.id);
           if (filtroPon && sc?.pon !== filtroPon && cliSel !== c.id) return null;
           const pc = sc?.onde ? posCaixa(sc.onde.caixa) : null;
-          const caiu = clientesCaidos.some((x) => x.id === c.id);
           const f = faixaOnt(c.pot_medida ?? sc?.ont);
           const cor = COR_FAIXA[f];
           const alerta = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
           const ativo = cliSel === c.id;
           return (
             <Fragment key={`cli${c.id}`}>
-              {pc && <Polyline positions={[[pc.lat, pc.lon], [c.lat, c.lon]]} interactive={false} className={sc?.ont !== undefined && !caiu ? "fh-fluxo" : undefined}
-                pathOptions={{ color: caiu ? "#dc2626" : cor, weight: ativo ? 3.5 : 2, opacity: 0.9, dashArray: sc?.ont !== undefined && !caiu ? undefined : "4 5" }} />}
-              <Marker position={[c.lat, c.lon]} icon={iconeCasa(cor, ativo, alerta, caiu)} zIndexOffset={ativo ? 2500 : 500}
+              {pc && <Polyline positions={[[pc.lat, pc.lon], [c.lat, c.lon]]} interactive={false} className={sc?.ont !== undefined ? "fh-fluxo" : undefined}
+                pathOptions={{ color: cor, weight: ativo ? 3.5 : 2, opacity: 0.9, dashArray: sc?.ont !== undefined ? undefined : "4 5" }} />}
+              <Marker position={[c.lat, c.lon]} icon={iconeCasa(cor, ativo, alerta)} zIndexOffset={ativo ? 2500 : 500}
                 draggable={editando && ativo && ferr === "navegar"}
                 eventHandlers={{
                   click: (ev) => { L.DomEvent.stopPropagation(ev); if (ferr === "navegar") { setCliSel(c.id); setSel(null); } },
@@ -1044,7 +1042,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 }}>
                 <Tooltip direction="top" offset={[0, -10]}>
                   <b>{c.nome}</b> · {c.codigo}<br />
-                  {caiu ? "cai no rompimento" : sc?.onde ? `${sc.onde.caixa.nome} · porta ${sc.onde.porta} · ONT ${sc.ont !== undefined ? `${dbmCurto(sc.ont)} dBm` : "sem sinal"}` : "sem ligação na rede"}
+                  {sc?.onde ? `${sc.onde.caixa.nome} · porta ${sc.onde.porta} · ONT ${sc.ont !== undefined ? `${dbmCurto(sc.ont)} dBm` : "sem sinal"}` : "sem ligação na rede"}
                   {c.pot_medida !== undefined ? <><br />medida {dbmCurto(c.pot_medida)} dBm{alerta ? ` (difere ${sc!.diferenca} dB)` : ""}</> : null}
                 </Tooltip>
               </Marker>
@@ -1054,8 +1052,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         <IrPara p={voo.p} n={voo.n} area={voo.area} />
         {mira && <Marker position={[mira.p.lat, mira.p.lon]} icon={iconeMira} interactive={false} zIndexOffset={4000} key={`mira${mira.n}`} />}
         {elementos.filter((e) => sel?.chave === e.chave || (!tiposOcultos.has(grupoFiltro(e.tipo)) && situacaoVisivel(e) && (!filtroPon || pons(e.chave).includes(filtroPon)))).map((e) => (
-          <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0 && !apagadas.some((x) => x.chave === e.chave), potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
-              { falha: apagadas.some((x) => x.chave === e.chave), ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0, projeto: e.situacao === "projeto" })}
+          <Marker key={e.chave} position={[e.lat!, e.lon!]} icon={icone(e.tipo!, sel?.chave === e.chave, pons(e.chave).length > 0, potDe.get(e.chave), nomes || sel?.chave === e.chave ? nomeCurto(e.nome, 22) : undefined,
+              { ocup: e.tipo === "cto" || e.tipo === "cdoi" || porOcupacao ? ocupDe(e) : null, porOcupacao, dios: e.tipo === "olt" ? diosDa(e.chave).length : 0, projeto: e.situacao === "projeto" })}
             draggable={editando && ferr === "navegar" && sel?.chave === e.chave}
             eventHandlers={{
               click: (ev) => { L.DomEvent.stopPropagation(ev); clicarElemento(e); },
@@ -1092,45 +1090,14 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       {/* ferramentas */}
       <div className="pointer-events-none absolute left-2 right-2 top-2 z-[500] flex flex-wrap items-start gap-2">
         <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-2xl border border-white/60 bg-slate-100/80 p-1 shadow-xl shadow-slate-900/10 ring-1 ring-slate-900/5 backdrop-blur-md">
-          <div className="flex items-center rounded-xl bg-white p-0.5 shadow-sm ring-1 ring-slate-200" title="Ver: nada se arrasta nem se grava sem querer. Editar: desenhar, mover e mudar a rede.">
-            <button type="button" onClick={() => trocarModo(false)}
-              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition-all ${!editando ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-              <Eye className="h-3.5 w-3.5" /> Ver
-            </button>
-            <button type="button" onClick={() => trocarModo(true)}
-              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition-all ${editando ? "bg-amber-500 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-              <Pencil className="h-3.5 w-3.5" /> Editar
-            </button>
-          </div>
-          <span className="mx-1 h-5 w-px bg-slate-300" />
-          {botao("navegar", "Navegar", <MousePointer2 className="h-3.5 w-3.5" />)}
+          <ModoMapa atual={editando ? "editar" : "ver"} onMudar={(m) => (m === "analise" ? onAnalise?.() : trocarModo(m === "editar"))} />
+          {editando && <span className="mx-1 h-5 w-px bg-slate-300" />}
+          {editando && botao("navegar", "Navegar", <MousePointer2 className="h-3.5 w-3.5" />)}
           {editando && botao("cabo", "Cabo", <Cable className="h-3.5 w-3.5" />)}
-          {botao("romper", "Rompimento", <Scissors className="h-3.5 w-3.5" />)}
           {editando && <>
             <span className="mx-1 h-5 w-px bg-slate-300" />
             {PALETA.map((t) => botao(t, rotuloPaleta(t), <span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(t, 16) }} />))}
           </>}
-          <span className="mx-1 h-5 w-px bg-slate-300" />
-          <button type="button" onClick={() => setNomes((v) => !v)} title="Nomes no mapa"
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${nomes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
-            <Tags className="h-3.5 w-3.5" /> Nomes
-          </button>
-          <button type="button" onClick={() => setCodigosCabo((v) => !v)} title={codigosCabo ? "Esconder o código escrito em cima dos cabos" : "Escrever o código em cima dos cabos (aparece de perto, a partir do zoom 16)"}
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${codigosCabo ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
-            <Cable className="h-3.5 w-3.5" /> Códigos
-          </button>
-          <button type="button" onClick={() => setPorOcupacao((v) => !v)} title="Pintar pela ocupação das portas"
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${porOcupacao ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
-            <Gauge className="h-3.5 w-3.5" /> Ocupação
-          </button>
-          <button type="button" onClick={() => setCorPorFibras((v) => !v)} title={corPorFibras ? "Cabos pintados pela quantidade de fibras (clique para pintar pelo sinal)" : "Cabos pintados pelo sinal (clique para pintar pela quantidade de fibras)"}
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${corPorFibras ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
-            <Cable className="h-3.5 w-3.5" /> Fibras
-          </button>
-          <button type="button" onClick={() => setVerClientes((v) => !v)} title="Casas dos clientes e o drop até a CTO"
-            className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${verClientes ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
-            <Home className="h-3.5 w-3.5" /> Clientes
-          </button>
           <button type="button" onClick={() => setCheia((v) => !v)} title={cheia ? "Sair da tela cheia (Esc)" : "Tela cheia: mais espaço para desenhar (a roda do mouse dá zoom)"}
             className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-all ${cheia ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-white hover:shadow"}`}>
             {cheia ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />} {cheia ? "Sair" : "Tela cheia"}
@@ -1161,13 +1128,22 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
             )}
           </div>
           <div className="relative">
-            <button type="button" onClick={() => setFiltrosAbertos((v) => !v)} title="Filtrar o que aparece no mapa"
-              className={`flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs font-semibold shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md ${(tiposOcultos.size || filtroPon || !verSituacao.implantada || !verSituacao.projeto) ? "bg-indigo-600 text-white" : "border border-white/60 bg-white/90 text-slate-700"}`}>
-              <Filter className="h-3.5 w-3.5" /> Filtros{(tiposOcultos.size || filtroPon || !verSituacao.implantada || !verSituacao.projeto) ? ` (${tiposOcultos.size + (filtroPon ? 1 : 0) + (!verSituacao.implantada || !verSituacao.projeto ? 1 : 0)})` : ""}
+            <button type="button" onClick={() => setCamadasAbertas((v) => !v)} aria-expanded={camadasAbertas} title="O que aparece no mapa e com que cor"
+              className={`flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5 text-xs font-semibold shadow-xl ring-1 ring-slate-900/5 backdrop-blur-md ${filtrosAtivos ? "bg-indigo-600 text-white" : "border border-white/60 bg-white/90 text-slate-700"}`}>
+              <Layers className="h-3.5 w-3.5" /> Camadas{filtrosAtivos ? ` (${filtrosAtivos} filtro${filtrosAtivos > 1 ? "s" : ""})` : ""}
             </button>
-            {filtrosAbertos && (
-              <div className="fh-entra absolute right-0 top-full z-[600] mt-1 w-64 space-y-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
-                <p className="font-bold text-slate-500">Mostrar no mapa</p>
+            {camadasAbertas && (
+              <div className="fh-entra absolute right-0 top-full z-[600] mt-1 max-h-[min(60vh,540px)] w-64 space-y-2 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-2xl">
+                <p className="font-bold text-slate-500">Mostrar</p>
+                <div className="grid grid-cols-2 gap-1">
+                  <Marca on={nomes} onMudar={setNomes} rotulo="Nomes" />
+                  <Marca on={codigosCabo} onMudar={setCodigosCabo} rotulo="Códigos dos cabos" dica="Aparecem de perto, a partir do zoom 16" />
+                  <Marca on={verClientes} onMudar={setVerClientes} rotulo="Clientes" dica="Casas dos clientes e o drop até a CTO" />
+                </div>
+                <p className="font-bold text-slate-500">Cores</p>
+                <Escolha rotulo="Cabos" valor={corPorFibras} onMudar={setCorPorFibras} opcoes={[[true, "Tamanho"], [false, "Sinal"]]} />
+                <Escolha rotulo="Caixas" valor={porOcupacao} onMudar={setPorOcupacao} opcoes={[[false, "Sinal"], [true, "Ocupação"]]} />
+                <p className="border-t border-slate-100 pt-2 font-bold text-slate-500">Filtros</p>
                 <div className="grid grid-cols-2 gap-1">
                   {PALETA.map((t) => {
                     const n = elementos.filter((e) => grupoFiltro(e.tipo) === t).length;
@@ -1199,7 +1175,8 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                   </select>
                 </label>
                 <p className="text-[10px] text-slate-400">Com uma PON escolhida, os cabos que não levam a luz dela ficam apagados e os elementos e clientes dela são os únicos no mapa.</p>
-                {(tiposOcultos.size > 0 || filtroPon) && <button type="button" onClick={() => { setTiposOcultos(new Set()); setFiltroPon(""); }} className="font-semibold text-indigo-700 hover:underline">Limpar filtros</button>}
+                {filtrosAtivos > 0 && <button type="button" onClick={() => { setTiposOcultos(new Set()); setFiltroPon(""); setVerSituacao({ implantada: true, projeto: true }); }} className="font-semibold text-indigo-700 hover:underline">Limpar filtros</button>}
+                <div className="border-t border-slate-100 pt-2"><SeletorAnimacao /></div>
                 <div className="space-y-1 border-t border-slate-100 pt-2">
                   <button type="button" onClick={baixarKml} title="Elementos e cabos em KML (Google Earth, My Maps, outros sistemas de mapa). Clientes não entram."
                     className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-800 px-2 py-1.5 font-semibold text-white hover:bg-slate-700">
@@ -1213,7 +1190,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         </div>
         <div className="pointer-events-auto ml-auto flex flex-col items-end gap-2">
           <div className="flex items-center gap-2">
-            <SeletorAnimacao />
             <SeletorCamada valor={camada} onMudar={setCamada} />
           </div>
           <div className="flex flex-wrap justify-end gap-1.5 text-[11px] font-semibold">
@@ -1229,46 +1205,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
       {/* painel */}
       <div key={`${ferr}|${sel?.chave ?? ""}|${novo ? "n" : ""}`} className="fh-entra absolute bottom-3 left-3 z-[500] w-[min(370px,calc(100%-24px))] max-h-[calc(100%-7.5rem)] overflow-y-auto overscroll-contain space-y-2 rounded-2xl border border-white/70 bg-white/90 p-3.5 text-xs text-slate-700 shadow-2xl shadow-slate-900/20 ring-1 ring-slate-900/5 backdrop-blur-md">
         {erro && <p className="rounded-lg bg-red-50 px-2 py-1 text-red-700">{erro}</p>}
-        {ferr !== "navegar" && ferr !== "cabo" && ferr !== "romper" && !novo && <p>Clique no mapa para colocar a {TIPO_ELEMENTO_LABEL[ferr]}, ou em cima de um cabo para ele passar por ela.</p>}
-        {ferr === "romper" && (
-          <div className="space-y-2">
-            <p className="flex items-center gap-1.5 font-bold text-red-700"><Zap className="h-4 w-4" /> Simular rompimento</p>
-            {!rompido ? <p className="text-slate-600">Clique no cabo, no ponto onde rompeu. O que fica sem sinal acende em vermelho.</p> : (() => {
-              const c = cabos.find((x) => x.chave === rompido.chave);
-              const de = elDe.get(c?.caminho?.[rompido.t] ?? ""), ate = elDe.get(c?.caminho?.[rompido.t + 1] ?? "");
-              const pontas = apagadas.filter((x) => x.tipo === "cto" || x.tipo === "cdoi");
-              const cli = apagadas.reduce((a, x) => a + (ocupDe(x)?.cli ?? 0), 0);
-              return (
-                <>
-                  <p className="text-slate-600"><b>{nomeCurto(rompido.nome, 40)}</b>, entre {de?.nome ?? "?"} e {ate?.nome ?? "?"}</p>
-                  <div className="grid grid-cols-3 gap-1.5 text-center">
-                    <div className="rounded-xl bg-red-50 p-1.5"><p className="text-lg font-black text-red-700">{apagadas.length}</p><p className="text-[10px] text-red-800">elementos sem sinal</p></div>
-                    <div className="rounded-xl bg-red-50 p-1.5"><p className="text-lg font-black text-red-700">{pontas.length}</p><p className="text-[10px] text-red-800">CTO / CDOI</p></div>
-                    <div className="rounded-xl bg-red-50 p-1.5"><p className="text-lg font-black text-red-700">{cli}</p><p className="text-[10px] text-red-800">clientes</p></div>
-                  </div>
-                  {apagadas.length > 0 ? (
-                    <ul className="max-h-28 space-y-0.5 overflow-y-auto">
-                      {apagadas.map((x) => <li key={x.chave} className="flex items-center gap-1.5"><span className="inline-block h-4 w-4" dangerouslySetInnerHTML={{ __html: iconeSvg(x.tipo ?? "outro", 16) }} />{x.nome}{ocupDe(x)?.cli ? <span className="text-slate-500"> · {ocupDe(x)!.cli} cliente{ocupDe(x)!.cli > 1 ? "s" : ""}</span> : null}</li>)}
-                    </ul>
-                  ) : <p className="text-emerald-700">Nada apaga: esse trecho não leva sinal.</p>}
-                  {clientesCaidos.length > 0 && (
-                    <div className="space-y-0.5">
-                      <p className="flex items-center gap-1 font-semibold text-red-800"><Users className="h-3.5 w-3.5" /> Clientes sem sinal ({clientesCaidos.length})</p>
-                      <ul className="max-h-32 space-y-0.5 overflow-y-auto rounded-lg bg-red-50/60 p-1.5">
-                        {[...clientesCaidos].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((c) => {
-                          const o = sinalCli.get(c.id)?.onde;
-                          return <li key={c.id} className="flex items-center gap-1.5"><span className="font-mono text-[10px] text-slate-500">{c.codigo}</span><b className="min-w-0 flex-1 truncate">{c.nome}</b><span className="shrink-0 text-[10px] text-slate-500">{o ? `${nomeCurto(o.caixa.nome, 14)} · p${o.porta}` : ""}</span></li>;
-                        })}
-                      </ul>
-                    </div>
-                  )}
-                  <button type="button" onClick={() => setRompido(null)} className="rounded-lg border px-2 py-1.5">Limpar</button>
-                </>
-              );
-            })()}
-          </div>
-        )}
-
+        {ferr !== "navegar" && ferr !== "cabo" && !novo && <p>Clique no mapa para colocar a {TIPO_ELEMENTO_LABEL[ferr]}, ou em cima de um cabo para ele passar por ela.</p>}
         {novo && (
           <div className="space-y-1.5">
             <p className="font-semibold">{novo.tipo === "olt" ? "Nova Estação (OLT + DIO 01)" : `Nova ${TIPO_ELEMENTO_LABEL[novo.tipo]}`}{novo.noCabo ? " (em cima do cabo)" : ""}</p>
@@ -1345,7 +1282,6 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
         {ferr === "navegar" && cliAtual && !posicionando && (() => {
           const sc = sinalCli.get(cliAtual.id);
           const alerta = sc?.diferenca !== undefined && Math.abs(sc.diferenca) > DIFERENCA_ALERTA;
-          const caiu = clientesCaidos.some((x) => x.id === cliAtual.id);
           return (
             <div className="space-y-1.5">
               <div className="flex items-center gap-2">
@@ -1362,7 +1298,7 @@ export default function EditorRede({ caixas, cabos, catalogo, sinal, usuario, on
                 </div>
               ) : <p className="rounded-xl bg-slate-100 px-2.5 py-2 text-slate-500">Sem ligação: ligue o cliente numa porta no Diagrama → Clientes nas portas.</p>}
               {alerta && <p className="flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-800"><AlertTriangle className="h-3.5 w-3.5" /> Medida difere {sc!.diferenca! > 0 ? "+" : ""}{sc!.diferenca} dB da conta.</p>}
-              {caiu && <p className="flex items-center gap-1 rounded-lg bg-red-50 px-2 py-1 font-semibold text-red-700"><Zap className="h-3.5 w-3.5" /> Fica sem sinal no rompimento simulado.</p>}
+
               {caminhoSel && (
                 <p className="text-[11px] text-slate-600"><b>Caminho:</b> {caminhoSel.elementos.map((e, i) => `${e.nome}${i === 0 && e.porta ? ` (PON ${e.porta})` : ""}`).join(" → ")} → porta {sc?.onde?.porta} → ONT · drop {cliAtual.drop_m ?? 0} m</p>
               )}

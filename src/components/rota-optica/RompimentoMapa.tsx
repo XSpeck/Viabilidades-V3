@@ -11,6 +11,7 @@ import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import { distanciaMetros, tipoVisual, type RotaOptica } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { resumoPortas, type CaixaRede } from "@/lib/caixasRede";
+import { ligacoesDosClientes, type ClienteRede } from "@/lib/clientesRede";
 import { semCodigo } from "@/lib/cabosRede";
 import { afetadasPeloCorte, trechoNoClique, trechosDaRede, trechosDaRota, type TrechoRede } from "@/lib/rompimento";
 import { iconeSvg, IconeElemento } from "./IconesRede";
@@ -54,7 +55,7 @@ function Clique({ onClique }: { onClique: (p: Ponto) => void }) {
  * Rompimento pelo mapa: clica onde o cabo rompeu e o sistema corta o cabo inteiro ali e lista as
  * CTOs e CDOIs sem sinal de todas as rotas (e portas PON) que passam naquele trecho.
  */
-export default function RompimentoMapa({ rotas, caixas, onAbrirRota }: { rotas: RotaOptica[]; caixas: CaixaRede[]; onAbrirRota: (id: string) => void }) {
+export default function RompimentoMapa({ rotas, caixas, clientes = [], onAbrirRota }: { rotas: RotaOptica[]; caixas: CaixaRede[]; clientes?: ClienteRede[]; onAbrirRota: (id: string) => void }) {
   const [camada, setCamada] = useCamada();
   const [corte, setCorte] = useState<{ trecho: TrechoRede; ponto: Ponto } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -93,6 +94,8 @@ export default function RompimentoMapa({ rotas, caixas, onAbrirRota }: { rotas: 
     return [...m.entries()];
   }, [rotas]);
   const afetadas = new Set(res?.caixas.map((c) => c.chave) ?? []);
+  const ligacoes = useMemo(() => ligacoesDosClientes(rotas, caixas), [rotas, caixas]);
+  const caidos = clientes.flatMap((c) => { const l = ligacoes.get(c.id); return l && afetadas.has(l.chave) ? [{ c, l }] : []; });
   // trechos sem sinal depois do corte (de todas as rotas atingidas)
   const semSinal = useMemo(() => {
     if (!res || !corte) return [];
@@ -185,6 +188,20 @@ export default function RompimentoMapa({ rotas, caixas, onAbrirRota }: { rotas: 
                         </ul>
                       </section>
                     ))}
+                  </div>
+                )}
+                {caidos.length > 0 && (
+                  <div className="border-t border-slate-100 px-3 py-2 text-xs">
+                    <p className="font-semibold text-red-800">Clientes sem sinal ({caidos.length})</p>
+                    <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+                      {caidos.map(({ c, l }) => (
+                        <li key={c.id} className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-slate-500">{c.codigo}</span>
+                          <b className="min-w-0 flex-1 truncate">{c.nome}</b>
+                          <span className="shrink-0 text-[10px] text-slate-500">{curto(l.caixa, 14)} · {l.rotulo}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
                 <div className="border-t border-slate-100 px-2 py-2">
