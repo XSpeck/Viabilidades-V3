@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { Loader2, Search } from "lucide-react";
+import { Cable, Loader2, Search } from "lucide-react";
+import { rotuloCabo, type CaboRede } from "@/lib/cabosRede";
 import type { CaixaRede } from "@/lib/caixasRede";
 import type { ItemCatalogo } from "@/lib/catalogoRede";
 import { distanciasAPe, getWalkingRoute } from "@/lib/ctos";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { formatDbm } from "@/lib/rotaOptica";
-import type { SinalRede } from "@/lib/sinalRede";
+import { tracadoDoTrecho, type SinalRede } from "@/lib/sinalRede";
 import { avaliar, caixasPerto, CONFIG_PADRAO, ordenarAvaliadas, RAIO_PREDIO_M, type Avaliacao, type CaixaPerto, type ConfigViabilidade, type Veredito } from "@/lib/viabilidadeRede";
 import { CamadaBase, SeletorCamada, useCamada } from "./CamadasMapa";
 import ZoomComCtrl from "./ZoomComCtrl";
@@ -18,6 +19,8 @@ import ZoomComCtrl from "./ZoomComCtrl";
 /** Quantas CTOs entram na conta da rota a pé (o serviço aceita 16 pontos, um é o cliente) */
 const CANDIDATAS = 15;
 const MOSTRA = 5;
+const CHAVE_CABOS = "rota_optica_viabilidade_cabos";
+const COR_REDE = { implantada: "#2563eb", projeto: "#d97706" } as const;
 const CHAVE_CONF = "rota_optica_viabilidade_conf";
 
 const COR: Record<Veredito, string> = { atende: "#16a34a", ressalva: "#d97706", conferir: "#64748b", nao: "#dc2626" };
@@ -66,6 +69,7 @@ const dia = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("pt-BR") :
 
 interface Props {
   caixas: CaixaRede[];
+  cabos: CaboRede[];
   sinal: SinalRede;
   catalogo: ItemCatalogo[];
   onAbrirNoUnifilar: (chave: string) => void;
@@ -75,9 +79,15 @@ interface Props {
  * Viabilidade para a equipe de redes, pela rede desenhada: um ponto → as caixas mais perto a pé, com porta
  * livre e sinal previsto. Só consulta: não grava nada e não mexe na viabilidade do comercial.
  */
-export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnifilar }: Props) {
+export default function ViabilidadeRede({ caixas, cabos, sinal, catalogo, onAbrirNoUnifilar }: Props) {
   const [camada, setCamada] = useCamada();
   const [conf, setConfEstado] = useState<ConfigViabilidade>(lerConf);
+  /** Por onde a fibra passa (preferência guardada neste aparelho) */
+  const [verCabos, setVerCabosEstado] = useState(() => { try { return window.localStorage.getItem(CHAVE_CABOS) === "sim"; } catch { return false; } });
+  const setVerCabos = (v: boolean) => {
+    setVerCabosEstado(v);
+    try { window.localStorage.setItem(CHAVE_CABOS, v ? "sim" : "nao"); } catch { /* sem guardar */ }
+  };
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState(false);
   const [buscando, setBuscando] = useState(false);
@@ -154,6 +164,15 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idRota]);
 
+  /** O traçado dos cabos, trecho a trecho; o de dentro do prédio não tem lugar na rua e fica de fora */
+  const tracados = useMemo(() => {
+    const elDe = new Map(caixas.map((c) => [c.chave, c]));
+    return cabos.flatMap((c) => (c.caminho ?? []).slice(1).flatMap((_, t) => {
+      const pts = tracadoDoTrecho(c, t, elDe).map((p) => [p.lat, p.lon] as [number, number]);
+      return pts.length >= 2 ? [{ id: `${c.chave}|${t}`, nome: rotuloCabo(c.nome, 40), projeto: c.situacao === "projeto", pts }] : [];
+    }));
+  }, [cabos, caixas]);
+
   const base = useMemo(
     () => caixas.filter((c) => (c.tipo === "cto" || c.tipo === "cdoi") && c.lat !== undefined && c.lon !== undefined).map((c) => [c.lat!, c.lon!] as [number, number]),
     [caixas],
@@ -194,6 +213,11 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
             <ZoomComCtrl />
             <CliqueNoMapa onPonto={(p) => { setTexto(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`); void consultar(p); }} />
             <Enquadrar pontos={enquadra} chave={consulta ? `c${consulta.n}` : "inicio"} />
+            {verCabos && tracados.map((t) => (
+              <Polyline key={`${t.id}|${t.projeto}`} positions={t.pts} pathOptions={{ color: t.projeto ? COR_REDE.projeto : COR_REDE.implantada, weight: 4, opacity: 0.85, dashArray: t.projeto ? "2 8" : undefined }}>
+                <Tooltip sticky>{t.nome} · {t.projeto ? "projeto" : "implantado"}</Tooltip>
+              </Polyline>
+            ))}
             {base.map((p, i) => <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "#fff", weight: 1, fillColor: "#334155", fillOpacity: 0.8 }} interactive={false} />)}
             {rota && rota.id === idRota && (
               <Polyline positions={rota.pts} pathOptions={{ color: "#4f46e5", weight: 5, opacity: 0.85, dashArray: rota.reta ? "6 8" : undefined }} interactive={false} />
@@ -206,7 +230,21 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
             ))}
             {consulta && <Marker position={[consulta.ponto.lat, consulta.ponto.lon]} icon={iconeCliente} zIndexOffset={2000} interactive={false} />}
           </MapContainer>
-          <SeletorCamada valor={camada} onMudar={setCamada} className="absolute right-2 top-2 z-[500]" />
+          <div className="absolute right-2 top-2 z-[500] flex flex-col items-end gap-1.5">
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setVerCabos(!verCabos)} aria-pressed={verCabos} title="Por onde a fibra passa, implantada ou em projeto"
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow ${verCabos ? "border-slate-800 bg-slate-800 text-white" : "border-slate-300 bg-white/95 text-slate-700 hover:bg-slate-100"}`}>
+                <Cable className="h-3.5 w-3.5" /> Cabos
+              </button>
+              <SeletorCamada valor={camada} onMudar={setCamada} />
+            </div>
+            {verCabos && (
+              <div className="flex gap-3 rounded-lg bg-white/95 px-2 py-1 text-[11px] font-medium text-slate-700 shadow">
+                <span className="flex items-center gap-1"><span className="w-5 border-t-4" style={{ borderColor: COR_REDE.implantada }} /> Implantado</span>
+                <span className="flex items-center gap-1"><span className="w-5 border-t-4 border-dotted" style={{ borderColor: COR_REDE.projeto }} /> Projeto</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="space-y-2" aria-live="polite">

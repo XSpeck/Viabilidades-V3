@@ -362,7 +362,7 @@ export default function RotaOpticaPage() {
               onRascunhoFora={(id) => setRascunhos((l) => l.filter((x) => x.id !== id))}
             />
           ) : vista === "viabilidade" ? (
-            <ViabilidadeRede caixas={caixas} sinal={sinal} catalogo={catalogo} onAbrirNoUnifilar={abrirNoUnifilar} />
+            <ViabilidadeRede caixas={caixas} cabos={cabos} sinal={sinal} catalogo={catalogo} onAbrirNoUnifilar={abrirNoUnifilar} />
           ) : vista === "rompimento" ? (
             <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
               <SimuladorRompimento rotas={rotas} caixas={caixas} clientes={clientes} onAbrirRota={abrirRota} usuario={user?.nome ?? ""} />
