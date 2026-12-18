@@ -10,9 +10,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { canAccess, getCargo } from "@/lib/access";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { interpretarLocalizacao } from "@/lib/localizacao";
-import { demandasDoTecnico, listarRotasTecnico, ordemDoTecnico, ordemPelosCabos, rotasDoTecnico, sinalizarPronto, type RotaTecnico } from "@/lib/rotasTecnico";
-import { registrarCapacidadesCabos, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
-import { capacidadesDosCabos } from "@/lib/cabosRede";
+import { demandasDoTecnico, fibrasMarcadas, listarRotasTecnico, ordemDoTecnico, ordemPelosCabos, rotasDoTecnico, sinalizarPronto, type RotaTecnico } from "@/lib/rotasTecnico";
+import { corFibra, registrarCapacidadesCabos, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
+import { capacidadesDosCabos, codigoDoCabo, rotuloCabo } from "@/lib/cabosRede";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
 import { FotoLightbox } from "@/components/analise-rede/Fotos";
 import PosicaoDoTecnico from "@/components/campo/PosicaoDoTecnico";
@@ -142,6 +142,7 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar, onAtualizar, carregando
     if (t?.construcao) construcoes.set(c.chave, t.construcao);
   });
   registrarCapacidadesCabos(capacidadesDosCabos(rota.cabos, new Map()), tubos, construcoes);
+  const marcadas = fibrasMarcadas(rota.cabos);
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
@@ -177,11 +178,34 @@ function RotaAberta({ rota, catalogo, usuario, onVoltar, onAtualizar, carregando
         ))}
       </div>
 
+      {marcadas.length > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Observações das fibras ({marcadas.length})</p>
+          <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-white">
+            {marcadas.map((m) => {
+              const cor = corFibra(m.fibra, m.cabo);
+              return (
+                <li key={`${m.cabo}|${m.fibra}`} className="flex items-start gap-2.5 p-2.5">
+                  <span className="mt-1 h-4 w-4 shrink-0 rounded-full border border-gray-400" style={{ background: cor.hex }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-bold text-gray-900">F{String(m.fibra).padStart(2, "0")} {cor.nome.toLowerCase()} · {codigoDoCabo(m.cabo) ?? rotuloCabo(m.cabo, 40)}
+                      {m.status === "rompida" && <span className="ml-1.5 rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">Defeito</span>}
+                      {m.status === "reservada" && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">Reserva</span>}
+                    </p>
+                    {m.obs && <p className="whitespace-pre-wrap break-words text-sm text-gray-700">{m.obs}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="space-y-1.5">
         <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Diagrama</p>
-        <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque numa fibra para acender o caminho dela. Aqui nada é alterado.</p>
+        <p className="text-xs text-gray-500">Arraste para andar pelo desenho. Toque na bolinha da fibra para acender o caminho dela, ou no número (F01) para ver a porta e a observação. Aqui nada é alterado.</p>
         <div className="overflow-hidden rounded-xl">
-          <UnifilarRede key={`${rota.id}|${rota.atualizado_em ?? ""}`} somenteVer caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />
+          <UnifilarRede key={`${rota.id}|${rota.atualizado_em ?? ""}`} somenteVer portasFibras={rota.portas} caixas={rota.caixas} cabos={rota.cabos} catalogo={catalogo} usuario={usuario} onCaixaSalva={nada} inicial={ordem} />
         </div>
       </div>
     </div>

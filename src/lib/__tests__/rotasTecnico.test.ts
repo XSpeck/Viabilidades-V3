@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapaDaRota, recorteDaRede, ordemPelosCabos } from "../rotasTecnico";
+import { fibrasMarcadas, mapaDaRota, recorteDaRede, ordemPelosCabos } from "../rotasTecnico";
 import type { CaboRede } from "../cabosRede";
 import type { CaixaRede } from "../caixasRede";
 
@@ -65,5 +65,37 @@ describe("recorteDaRede: caixa vizinha", () => {
     const m = mapaDaRota(r);
     expect(m.linhas.map((l) => l.pontos.length)).toEqual([2, 2]);
     expect(m.linhas[0].capacidade).toBe(12);
+  });
+});
+
+describe("portas das fibras na rota", () => {
+  // OLT 0/1/3 → cordão → CEO → CTO; a rota leva só a CEO e a CTO
+  const C1 = "12 FO [CB-000001]", C2 = "12 FO [CB-000002]";
+  const el = (k: string, extra: object) => ({ id: k, chave: `PT:${k}`, nome: k, portas: [], ...extra }) as CaixaRede;
+  const cabo = (chave: string, nome: string, a: string, b: string): CaboRede => ({ id: chave, chave, nome, capacidade: 12, fibras: [], caminho: [`PT:${a}`, `PT:${b}`], trechos: [{ pontos: [] }] });
+  const caixas = [
+    el("OLT", { tipo: "olt", cordoes: [{ porta: "0/1/3", para: { cabo: C1, fibra: 2 } }] }),
+    el("CEO", { tipo: "ceo", emendas: [{ de: { cabo: C1, fibra: 2 }, para: { cabo: C2, fibra: 5 } }] }),
+    el("CTO", { tipo: "cto" }),
+  ];
+  const cabos = [cabo("CB-000001", C1, "OLT", "CEO"), cabo("CB-000002", C2, "CEO", "CTO")];
+
+  it("leva a porta da OLT de cada fibra das caixas da rota, mesmo sem a OLT no recorte", () => {
+    const r = recorteDaRede(["PT:CEO", "PT:CTO"], caixas, cabos);
+    expect(r.portas).toHaveLength(1);
+    expect(r.portas[0].rotulo).toContain("PON 0/1/3");
+    expect([...r.portas[0].pontos].sort()).toEqual(["PT:CEO#f:CB-000001|2|ant", "PT:CEO#f:CB-000002|5|seg", "PT:CTO#f:CB-000002|5|ant"]);
+  });
+
+  it("não leva as fibras de caixas fora da rota", () => {
+    expect(recorteDaRede(["PT:CTO"], caixas, cabos).portas.flatMap((p) => p.pontos)).toEqual(["PT:CTO#f:CB-000002|5|ant"]);
+  });
+});
+
+describe("fibrasMarcadas", () => {
+  it("lista só o que tem observação, defeito ou reserva, na ordem da fibra", () => {
+    expect(fibrasMarcadas([{ nome: "A", fibras: [
+      { numero: 7, status: "livre", descricao: " emenda refeita " }, { numero: 2, status: "rompida" }, { numero: 3, status: "livre" }, { numero: 4, status: "livre", descricao: "  " },
+    ] }])).toEqual([{ cabo: "A", fibra: 2, status: "rompida" }, { cabo: "A", fibra: 7, status: "livre", obs: "emenda refeita" }]);
   });
 });

@@ -5,8 +5,9 @@
 // Fica na coleção rotas_tecnico; cada técnico lê só as dele.
 // =====================
 
-import type { CaboRede } from "./cabosRede";
+import type { CaboRede, StatusFibra } from "./cabosRede";
 import type { CaixaRede } from "./caixasRede";
+import { calcularSinal } from "./sinalRede";
 import type { DemandaRede } from "@/types";
 
 export interface RotaTecnico {
@@ -20,6 +21,8 @@ export interface RotaTecnico {
   cabos: CaboRede[];
   /** Só o lugar das caixas de fora da rota onde os cabos dela chegam (para o traçado ir até a ponta) */
   vizinhas?: CaixaVizinha[];
+  /** De qual porta da OLT vem a luz de cada fibra (rota enviada antes de isto existir não tem) */
+  portas?: PortaDaRota[];
   criado_por?: string;
   criado_em?: string;
   atualizado_em?: string;
@@ -27,8 +30,32 @@ export interface RotaTecnico {
 
 export interface CaixaVizinha { chave: string; nome: string; tipo?: CaixaRede["tipo"]; lat: number; lon: number }
 
+/** Uma porta da OLT e os pontos de fibra das caixas da rota onde a luz dela passa ("<caixa>#<idPontoRede da fibra>") */
+export interface PortaDaRota { rotulo: string; pontos: string[] }
+
+/** A porta de cada fibra nas caixas da rota, pela rede inteira: o técnico só recebe o recorte, sem a OLT, e não teria como calcular */
+export function portasDasFibras(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): PortaDaRota[] {
+  const quer = new Set(chaves);
+  const por = new Map<string, string[]>();
+  for (const [k, p] of calcularSinal(caixas, cabos).pontos) {
+    const i = k.indexOf("#");
+    if (!quer.has(k.slice(0, i)) || !k.startsWith("f:", i + 1)) continue;
+    const l = por.get(p.rotulo);
+    if (l) l.push(k); else por.set(p.rotulo, [k]);
+  }
+  return [...por].map(([rotulo, pontos]) => ({ rotulo, pontos }));
+}
+
+/** Fibras marcadas pela central (observação, defeito ou reserva) nos cabos da rota, para listar ao técnico */
+export function fibrasMarcadas(cabos: Pick<CaboRede, "nome" | "fibras">[]): { cabo: string; fibra: number; status: StatusFibra; obs?: string }[] {
+  return cabos.flatMap((c) => [...(c.fibras ?? [])]
+    .filter((f) => f.status === "rompida" || f.status === "reservada" || f.descricao?.trim())
+    .sort((a, b) => a.numero - b.numero)
+    .map((f) => ({ cabo: c.nome, fibra: f.numero, status: f.status, ...(f.descricao?.trim() ? { obs: f.descricao.trim() } : {}) })));
+}
+
 /** O recorte: as caixas escolhidas, todo cabo que passa por alguma delas e o lugar da caixa vizinha de cada trecho que sai */
-export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): { caixas: CaixaRede[]; cabos: CaboRede[]; vizinhas: CaixaVizinha[] } {
+export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: CaboRede[]): { caixas: CaixaRede[]; cabos: CaboRede[]; vizinhas: CaixaVizinha[]; portas: PortaDaRota[] } {
   const quer = new Set(chaves);
   const doRecorte = cabos.filter((c) => c.caminho?.some((k) => quer.has(k)));
   const fora = new Set<string>();
@@ -38,6 +65,7 @@ export function recorteDaRede(chaves: string[], caixas: CaixaRede[], cabos: Cabo
     cabos: doRecorte,
     vizinhas: caixas.flatMap((c) => (fora.has(c.chave) && typeof c.lat === "number" && typeof c.lon === "number"
       ? [{ chave: c.chave, nome: c.nome, ...(c.tipo ? { tipo: c.tipo } : {}), lat: c.lat, lon: c.lon }] : [])),
+    portas: portasDasFibras(chaves, caixas, cabos),
   };
 }
 

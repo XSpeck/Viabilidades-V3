@@ -2,13 +2,14 @@
 import { confirmar } from "@/lib/dialogo";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut, HardHat } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, PencilRuler, Maximize2, Minimize2, MousePointerClick, Route as RouteIcon, Save, Search, Trash2, Undo2, X, ZoomIn, ZoomOut, HardHat, Tag } from "lucide-react";
 import { corFibra, perdaSplitter, TIPO_ELEMENTO_LABEL, type TipoElementoRota } from "@/lib/rotaOptica";
 import { chaveElemento, portaPonDaRota } from "@/lib/arvorePon";
 import { chaveCabo, codigoDoCabo, rotuloCabo, semCodigo } from "@/lib/cabosRede";
 import { idCaixa, portasPara, registroCaixa, salvarCaixa, salvarLayoutUnifilar, type CaixaRede, type LayoutUnifilar, type SplitterCaixa } from "@/lib/caixasRede";
 import { salvarCabo, type CaboRede, type FibraCabo } from "@/lib/cabosRede";
-import { calcularSinal, type SinalRede } from "@/lib/sinalRede";
+import { calcularSinal, idPontoRede, type SinalRede } from "@/lib/sinalRede";
+import type { PortaDaRota } from "@/lib/rotasTecnico";
 import { aplicado, aplicarRascunho, ehCaboRascunho, ehChaveRascunho, idDoRascunho, redeDosRascunhos, salvarRascunho, type RascunhoRede } from "@/lib/rascunhosRede";
 import PainelRascunhos from "./PainelRascunhos";
 import PainelRotasTecnico from "./PainelRotasTecnico";
@@ -57,6 +58,8 @@ interface Props {
   onRascunhoFora?: (id: string) => void;
   /** Tela do técnico: só olhar e traçar. Nada grava, nada fica guardado no navegador, e some o que é de edição */
   somenteVer?: boolean;
+  /** Tela do técnico: a porta da OLT de cada fibra, calculada no envio (o recorte não tem a OLT) */
+  portasFibras?: PortaDaRota[];
   /** Permissão de leitura: vê a rede inteira, mas só os rascunhos podem ser alterados */
   soRascunhos?: boolean;
 }
@@ -78,6 +81,7 @@ type Pt = { chave: string; p: PontoUni };
 
 /** O que está aberto e sendo feito no Diagrama fica guardado no navegador (some só com Limpar, o "x" ou Salvar/Descartar) */
 const CHAVE_ESTADO = "unifilar_estado_v1";
+const CHAVE_PORTAS = "campo_portas_fibras";
 interface EstadoGuardado {
   abertas: string[];
   boxOff: Record<string, { dx: number; dy: number }>;
@@ -136,7 +140,7 @@ function aplicarEdicoes(caixas: CaixaRede[], e: Record<string, CadastroRede>): C
   return caixas.map((c) => (e[c.chave] ? { ...c, ...e[c.chave] } : c));
 }
 
-export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora, somenteVer = false, soRascunhos = false }: Props) {
+export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, catalogo, usuario, onCaixaSalva, onCaboSalvo, clientes = [], inicial, onEditarPredio, onVerNoMapa, rascunhos = SEM_RASCUNHOS, onRascunho, onRascunhoFora, somenteVer = false, portasFibras, soRascunhos = false }: Props) {
   /** Leitor mexendo numa caixa da rede: avisa e não deixa */
   const travada = (chave: string) => soRascunhos && !ehChaveRascunho(chave);
   const AVISO_LEITURA = "Sua permissão é de leitura: só rascunhos podem ser alterados. Use Rascunhos → \"a partir de uma caixa aberta\" e envie para revisão.";
@@ -257,8 +261,16 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
   const soLuzAtivo = (chave: string, c: CaboUni) => soLuz.has(`${chave}|${c.id}`) && c.sinal.size > 0;
   const temLinkLuz = (chave: string, c: CaboUni, nVis: number) => soLuzAtivo(chave, c) || (c.sinal.size > 0 && c.sinal.size < nVis && nVis > 12);
   /** Fibra escolhida para marcar (defeito, reserva, observação) */
-  const [marcaAberta, setMarcaFibra] = useState<{ cabo: string; fibra: number } | null>(null);
+  const [marcaAberta, setMarcaFibra] = useState<{ cabo: string; fibra: number; /** Técnico: as portas da fibra na caixa tocada */ portas?: string[] } | null>(null);
   const marcaFibra = somenteVer ? null : marcaAberta;
+  /** Técnico: escrever em cada fibra a porta da OLT de onde vem a luz (a escolha fica no aparelho) */
+  const [verPortas, setVerPortas] = useState(() => { try { return somenteVer && window.localStorage.getItem(CHAVE_PORTAS) === "1"; } catch { return false; } });
+  function trocarPortas() {
+    const n = !verPortas;
+    setVerPortas(n);
+    try { window.localStorage.setItem(CHAVE_PORTAS, n ? "1" : "0"); } catch { /* sem armazenamento: vale só agora */ }
+  }
+  const portaDoPonto = useMemo(() => new Map((portasFibras ?? []).flatMap((p) => p.pontos.map((k) => [k, p.rotulo] as const))), [portasFibras]);
   /** Painel da direita escondido para o que está nele agora; outra fibra ou ligação escolhida, ele volta a abrir */
   const [painelOculto, setPainelOculto] = useState<string | null>(null);
   const [obsFibra, setObsFibra] = useState("");
@@ -927,6 +939,12 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
     if (typeof r === "string") { setErro(r); return; }
     if (mudar(chave, r)) setSel(null);
   }
+  /** Portas da OLT que iluminam a fibra neste lado da caixa: as que a central mandou ou, sem elas, as do desenho */
+  function portasDaFibra(chave: string, c: CaboUni, fibra: number): string[] {
+    const lado = mapas.get(chave)?.paraPonta({ k: "fibra", lado: c.lado, cabo: c.nome, fibra })?.lado_cabo;
+    const enviada = lado && portaDoPonto.get(`${chave}#${idPontoRede({ k: "fibra", cabo: c.nome, fibra, lado })}`);
+    return enviada ? [enviada] : c.sinal.get(fibra) ?? [];
+  }
   /** Marcação gravada de uma fibra do cabo (defeito = rompida, reserva, observação) */
   const marcaDe = (cabo: string, f: number) => cabos.find((x) => chaveCabo(x.nome) === chaveCabo(cabo))?.fibras.find((x) => x.numero === f);
   /** Grava a marcação da fibra no cadastro do cabo (na hora); defeito tira a luz dela */
@@ -1197,6 +1215,12 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
             </button>
           ))}
         </div>}
+        {somenteVer && (
+          <button type="button" aria-pressed={verPortas} onClick={trocarPortas}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-bold ${verPortas ? "border-amber-400 bg-amber-400 text-slate-900" : "border-slate-600 text-slate-200"}`}>
+            <Tag className="h-4 w-4" /> Portas
+          </button>
+        )}
         {abertas.length > 0 && !somenteVer && <button type="button" onClick={() => { setAbertas([]); setTraco(null); setFibraTraco(null); setBoxOff({}); setCabosAbertos(new Set()); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-400 hover:text-slate-200">Limpar</button>}
         {pendentes > 0 && (
           <>
@@ -1216,6 +1240,28 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         </span>
       </div>
       {erro && <p className="border-b border-red-900 bg-red-950 px-3 py-1.5 text-[11px] text-red-300">{erro}</p>}
+      {somenteVer && verPortas && !portaDoPonto.size && !sinal.pontos.size && (
+        <p className="border-b border-amber-900 bg-amber-950/70 px-3 py-2 text-xs text-amber-200">
+          {portasFibras ? "Nenhuma fibra destas caixas recebe luz da OLT no cadastro." : "Esta rota foi enviada sem as portas. Peça para a central atualizar a rota."}
+        </p>
+      )}
+      {somenteVer && marcaAberta && (() => {
+        const cf = corFibra(marcaAberta.fibra, marcaAberta.cabo);
+        const mk = marcaDe(marcaAberta.cabo, marcaAberta.fibra);
+        return (
+          <div role="status" className="flex items-start gap-2 border-b border-slate-800 bg-[#15181d] px-3 py-2 text-sm">
+            <span className="mt-0.5 shrink-0 rounded px-1.5 py-0.5 text-xs font-black" style={{ background: cf.hex, color: textoSobre(cf.hex) }}>{`F${String(marcaAberta.fibra).padStart(2, "0")}`}</span>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <p className="break-words text-xs text-slate-400">{codigoDoCabo(marcaAberta.cabo) ?? rotuloCabo(marcaAberta.cabo, 40)} · {cf.nome.toLowerCase()}{cf.tubo ? ` · tubo ${cf.tubo}` : ""}</p>
+              {marcaAberta.portas?.length ? <p className="font-semibold text-amber-200">{marcaAberta.portas.join(", ")}</p> : null}
+              {mk?.status === "rompida" && <p className="font-semibold text-red-300">Com defeito: a luz não passa</p>}
+              {mk?.status === "reservada" && <p className="font-semibold text-amber-300">Reserva</p>}
+              <p className={`whitespace-pre-wrap break-words ${mk?.descricao ? "text-slate-100" : "text-slate-500"}`}>{mk?.descricao || "Sem observação."}</p>
+            </div>
+            <button type="button" onClick={() => setMarcaFibra(null)} aria-label="Fechar" className="-mr-1 p-1.5 text-slate-400"><X className="h-4 w-4" /></button>
+          </div>
+        );
+      })()}
       {(() => {
         // portas que ficam abaixo de −27 dBm (já com o que está sendo editado, antes de salvar)
         const fracas: string[] = [];
@@ -1799,8 +1845,8 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           )}
                           <rect x={ehE ? x + 5 : x + BW - 10} y={yy - RC / 2 + 2} width={5} height={RC - 4} rx={2.5} fill={cf.corTubo?.hex ?? "#64748b"} pointerEvents="none" />
                           <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill={cf.hex} stroke={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? "#38bdf8" : "#0b0d10"} strokeWidth={marcaFibra && chaveCabo(marcaFibra.cabo) === chaveCabo(c.nome) && marcaFibra.fibra === f ? 1.6 : 0.6}
-                            className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f }); setObsFibra(marcaDe(c.nome, f)?.descricao ?? ""); }}>
-                            <title>Marcar defeito, reserva ou obs.</title>
+                            className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f, portas: somenteVer ? portasDaFibra(chave, c, f) : undefined }); setObsFibra(marcaDe(c.nome, f)?.descricao ?? ""); }}>
+                            {!somenteVer && <title>Marcar defeito, reserva ou obs.</title>}
                           </rect>
                           {marcaDe(c.nome, f)?.status === "rompida" && <rect x={ehE ? x + 14 : x + BW - 50} y={yy - 6.5} width={36} height={13} rx={3.5} fill="url(#uf-defeito)" pointerEvents="none" />}
                           <text x={ehE ? x + 32 : x + BW - 32} y={yy + 3} fontSize={7.5} fontWeight={800} textAnchor="middle" fill={textoSobre(cf.hex)} pointerEvents="none">{`F${String(f).padStart(2, "0")}`}</text>
@@ -1815,21 +1861,23 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                             if (mk.status === "reservada") selos.push({ k: "r", cor: "#d97706", txt: "RES", dica: "Reserva" });
                             if (mk.descricao) selos.push({ k: "o", cor: "#0369a1", txt: "OBS", dica: mk.descricao });
                             return selos.map((sx, i) => (
-                              <g key={sx.k} className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f }); setObsFibra(mk.descricao ?? ""); }}>
+                              <g key={sx.k} className="cursor-pointer" onClick={(e) => { e.stopPropagation(); setMarcaFibra({ cabo: c.nome, fibra: f, portas: somenteVer ? portasDaFibra(chave, c, f) : undefined }); setObsFibra(mk.descricao ?? ""); }}>
                                 <title>{sx.dica}</title>
                                 <rect x={x0 + i * 15} y={yy - 5} width={14} height={10} rx={3} fill={sx.cor} />
                                 <text x={x0 + i * 15 + 7} y={yy + 2} fontSize={5.2} fontWeight={900} fill="#fff" textAnchor="middle">{sx.txt}</text>
                               </g>
                             ));
                           })()}
-                          {sinal && !ehE && (() => {
-                            // de qual PON vem a luz desta fibra (no cabo que sai, o lado esquerdo do cartão está livre)
-                            const ps = c.sinal.get(f)!.map((t) => t.match(/PON\s*(\S+)/i)?.[1] ?? t);
+                          {(somenteVer ? verPortas : sinal && !ehE) && (() => {
+                            // de qual PON vem a luz desta fibra (no cabo que sai, o lado esquerdo do cartão está livre;
+                            // no que chega, só para o técnico, no lugar da potência)
+                            const ps = (somenteVer ? portasDaFibra(chave, c, f) : c.sinal.get(f)!).map((t) => t.match(/PON\s*(\S+)/i)?.[1] ?? t);
                             const nSel = (() => { const mk = marcaDe(c.nome, f); return mk ? (mk.status === "rompida" ? 1 : 0) + (mk.status === "reservada" ? 1 : 0) + (mk.descricao ? 1 : 0) : 0; })();
-                            return <text x={x + 8 + nSel * 15} y={yy + 2.6} fontSize={6.8} fontWeight={800} fill="#fde68a" pointerEvents="none">{`PON ${ps[0]}`}{ps.length > 1 && <tspan fill="#94a3b8">{` +${ps.length - 1}`}</tspan>}</text>;
+                            if (!ps.length) return null;
+                            return <text x={ehE ? x + 80 : x + 8 + nSel * 15} y={yy + 2.6} fontSize={6.8} fontWeight={800} fill="#fde68a" pointerEvents="none">{`PON ${ps[0]}`}{ps.length > 1 && <tspan fill="#94a3b8">{` +${ps.length - 1}`}</tspan>}</text>;
                           })()}
                           {sinal && <circle cx={ehE ? x + 73 : x + BW - 73} cy={yy} r={3} fill="#facc15" className="fh-led" style={{ animationDelay: `${(k % 5) * 0.2}s` }} pointerEvents="none" />}
-                          {v !== undefined && (
+                          {v !== undefined && !(somenteVer && verPortas) && (
                             <g pointerEvents="none">
                               <rect x={x + 80} y={yy - 6} width={42} height={12} rx={6} fill={COR_NIVEL[nivelPotencia(v)]} opacity={0.2} />
                               <text x={x + 101} y={yy + 2.6} fontSize={7} fontWeight={800} textAnchor="middle" fill={COR_NIVEL[nivelPotencia(v)]}>{dbm(v)} dBm</text>
