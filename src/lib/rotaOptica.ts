@@ -1,5 +1,5 @@
 // =====================
-// Rota óptica — tipos, leitura do KML do GeoGrid, cálculos e Firestore
+// Rota óptica — tipos, cálculos e Firestore
 // =====================
 
 /** "predio" é um agrupador (como a estação): junta as CDOIs de um prédio; não entra na potência */
@@ -91,7 +91,7 @@ export function comprimentoTracado(pontos: { lat: number; lon: number }[]): numb
   return t;
 }
 
-export type OrigemRota = "geogrid" | "manual";
+export type OrigemRota = "manual";
 
 /** Sub-rota: de qual rota e de qual caixa ela sai */
 export interface PaiRota {
@@ -360,170 +360,6 @@ export function corFibra(fibra?: number, cabo?: string): InfoFibra {
   return propria ? { ...info, ...propria } : info;
 }
 
-/** KML usa aabbggrr; devolve #rrggbb. */
-export function kmlColorToHex(kml?: string | null): string | undefined {
-  if (!kml) return undefined;
-  const c = kml.trim();
-  if (!/^[0-9a-fA-F]{8}$/.test(c)) return undefined;
-  return `#${c.slice(6, 8)}${c.slice(4, 6)}${c.slice(2, 4)}`.toLowerCase();
-}
-
-// =====================
-// Leitura do KML "Rota da fibra" exportado do GeoGrid
-// =====================
-
-interface EntradaDescricao {
-  rotulo: string;
-  tipo: "Porta" | "Fibra";
-  numero: number;
-  lado: string; // "A", "B", "Entrada", "Saída"
-  potencia?: number;
-  comprimento?: number;
-}
-
-function num(v: string): number | undefined {
-  const n = parseFloat(v.replace(",", "."));
-  return isFinite(n) ? n : undefined;
-}
-
-/** Lê o texto da descrição de um ponto do GeoGrid em entradas (cabo/porta + potência + comprimento). */
-export function parseDescricaoGeoGrid(texto: string): EntradaDescricao[] {
-  const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const entradas: EntradaDescricao[] = [];
-  for (const linha of linhas) {
-    const m = linha.match(/^(.*?)\s*-\s*(Porta|Fibra):\s*(\d+)\s*\(([^)]+)\)\s*$/i);
-    if (m) {
-      entradas.push({
-        rotulo: m[1].trim(),
-        tipo: m[2].toLowerCase() === "porta" ? "Porta" : "Fibra",
-        numero: parseInt(m[3], 10),
-        lado: m[4].trim(),
-      });
-      continue;
-    }
-    const atual = entradas[entradas.length - 1];
-    if (!atual) continue;
-    const pot = linha.match(/Pot[êe]ncia:\s*(-?[\d.,]+)\s*dBm/i);
-    if (pot) { atual.potencia = num(pot[1]); continue; }
-    const comp = linha.match(/Comp\.?\s*at[ée]:\s*([\d.,]+)\s*m/i);
-    if (comp) atual.comprimento = num(comp[1]);
-  }
-  return entradas;
-}
-
-export function detectarTipoElemento(nome: string): TipoElementoRota {
-  const n = nome.trim().toUpperCase();
-  if (n.startsWith("OLT")) return "olt";
-  if (n.startsWith("DIO")) return "dio";
-  if (n.startsWith("HUB")) return "hub";
-  if (n.startsWith("CDOI")) return "cdoi";
-  if (n.startsWith("CTO")) return "cto";
-  if (/^CT\b/.test(n) || n.includes("TRANSPORTE")) return "ct";
-  if (n.startsWith("CE ") || n.startsWith("CEO") || n.includes("EMENDA")) return "ceo";
-  if (n.startsWith("ONU") || n.startsWith("CLIENTE")) return "onu";
-  return "outro";
-}
-
-function limparNomePonto(nome: string): { nome: string; codigo?: string; ordem?: number } {
-  let resto = nome.trim();
-  let ordem: number | undefined;
-  const mOrdem = resto.match(/\((\d+)\)\s*$/);
-  if (mOrdem) { ordem = parseInt(mOrdem[1], 10); resto = resto.slice(0, mOrdem.index).trim(); }
-  let codigo: string | undefined;
-  const mCod = resto.match(/\((PT\d+|ES\d+)\)\s*$/i);
-  if (mCod) { codigo = mCod[1].toUpperCase(); resto = resto.slice(0, mCod.index).trim(); }
-  return { nome: resto.replace(/\s+/g, " "), codigo, ordem };
-}
-
-function coordsDe(el: Element | null): { lat: number; lon: number }[] {
-  const txt = el?.querySelector("coordinates")?.textContent?.trim();
-  if (!txt) return [];
-  const pts: { lat: number; lon: number }[] = [];
-  for (const par of txt.split(/\s+/)) {
-    const [lonS, latS] = par.split(",");
-    const lat = parseFloat(latS);
-    const lon = parseFloat(lonS);
-    if (!isFinite(lat) || !isFinite(lon)) continue;
-    const ult = pts[pts.length - 1];
-    if (ult && ult.lat === lat && ult.lon === lon) continue; // GeoGrid repete vértices
-    pts.push({ lat, lon });
-  }
-  return pts;
-}
-
-/**
- * Converte o KML "Rota da fibra" do GeoGrid numa rota:
- * - cada Point vira um elemento (na ordem do número entre parênteses no fim do nome);
- * - cada LineString com nome de cabo vira um trecho no mapa (o "Rota" geral é ignorado).
- */
-export function parseGeoGridKml(kmlText: string): { elementos: ElementoRota[]; trechos: TrechoCabo[]; nomeSugerido: string } {
-  const doc = new DOMParser().parseFromString(kmlText, "application/xml");
-  if (doc.querySelector("parsererror")) throw new Error("Arquivo KML inválido.");
-
-  // Estilos: id -> cor
-  const cores: Record<string, string> = {};
-  doc.querySelectorAll("Style").forEach((s) => {
-    const id = s.getAttribute("id");
-    const cor = kmlColorToHex(s.querySelector("LineStyle > color")?.textContent);
-    if (id && cor) cores[id] = cor;
-  });
-
-  const trechos: TrechoCabo[] = [];
-  const pontos: (ElementoRota & { _ordem: number })[] = [];
-  let seq = 0;
-
-  doc.querySelectorAll("Placemark").forEach((pm) => {
-    const nomeBruto = pm.querySelector("name")?.textContent?.trim() ?? "";
-    const line = pm.querySelector("LineString");
-    if (line) {
-      if (/^rota$/i.test(nomeBruto)) return;
-      const estilo = pm.querySelector("styleUrl")?.textContent?.replace("#", "").trim() ?? "";
-      const pts = coordsDe(line);
-      if (pts.length >= 2) trechos.push({ nome: nomeBruto || "Cabo", cor: cores[estilo], pontos: pts });
-      return;
-    }
-    const point = pm.querySelector("Point");
-    if (!point) return;
-    const [coord] = coordsDe(point);
-    const { nome, codigo, ordem } = limparNomePonto(nomeBruto);
-    const entradas = parseDescricaoGeoGrid(pm.querySelector("description")?.textContent ?? "");
-
-    const fibras = entradas.filter((e) => e.tipo === "Fibra");
-    const portas = entradas.filter((e) => e.tipo === "Porta");
-    const chegada = fibras.find((e) => e.lado.toUpperCase() === "B");
-    const saida = [...fibras].reverse().find((e) => e.lado.toUpperCase() === "A");
-    const primeira = entradas[0];
-    const ultima = entradas[entradas.length - 1];
-
-    const el: ElementoRota & { _ordem: number } = {
-      // O ponto de origem (OLT) vem sem número de ordem e sem fibra de chegada: vai para o início.
-      _ordem: ordem ?? (chegada ? 1000 + seq++ : -1),
-      nome,
-      tipo: detectarTipoElemento(nome),
-      codigo,
-      lat: coord?.lat,
-      lon: coord?.lon,
-      cabo_entrada: chegada?.rotulo,
-      fibra_entrada: chegada?.numero,
-      cabo_saida: saida?.rotulo,
-      fibra_saida: saida?.numero,
-      porta: portas.length ? portas.map((p) => `${p.rotulo} - Porta ${p.numero} (${p.lado})`).join(" · ") : undefined,
-      distancia_m: chegada?.comprimento,
-      potencia_entrada: primeira?.potencia,
-      potencia_saida: ultima?.potencia,
-    };
-    pontos.push(el);
-  });
-
-  pontos.sort((a, b) => a._ordem - b._ordem);
-  const elementos: ElementoRota[] = pontos.map(({ _ordem, ...e }) => { void _ordem; return e; });
-  if (!elementos.length) throw new Error("Nenhum ponto encontrado no KML. Use o arquivo \"Rota da fibra\" exportado do GeoGrid.");
-
-  const ultimo = elementos[elementos.length - 1];
-  const nomeSugerido = `${elementos[0].nome} → ${ultimo.nome}`;
-  return { elementos, trechos, nomeSugerido };
-}
-
 // =====================
 // Cálculos
 // =====================
@@ -617,7 +453,7 @@ export async function listarRotas(): Promise<RotaOptica[]> {
     return {
       id: d.id,
       nome: data.nome ?? "Rota sem nome",
-      origem: data.origem ?? "manual",
+      origem: "manual",
       elementos: data.elementos ?? [],
       trechos: data.trechos ?? [],
       calculo_potencia: data.calculo_potencia,
