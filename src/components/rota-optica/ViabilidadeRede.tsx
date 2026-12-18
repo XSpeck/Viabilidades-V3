@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { Loader2, Search } from "lucide-react";
 import type { CaixaRede } from "@/lib/caixasRede";
@@ -20,9 +20,9 @@ const CANDIDATAS = 15;
 const MOSTRA = 5;
 const CHAVE_CONF = "rota_optica_viabilidade_conf";
 
-const COR: Record<Veredito, string> = { atende: "#16a34a", ressalva: "#d97706", nao: "#dc2626" };
-const ROTULO: Record<Veredito, string> = { atende: "Atende", ressalva: "Atende com ressalva", nao: "Não atende" };
-const SELO: Record<Veredito, string> = { atende: "bg-green-100 text-green-800", ressalva: "bg-amber-100 text-amber-800", nao: "bg-red-100 text-red-800" };
+const COR: Record<Veredito, string> = { atende: "#16a34a", ressalva: "#d97706", conferir: "#64748b", nao: "#dc2626" };
+const ROTULO: Record<Veredito, string> = { atende: "Atende", ressalva: "Atende com ressalva", conferir: "Falta cadastro", nao: "Não atende" };
+const SELO: Record<Veredito, string> = { atende: "bg-green-100 text-green-800", ressalva: "bg-amber-100 text-amber-800", conferir: "bg-slate-200 text-slate-800", nao: "bg-red-100 text-red-800" };
 
 type Ponto = { lat: number; lon: number };
 interface Linha { c: CaixaPerto; av: Avaliacao }
@@ -115,6 +115,12 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
   const visiveis = todas ? linhas : linhas.slice(0, MOSTRA);
   const ativa = linhas.find((l) => l.c.chave === sel) ?? linhas[0];
   const melhor = linhas[0];
+  const maisPerto = linhas.length ? Math.min(...linhas.map((l) => l.av.drop_m)) : 0;
+  const resumo = !melhor ? ""
+    : maisPerto > conf.drop_max_m ? `Nenhuma caixa ao alcance: a mais perto pede ${maisPerto} m de drop.`
+    : melhor.av.veredito === "nao" ? "Nenhuma caixa perto serve. Veja o motivo em cada uma."
+    : melhor.av.veredito === "conferir" ? "Há caixa perto, mas falta desenhar no Diagrama para saber da vaga e do sinal."
+    : `${melhor.c.nome} · drop de ${melhor.av.drop_m} m`;
 
   async function consultar(ponto: Ponto) {
     const n = ++pedido.current;
@@ -188,6 +194,7 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
             <ZoomComCtrl />
             <CliqueNoMapa onPonto={(p) => { setTexto(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`); void consultar(p); }} />
             <Enquadrar pontos={enquadra} chave={consulta ? `c${consulta.n}` : "inicio"} />
+            {base.map((p, i) => <CircleMarker key={i} center={p} radius={4} pathOptions={{ color: "#fff", weight: 1, fillColor: "#334155", fillOpacity: 0.8 }} interactive={false} />)}
             {rota && rota.id === idRota && (
               <Polyline positions={rota.pts} pathOptions={{ color: "#4f46e5", weight: 5, opacity: 0.85, dashArray: rota.reta ? "6 8" : undefined }} interactive={false} />
             )}
@@ -209,7 +216,7 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
           {consulta && melhor && (
             <div className={`rounded-xl p-3 ${SELO[melhor.av.veredito]}`}>
               <p className="text-lg font-bold">{ROTULO[melhor.av.veredito]}</p>
-              <p className="text-sm">{melhor.av.veredito === "nao" ? "Nenhuma caixa perto serve. Veja o motivo em cada uma." : `${melhor.c.nome} · drop de ${melhor.av.drop_m} m`}</p>
+              <p className="text-sm">{resumo}</p>
             </div>
           )}
           {visiveis.map((l, i) => (
@@ -223,7 +230,7 @@ export default function ViabilidadeRede({ caixas, sinal, catalogo, onAbrirNoUnif
                 {l.c.predio && <span className="mt-0.5 block text-slate-500">Prédio {l.c.predio}</span>}
                 <span className="mt-1.5 grid grid-cols-3 gap-1 text-slate-500">
                   <span>Drop<b className="block text-sm text-slate-800">{l.av.drop_m} m</b></span>
-                  <span>Portas livres<b className="block text-sm text-slate-800">{l.c.livres} de {l.c.total}</b></span>
+                  <span>Portas livres<b className="block text-sm text-slate-800">{l.c.total ? `${l.c.livres} de ${l.c.total}` : "—"}</b></span>
                   <span>Sinal previsto<b className="block text-sm text-slate-800">{l.av.ont !== undefined ? formatDbm(l.av.ont) : "—"}</b></span>
                 </span>
                 {l.av.motivos.length > 0 && <span className="mt-1 block font-medium text-slate-700">{l.av.motivos.join(" · ")}</span>}

@@ -74,7 +74,8 @@ export function caixasPerto(
   return out.sort((a, b) => a.reta_m - b.reta_m);
 }
 
-export type Veredito = "atende" | "ressalva" | "nao";
+/** "conferir": falta desenho para responder (sem splitter ou sem luz no Diagrama), não é um "não" */
+export type Veredito = "atende" | "ressalva" | "conferir" | "nao";
 
 export interface Avaliacao {
   veredito: Veredito;
@@ -92,13 +93,13 @@ export function avaliar(c: CaixaPerto, rua_m: number, conf: ConfigViabilidade, e
   const ont = c.porta?.pot !== undefined
     ? Math.round((c.porta.pot - (drop_m / 1000) * CALCULO_PADRAO.atenuacao_db_km - CALCULO_PADRAO.conector_db) * 100) / 100
     : undefined;
-  const nao: string[] = [], olhar: string[] = [];
+  const nao: string[] = [], falta: string[] = [], olhar: string[] = [];
   const faixa = faixaOnt(ont);
 
   if (c.projeto) nao.push("Caixa ainda é projeto: só atende depois de implantada");
-  if (!c.total) nao.push("Sem splitter no Diagrama");
+  if (!c.total) falta.push("Falta o splitter no Diagrama");
   else if (!c.livres) nao.push("Sem porta livre");
-  else if (faixa === "sem") nao.push("Sem sinal na porta livre");
+  else if (faixa === "sem") falta.push("Porta livre sem sinal no Diagrama");
   else if (faixa === "ruim") nao.push("Sinal previsto abaixo de −27 dBm");
   if (drop_m > conf.drop_max_m) nao.push(`Drop passa do máximo de ${conf.drop_max_m} m`);
 
@@ -108,10 +109,11 @@ export function avaliar(c: CaixaPerto, rua_m: number, conf: ConfigViabilidade, e
   if (c.tipo === "cdoi") olhar.push("Só para quem mora no prédio");
   if (estimada) olhar.push("Sem rota a pé: distância em linha reta");
 
-  return { veredito: nao.length ? "nao" : olhar.length ? "ressalva" : "atende", motivos: nao.length ? nao : olhar, drop_m, ont };
+  const veredito: Veredito = nao.length ? "nao" : falta.length ? "conferir" : olhar.length ? "ressalva" : "atende";
+  return { veredito, motivos: nao.length ? [...nao, ...falta] : [...falta, ...olhar], drop_m, ont };
 }
 
-const ORDEM: Record<Veredito, number> = { atende: 0, ressalva: 1, nao: 2 };
+const ORDEM: Record<Veredito, number> = { atende: 0, ressalva: 1, conferir: 2, nao: 3 };
 /** As que atendem primeiro; dentro de cada grupo, o menor drop */
 export function ordenarAvaliadas<T extends { av: Avaliacao }>(l: T[]): T[] {
   return [...l].sort((a, b) => ORDEM[a.av.veredito] - ORDEM[b.av.veredito] || a.av.drop_m - b.av.drop_m);

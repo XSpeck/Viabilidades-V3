@@ -46,13 +46,14 @@ describe("veredito", () => {
     expect(r).toMatchObject({ veredito: "atende", drop_m: 200, motivos: [] });
     expect(r.ont).toBeCloseTo(a.porta!.pot! - 0.07 - 0.5, 2);
   });
-  it("não atende: sem sinal, sem porta, projeto, drop longo, sem splitter", () => {
-    expect(avaliar(de("CTO apagada"), 10, CONFIG_PADRAO).motivos).toEqual(["Sem sinal na porta livre"]);
+  it("não atende: sem porta, projeto, drop longo; sem desenho (splitter ou luz) é conferir", () => {
+    expect(avaliar(de("CTO apagada"), 10, CONFIG_PADRAO)).toMatchObject({ veredito: "conferir", motivos: ["Porta livre sem sinal no Diagrama"] });
+    expect(avaliar(de("CTO apagada"), 900, CONFIG_PADRAO).veredito).toBe("nao");
     expect(avaliar({ ...a, livres: 0, porta: undefined }, 10, CONFIG_PADRAO).motivos).toEqual(["Sem porta livre"]);
     expect(avaliar({ ...a, projeto: true }, 10, CONFIG_PADRAO).veredito).toBe("nao");
     expect(avaliar(a, 251, CONFIG_PADRAO).veredito).toBe("nao");
     expect(avaliar(a, 250, CONFIG_PADRAO).veredito).toBe("atende");
-    expect(avaliar(de("CDOI 1"), 0, CONFIG_PADRAO).motivos).toEqual(["Sem splitter no Diagrama"]);
+    expect(avaliar(de("CDOI 1"), 0, CONFIG_PADRAO)).toMatchObject({ veredito: "conferir", motivos: ["Falta o splitter no Diagrama", "Só para quem mora no prédio"] });
   });
   it("ressalva: última porta, sinal no limite, forte demais, linha reta", () => {
     const com = (pot: number): CaixaPerto => ({ ...a, porta: { spl: "s1", numero: 4, pot } });
