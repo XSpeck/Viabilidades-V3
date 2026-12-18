@@ -23,6 +23,7 @@ import { IconeElemento, iconeSvg } from "./IconesRede";
 import { cortar, dbmCurto, nomeCurto } from "@/lib/textoCompleto";
 import { CALCULO_PADRAO } from "@/lib/rotaOptica";
 import { potenciaPortasFinais } from "@/lib/potenciaCaixa";
+import { partirNoMeio } from "@/lib/curvaDupla";
 import { COR_NIVEL, nivelPotencia } from "@/lib/analiseRede";
 import { ligacoesDosClientes, type ClienteRede } from "@/lib/clientesRede";
 import type { PontaFibra, PortaCaixa, StatusPorta } from "@/lib/caixasRede";
@@ -1422,6 +1423,15 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                       const cor = f ? corFibra(f.fibra, f.cabo).hex : "#4ade80";
                       const sug = l.origem === "rota" && l.tipo === "fusao";
                       const corL = l.tipo === "cordao" ? "#facc15" : cor;
+                      // fusão: cada fibra com a sua cor até o protetor. Na bandeja o traço vai da esquerda para a direita; solto, de a para b
+                      const ka = `${cx.chave}#${idPonto(l.a)}`, kb = `${cx.chave}#${idPonto(l.b)}`;
+                      const xA = centro(ka)?.[0] ?? 0, xB = centro(kb)?.[0] ?? 0;
+                      const aNaEsquerda = xA <= xB;
+                      const corA = l.a.k === "fibra" ? corFibra(l.a.fibra, l.a.cabo).hex : cor;
+                      const corB = l.b.k === "fibra" ? corFibra(l.b.fibra, l.b.cabo).hex : cor;
+                      const metades = l.tipo === "fusao" && corA !== corB ? partirNoMeio(d) : null;
+                      const comecaEmA = slot === undefined || aNaEsquerda;
+                      const tracos = metades ? [{ d: metades[0], cor: comecaEmA ? corA : corB }, { d: metades[1], cor: comecaEmA ? corB : corA }] : [{ d, cor: corL }];
                       // tem luz passando: a fibra dela tem sinal
                       const acesa = !!f && !!m.cabos.find((c) => c.lado === f.lado && c.chave === chaveCabo(f.cabo))?.sinal.has(f.fibra);
                       return (
@@ -1430,14 +1440,18 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
                           {(tr || sl) && <path d={d} fill="none" stroke={tr ? LAR : "#facc15"} strokeWidth={6} opacity={0.85} strokeLinecap="round" />}
                           {l.tipo === "passa" ? <path d={d} fill="none" stroke="#94a3b8" strokeWidth={1.6} strokeDasharray="5 4" />
                             : sug ? <path d={d} fill="none" stroke="#fbbf24" strokeWidth={1.6} strokeDasharray="2 3" />
-                              : <>{acesa && <path d={d} fill="none" stroke={corL} strokeWidth={7} opacity={0.18} strokeLinecap="round" />}<path d={d} fill="none" stroke="#0b0d10" strokeWidth={3.6} /><path d={d} fill="none" stroke={corL} strokeWidth={l.tipo === "cordao" ? 2.6 : 1.9} opacity={l.origem === "regra" ? 0.6 : 1} /></>}
+                              : <>
+                                {acesa && tracos.map((t) => <path key={t.d} d={t.d} fill="none" stroke={t.cor} strokeWidth={7} opacity={0.18} strokeLinecap={metades ? "butt" : "round"} />)}
+                                <path d={d} fill="none" stroke="#0b0d10" strokeWidth={3.6} />
+                                {tracos.map((t) => <path key={t.d} d={t.d} fill="none" stroke={t.cor} strokeWidth={l.tipo === "cordao" ? 2.6 : 1.9} opacity={l.origem === "regra" ? 0.6 : 1} />)}
+                              </>}
                           {acesa && <path d={d} fill="none" stroke="#ffffff" strokeWidth={1.1} opacity={0.85} strokeLinecap="round" className="fh-fluxo" pointerEvents="none" />}
                           {(l.tipo === "fusao" || ((l.tipo === "perna" || l.tipo === "entrada") && slot !== undefined)) && !sug && (() => {
                             const mc = slot !== undefined ? [(xl + xr) / 2, ySlot] as [number, number] : meioCurva(d);
                             if (!mc) return null;
                             const podeMover = slot !== undefined && modo === "editar" && l.origem === "cadastro";
-                            const ca = l.a.k === "fibra" ? corFibra(l.a.fibra, l.a.cabo).hex : cor;
-                            const cb = l.b.k === "fibra" ? corFibra(l.b.fibra, l.b.cabo).hex : cor;
+                            // as pontas do protetor: a da esquerda e a da direita
+                            const ca = aNaEsquerda ? corA : corB, cb = aNaEsquerda ? corB : corA;
                             return (
                               <g pointerEvents={podeMover ? undefined : "none"} className={podeMover ? "cursor-ns-resize" : undefined}
                                 onClick={(e) => e.stopPropagation()}
