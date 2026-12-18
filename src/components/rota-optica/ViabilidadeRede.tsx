@@ -24,7 +24,7 @@ const COR_REDE = { implantada: "#2563eb", projeto: "#d97706" } as const;
 const CHAVE_CONF = "rota_optica_viabilidade_conf";
 
 const COR: Record<Veredito, string> = { atende: "#16a34a", ressalva: "#d97706", conferir: "#64748b", nao: "#dc2626" };
-const ROTULO: Record<Veredito, string> = { atende: "Atende", ressalva: "Atende com ressalva", conferir: "Falta cadastro", nao: "Não atende" };
+const ROTULO: Record<Veredito, string> = { atende: "Atende", ressalva: "Atende, mas confira", conferir: "Falta cadastro", nao: "Não atende" };
 const SELO: Record<Veredito, string> = { atende: "bg-green-100 text-green-800", ressalva: "bg-amber-100 text-amber-800", conferir: "bg-slate-200 text-slate-800", nao: "bg-red-100 text-red-800" };
 
 type Ponto = { lat: number; lon: number };
