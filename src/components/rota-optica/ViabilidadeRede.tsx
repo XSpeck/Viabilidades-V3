@@ -53,7 +53,8 @@ function CliqueNoMapa({ onPonto }: { onPonto: (p: Ponto) => void }) {
 function Enquadrar({ pontos, chave }: { pontos: [number, number][]; chave: string }) {
   const map = useMap();
   useEffect(() => {
-    if (pontos.length) map.fitBounds(L.latLngBounds(pontos), { padding: [40, 40], maxZoom: 18 });
+    // sem animação: um pedido no meio da animação do anterior seria ignorado pelo Leaflet
+    if (pontos.length) map.fitBounds(L.latLngBounds(pontos), { padding: [40, 40], maxZoom: 18, animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, chave]);
   return null;
