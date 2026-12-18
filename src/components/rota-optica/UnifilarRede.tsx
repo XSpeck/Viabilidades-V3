@@ -1218,7 +1218,7 @@ export default function UnifilarRede({ cabos: cabosRede, caixas: caixasRede, cat
         {somenteVer && (
           <button type="button" aria-pressed={verPortas} onClick={trocarPortas}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-bold ${verPortas ? "border-amber-400 bg-amber-400 text-slate-900" : "border-slate-600 text-slate-200"}`}>
-            <Tag className="h-4 w-4" /> Portas
+            <Tag className="h-4 w-4" /> Portas nas fibras
           </button>
         )}
         {abertas.length > 0 && !somenteVer && <button type="button" onClick={() => { setAbertas([]); setTraco(null); setFibraTraco(null); setBoxOff({}); setCabosAbertos(new Set()); }} className="rounded-lg border border-slate-700 px-2 py-1.5 text-slate-400 hover:text-slate-200">Limpar</button>}
