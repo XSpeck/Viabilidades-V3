@@ -193,6 +193,26 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
     }
   }
 
+  /** Nome que vale: o da caixa, o mesmo do Diagrama e das buscas (o do prédio é só cópia) */
+  const nomeDa = (o: PontoPredio) => cdois.find((c) => c.chave === o.chave)?.nome ?? o.nome;
+
+  /** Só o nome muda: código, splitters, clientes, cabos e fusões continuam. O resto da janela segue esperando o Gravar */
+  async function renomearCdoi(o: PontoPredio, texto: string) {
+    const cx = cdois.find((c) => c.chave === o.chave);
+    const nome = texto.trim();
+    if (!cx || !nome || nome === cx.nome) return;
+    setErro(null);
+    setGravando(true);
+    try {
+      onCaixa(await salvarCaixa({ ...cx, nome, atualizado_por: usuario }));
+      setDados((d) => d && { ...d, pontos: d.pontos.map((x) => (x.id === o.id ? { ...x, nome } : x)) });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível trocar o nome da CDOI.");
+    } finally {
+      setGravando(false);
+    }
+  }
+
   /** Cor, sinal e potência de cada CDOI para o desenho */
   const infoDe = (o: PontoPredio): InfoCdoi => {
     const existe = cdois.some((c) => c.chave === o.chave);
@@ -200,7 +220,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
     const ent = cdois.find((c) => c.chave === o.chave)?.splitters?.[0]?.entrada.fibra;
     const cf = ent ? corFibra(ent.fibra, ent.cabo) : undefined;
     return {
-      nome: o.nome, existe, aceso: !!sd.pon, pot: sd.pot, cor: !existe ? "#dc2626" : sd.pon ? COR_NIVEL[nivelPotencia(sd.pot)] : "#94a3b8",
+      nome: nomeDa(o), existe, aceso: !!sd.pon, pot: sd.pot, cor: !existe ? "#dc2626" : sd.pon ? COR_NIVEL[nivelPotencia(sd.pot)] : "#94a3b8",
       ...(cf && ent ? { corFibra: cf.hex, rotuloFibra: `F${String(ent.fibra).padStart(2, "0")} ${cf.nome}` } : {}),
     };
   };
@@ -281,7 +301,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
         />
       </div>
       <div className="flex justify-end"><SeletorAnimacao /></div>
-      {selCdoi && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.find((o) => o.id === selCdoi)?.nome} atender até ali (acima ou abaixo dela). Depois, Gravar.</p>}
+      {selCdoi && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.filter((o) => o.id === selCdoi).map(nomeDa)} atender até ali (acima ou abaixo dela). Depois, Gravar.</p>}
 
       {/* CDOIs: onde ficam, até onde atendem, sinal e cobertura */}
       {dados.pontos.length > 0 && (
@@ -300,7 +320,22 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                 className={`flex cursor-pointer flex-wrap items-center gap-2 rounded-xl border p-2 transition-all ${sel ? "border-sky-400 bg-sky-50 shadow" : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"}`}>
                 <span className="h-8 w-1.5 shrink-0 rounded-full" style={{ background: io.cor }} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-slate-800">{o.nome}</p>
+                  {io.existe ? (
+                    <input
+                      key={io.nome}
+                      defaultValue={io.nome}
+                      disabled={gravando}
+                      aria-label={`Nome da ${io.nome}`}
+                      title="Clique para trocar o nome"
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") { e.stopPropagation(); e.currentTarget.value = io.nome; e.currentTarget.blur(); }
+                      }}
+                      onBlur={(e) => { if (!e.target.value.trim()) e.target.value = io.nome; void renomearCdoi(o, e.target.value); }}
+                      className="-ml-1 w-full min-w-28 rounded border border-slate-200 bg-white px-1 py-0.5 font-bold text-slate-800 hover:border-slate-400 focus:border-sky-500 focus:outline-none"
+                    />
+                  ) : <p className="truncate font-bold text-slate-800">{io.nome}</p>}
                   <p className="text-[11px] text-slate-500">{b?.nome} · {rotuloAndar(o.andar)}</p>
                 </div>
                 <label className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>atende
