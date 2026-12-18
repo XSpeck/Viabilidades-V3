@@ -1498,9 +1498,20 @@ export async function createDemanda(data: Omit<DemandaRede, "id">): Promise<void
   bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1", "viab_demandas_arquivadas_v1");
 }
 
+const semPronto = () => ({ pronto_em: deleteField(), pronto_por: deleteField(), pronto_obs: deleteField() });
+
+/** A central conferiu e ainda falta algo: tira o "pronto" e a demanda volta para o técnico, com o motivo nas notas */
+export async function devolverDemanda(id: string, motivo: string, por: string): Promise<void> {
+  const nota: NotaAtividade = { texto: `Devolvida ao técnico: ${motivo}`, por, data: new Date().toISOString() };
+  await updateDoc(doc(db, "demandas_rede", id), { ...semPronto(), notas_atividade: arrayUnion(nota) });
+  bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1");
+}
+
 export async function updateDemanda(id: string, data: Partial<DemandaRede>): Promise<void> {
   const payload = stripUndefined(data as Record<string, unknown>);
   if (Array.isArray(data.foto_urls) && data.foto_urls.length === 0) payload.foto_urls = deleteField();
+  // reagendou ou voltou a andar: o "pronto" anterior do técnico não vale mais
+  if (data.status === "aberta" || data.status === "agendada" || data.status === "em_andamento") Object.assign(payload, semPronto());
   await updateDoc(doc(db, "demandas_rede", id), payload);
   bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1", "viab_demandas_arquivadas_v1");
 }
@@ -1521,6 +1532,7 @@ export async function continuarDemanda(
     status: "em_andamento",
     data_agendamento: novaData,
     periodo_agendamento: periodo,
+    ...semPronto(),
     notas_atividade: arrayUnion(nota),
   });
   bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1");
@@ -1597,6 +1609,7 @@ export async function reabrirDemanda(id: string): Promise<void> {
     periodo_agendamento: deleteField(),
     data_conclusao: deleteField(),
     obs_conclusao: deleteField(),
+    ...semPronto(),
   });
   bustCache("viab_demandas_rede_v1", "viab_demandas_agendadas_v1", "viab_demandas_arquivadas_v1");
 }

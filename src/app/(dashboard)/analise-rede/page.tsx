@@ -14,11 +14,12 @@ import NovaDemandaModal from "@/components/analise-rede/NovaDemandaModal";
 import ArquivoPanel from "@/components/analise-rede/ArquivoPanel";
 import AgendaSemana from "@/components/analise-rede/AgendaSemana";
 import { corTecnico, diasAtraso, hojeIso, ordenarDemandas, registrarTecnicos } from "@/components/analise-rede/constantes";
+import { aguardandoConferencia } from "@/lib/demandaPronta";
 import { BotaoConfirmar } from "@/components/comum/ui";
 
 const DemandasMap = dynamic(() => import("@/components/analise-rede/DemandasMap"), { ssr: false });
 
-type FiltroStatus = "pendentes" | "atrasadas" | "aberta" | "agendada" | "em_andamento" | "concluida" | "todas";
+type FiltroStatus = "pendentes" | "prontas" | "atrasadas" | "aberta" | "agendada" | "em_andamento" | "concluida" | "todas";
 
 /** Concluídas há mais que isso são arquivadas sozinhas */
 const DIAS_PARA_ARQUIVAR = 30;
@@ -104,6 +105,7 @@ export default function AnaliseRedePage() {
 
   const chips: { k: FiltroStatus; r: string; cor?: string }[] = [
     { k: "pendentes", r: "Pendentes" },
+    { k: "prontas", r: "Prontas para conferir", cor: "green" },
     { k: "atrasadas", r: "Atrasadas", cor: "red" },
     { k: "aberta", r: "Abertas" },
     { k: "agendada", r: "Agendadas" },
@@ -205,11 +207,11 @@ export default function AnaliseRedePage() {
             <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
               {chips.map((c) => {
                 const n = contar(c.k);
-                if (c.k === "atrasadas" && !n) return null;
+                if ((c.k === "atrasadas" || c.k === "prontas") && !n && statusFiltro !== c.k) return null;
                 const on = statusFiltro === c.k;
                 return (
                   <button key={c.k} type="button" onClick={() => setStatusFiltro(c.k)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${on ? (c.cor === "red" ? "bg-red-600 text-white" : "bg-indigo-600 text-white") : c.cor === "red" ? "border border-red-200 bg-white text-red-700 hover:bg-red-50" : "border bg-white text-gray-600 hover:bg-gray-100"}`}>
+                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${on ? (c.cor === "red" ? "bg-red-600 text-white" : c.cor === "green" ? "bg-green-600 text-white" : "bg-indigo-600 text-white") : c.cor === "red" ? "border border-red-200 bg-white text-red-700 hover:bg-red-50" : c.cor === "green" ? "border border-green-300 bg-green-50 text-green-700 hover:bg-green-100" : "border bg-white text-gray-600 hover:bg-gray-100"}`}>
                     {c.r} ({n})
                   </button>
                 );
@@ -257,6 +259,7 @@ export default function AnaliseRedePage() {
 function passaStatus(d: DemandaRede, f: FiltroStatus, hoje: string): boolean {
   switch (f) {
     case "pendentes": return pendente(d);
+    case "prontas": return aguardandoConferencia(d);
     case "atrasadas": return diasAtraso(d, hoje) > 0;
     case "todas": return true;
     default: return d.status === f;

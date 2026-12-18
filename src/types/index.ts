@@ -219,6 +219,10 @@ export interface DemandaRede {
   data_conclusao?: string;
   obs_conclusao?: string;
   notas_atividade?: NotaAtividade[];
+  /** O técnico sinalizou que terminou (Campo); a central confere e conclui */
+  pronto_em?: string;
+  pronto_por?: string;
+  pronto_obs?: string;
   foto_urls?: string[];
   /** Preenchido quando a demanda é um espelho automático de uma visita de estruturação de prédio/condomínio (ver src/lib/firestore.ts). */
   viabilizacao_id?: string;

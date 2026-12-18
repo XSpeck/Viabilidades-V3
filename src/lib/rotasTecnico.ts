@@ -139,9 +139,27 @@ const PESO: Record<string, number> = { urgente: 0, alta: 1, media: 2, baixa: 3 }
 
 /** Ordem da tela do técnico: primeiro o que tem data (a mais próxima antes), depois por prioridade */
 export function ordemDoTecnico(a: DemandaRede, b: DemandaRede): number {
+  // as que ele já marcou como prontas vão para o fim
+  if (!!a.pronto_em !== !!b.pronto_em) return a.pronto_em ? 1 : -1;
   const da = a.data_agendamento ?? "", db_ = b.data_agendamento ?? "";
   if (!!da !== !!db_) return da ? -1 : 1;
   return da.localeCompare(db_) || (PESO[a.prioridade] ?? 9) - (PESO[b.prioridade] ?? 9) || a.data_criacao.localeCompare(b.data_criacao);
+}
+
+/** O técnico sinaliza que terminou o serviço (ou desfaz). Devolve os campos gravados. */
+export async function sinalizarPronto(id: string, pronto: boolean, obs = ""): Promise<Pick<DemandaRede, "pronto_em" | "pronto_por" | "pronto_obs">> {
+  const { auth } = await import("./firebase");
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Faça login de novo.");
+  let res: Response;
+  try {
+    res = await fetch("/api/demandas-rede/pronto", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ id, pronto, obs }) });
+  } catch {
+    throw new Error("Sem internet: não foi enviado. Tente de novo quando o sinal voltar.");
+  }
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((r as { error?: string }).error ?? "Não deu para enviar. Tente de novo.");
+  return r;
 }
 
 /** Demandas em aberto direcionadas ao técnico (o cadastro guarda o nome dele) */

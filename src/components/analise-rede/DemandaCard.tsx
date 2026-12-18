@@ -6,9 +6,10 @@ import CampoLocalizacao from "@/components/home/CampoLocalizacao";
 import { interpretarLocalizacao } from "@/lib/localizacao";
 import { MODULOS } from "@/lib/modulos";
 import PainelEstrutura from "@/components/analise-rede/PainelEstrutura";
-import { updateDemanda, agendarDemanda, deleteDemanda, arquivarDemanda, reabrirDemanda, addNotaDemanda } from "@/lib/firestore";
+import { updateDemanda, agendarDemanda, deleteDemanda, arquivarDemanda, reabrirDemanda, addNotaDemanda, devolverDemanda } from "@/lib/firestore";
 import { uploadFoto, deleteFotos } from "@/lib/cloudinary";
 import { formatDateTime, locationToPlusCode } from "@/lib/pluscode";
+import { aguardandoConferencia } from "@/lib/demandaPronta";
 import type { DemandaRede, BairroRede, PrioridadeDemanda } from "@/types";
 import { Loader2, Trash2, ChevronRight, Pencil } from "lucide-react";
 import { FotoLightbox, FotoPicker } from "@/components/analise-rede/Fotos";
@@ -145,6 +146,21 @@ export default function DemandaCard({ demanda: d, bairros, tecnicosRede, onRefre
       setShowStatusChange(false);
       setObsConclusao("");
       onRefresh();
+    } finally { setSaving(false); }
+  }
+
+  // "Pronto" do técnico: conferir e concluir, ou devolver com o motivo
+  const [motivoDevolver, setMotivoDevolver] = useState<string | null>(null);
+  async function handleDevolver() {
+    if (!motivoDevolver?.trim()) { setErro("Diga ao técnico o que falta."); return; }
+    setErro("");
+    setSaving(true);
+    try {
+      await devolverDemanda(d.id, motivoDevolver.trim(), user?.nome ?? "—");
+      setMotivoDevolver(null);
+      onRefresh();
+    } catch (e) {
+      setErro("Erro ao devolver: " + (e instanceof Error ? e.message : "tente novamente."));
     } finally { setSaving(false); }
   }
 
@@ -343,6 +359,36 @@ export default function DemandaCard({ demanda: d, bairros, tecnicosRede, onRefre
         <div className="mt-2 flex items-start justify-between gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700">
           <span>{erro}</span>
           <button type="button" onClick={() => setErro("")} className="underline">ok</button>
+        </div>
+      )}
+
+      {aguardandoConferencia(d) && (
+        <div className="mt-3 space-y-2 rounded-lg border border-green-300 bg-green-50 p-3">
+          <p className="text-sm font-semibold text-green-800">O técnico marcou como pronto</p>
+          <p className="text-xs text-green-800">{d.pronto_por} · {formatDateTime(d.pronto_em!)}</p>
+          {d.pronto_obs && <p className="whitespace-pre-wrap text-sm text-gray-700">{d.pronto_obs}</p>}
+          {motivoDevolver === null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {isMirror ? (
+                <span className="text-xs text-gray-600">Confira e conclua em “Estrutura pronta”, abaixo.</span>
+              ) : (
+                <button type="button" onClick={() => { setObsConclusao((o) => o || (d.pronto_obs ?? "")); setShowStatusChange(true); setShowConcluir(true); setShowEditar(false); setShowAgendar(false); }}
+                  className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700">
+                  Concluir demanda
+                </button>
+              )}
+              <button type="button" onClick={() => setMotivoDevolver("")} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50">Devolver ao técnico</button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <textarea value={motivoDevolver} onChange={(e) => setMotivoDevolver(e.target.value)} rows={2} autoFocus aria-label="O que falta fazer" placeholder="O que falta fazer? O técnico vê este texto."
+                className="w-full resize-none rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+              <div className="flex gap-2">
+                <button type="button" onClick={handleDevolver} disabled={saving} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50">Devolver</button>
+                <button type="button" onClick={() => setMotivoDevolver(null)} className="rounded-lg border bg-white px-3 py-1.5 text-xs text-gray-500">Cancelar</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

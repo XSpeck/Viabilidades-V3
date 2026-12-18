@@ -1,16 +1,16 @@
 "use client";
 
-// Campo: a tela do técnico no celular. Só para olhar: as demandas direcionadas a ele e as rotas que o ADM enviou
-// (mapa, caixas e o unifilar delas). Nada aqui grava.
+// Campo: a tela do técnico no celular: as demandas direcionadas a ele e as rotas que o ADM enviou (mapa, caixas e o
+// unifilar delas). Só para olhar, menos o "Pronto" da demanda, que avisa a central de que o serviço terminou.
 
 import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeft, CalendarDays, ClipboardList, HardHat, Loader2, MapPin, RefreshCw, Route } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCircle2, ClipboardList, HardHat, Loader2, MapPin, RefreshCw, Route } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { canAccess, getCargo } from "@/lib/access";
 import { listarCatalogo, type ItemCatalogo } from "@/lib/catalogoRede";
 import { interpretarLocalizacao } from "@/lib/localizacao";
-import { demandasDoTecnico, listarRotasTecnico, ordemPelosCabos, rotasDoTecnico, type RotaTecnico } from "@/lib/rotasTecnico";
+import { demandasDoTecnico, listarRotasTecnico, ordemDoTecnico, ordemPelosCabos, rotasDoTecnico, sinalizarPronto, type RotaTecnico } from "@/lib/rotasTecnico";
 import { registrarCapacidadesCabos, TIPO_ELEMENTO_LABEL } from "@/lib/rotaOptica";
 import { capacidadesDosCabos } from "@/lib/cabosRede";
 import { PRIORIDADE_COLOR, PRIORIDADE_LABEL } from "@/components/analise-rede/constantes";
@@ -36,7 +36,56 @@ const quando = (iso?: string) => (iso ? new Date(iso).toLocaleString("pt-BR", { 
 const SEM_CATALOGO: ItemCatalogo[] = [];
 const nada = () => {};
 
-function CartaoDemanda({ d }: { d: DemandaRede }) {
+/** O técnico avisa a central de que terminou (com um recado, se quiser) ou desfaz */
+function BotaoPronto({ d, onMudou }: { d: DemandaRede; onMudou: (d: DemandaRede) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [obs, setObs] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  async function enviar(pronto: boolean) {
+    setEnviando(true); setErro("");
+    try {
+      const r = await sinalizarPronto(d.id, pronto, obs);
+      setAberto(false); setObs("");
+      onMudou({ ...d, pronto_em: undefined, pronto_por: undefined, pronto_obs: undefined, ...r });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não deu para enviar. Tente de novo.");
+    } finally { setEnviando(false); }
+  }
+  const msgErro = erro && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-sm text-red-700">{erro}</p>;
+  if (d.pronto_em) return (
+    <div className="space-y-1.5 rounded-lg border border-green-300 bg-green-50 p-2.5">
+      <p className="flex items-center gap-1.5 text-sm font-bold text-green-800"><CheckCircle2 className="h-4 w-4 shrink-0" /> Pronto: a central vai conferir</p>
+      <p className="text-xs text-green-800">{d.pronto_por} · {quando(d.pronto_em)}</p>
+      {d.pronto_obs && <p className="whitespace-pre-wrap text-sm text-gray-700">{d.pronto_obs}</p>}
+      {msgErro}
+      <button type="button" disabled={enviando} onClick={() => void enviar(false)} className="py-1.5 text-sm font-semibold text-gray-600 underline disabled:opacity-50">{enviando ? "Enviando…" : "Ainda não terminei"}</button>
+    </div>
+  );
+  if (!aberto) return (
+    <button type="button" onClick={() => setAberto(true)} className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-2.5 text-sm font-bold text-white active:bg-green-700">
+      <CheckCircle2 className="h-4 w-4" /> Pronto
+    </button>
+  );
+  return (
+    <div className="space-y-2 rounded-lg border border-green-300 bg-green-50 p-2.5">
+      <label className="block space-y-1 text-sm font-semibold text-gray-800">
+        <span>O que foi feito? (opcional)</span>
+        {/* 16px: abaixo disso o iPhone dá zoom sozinho ao tocar */}
+        <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={3} maxLength={1000} className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-base font-normal" />
+      </label>
+      {msgErro}
+      <div className="flex gap-2">
+        <button type="button" disabled={enviando} onClick={() => void enviar(true)} className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 py-2.5 text-sm font-bold text-white active:bg-green-700 disabled:opacity-50">
+          {enviando && <Loader2 className="h-4 w-4 animate-spin" />} Avisar que terminei
+        </button>
+        <button type="button" disabled={enviando} onClick={() => { setAberto(false); setErro(""); }} className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-semibold text-gray-600">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+function CartaoDemanda({ d, onMudou }: { d: DemandaRede; onMudou: (d: DemandaRede) => void }) {
   const geo = d.local ? interpretarLocalizacao(d.local) : null;
   const st = STATUS[d.status];
   const fotos = d.foto_urls ?? [];
@@ -75,6 +124,7 @@ function CartaoDemanda({ d }: { d: DemandaRede }) {
           <MapPin className="h-4 w-4" /> Abrir no Google Maps
         </a>
       )}
+      <BotaoPronto d={d} onMudou={onMudou} />
     </div>
   );
 }
@@ -173,7 +223,7 @@ export default function CampoPage() {
   if (aberta) return <div className="space-y-3">{posicao}<RotaAberta rota={aberta} catalogo={catalogo} usuario={user!.nome} onVoltar={() => setAbertaId(null)} onAtualizar={() => void carregar()} carregando={carregando} /></div>;
 
   const abas = [
-    { k: "demandas" as const, rotulo: "Demandas", n: demandas?.length, icone: ClipboardList },
+    { k: "demandas" as const, rotulo: "Demandas", n: demandas?.filter((d) => !d.pronto_em).length, icone: ClipboardList },
     { k: "rotas" as const, rotulo: "Rotas", n: rotas?.length, icone: Route },
   ];
   return (
@@ -205,7 +255,7 @@ export default function CampoPage() {
         <div className="space-y-2.5">
           {demandas === null && <Carregando h="h-32" />}
           {demandas?.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 px-3 py-10 text-center text-sm text-gray-500">Nenhuma demanda em aberto no seu nome.</p>}
-          {demandas?.map((d) => <CartaoDemanda key={d.id} d={d} />)}
+          {demandas?.map((d) => <CartaoDemanda key={d.id} d={d} onMudou={(n) => setDemandas((l) => l && l.map((x) => (x.id === n.id ? n : x)).sort(ordemDoTecnico))} />)}
         </div>
       )}
 

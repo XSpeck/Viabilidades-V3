@@ -1,3 +1,4 @@
+import { aguardandoConferencia } from "../../lib/demandaPronta";
 import type { PrioridadeDemanda } from "@/types";
 
 export const MAX_FOTOS_DEMANDA = 4;
@@ -73,7 +74,8 @@ export function hojeIso(agora = new Date()): string {
 }
 
 /** Dias de atraso de uma demanda agendada/em andamento com data já passada (0 = em dia) */
-export function diasAtraso(d: { status: string; data_agendamento?: string }, hoje: string): number {
+export function diasAtraso(d: { status: string; data_agendamento?: string; pronto_em?: string }, hoje: string): number {
+  if (d.pronto_em) return 0; // o técnico já terminou: falta só a central conferir
   if (!d.data_agendamento || !["agendada", "em_andamento"].includes(d.status)) return 0;
   if (d.data_agendamento >= hoje) return 0;
   return Math.round((Date.parse(hoje) - Date.parse(d.data_agendamento)) / 86400000);
@@ -82,12 +84,13 @@ export function diasAtraso(d: { status: string; data_agendamento?: string }, hoj
 const PESO_PRIORIDADE: Record<string, number> = { urgente: 0, alta: 1, media: 2, baixa: 3 };
 const PESO_PERIODO = (p?: string) => (p === "Manhã" ? 0 : p === "Tarde" ? 1 : p === "Noturno" ? 2 : 3);
 
-/** Atrasadas → agendadas/em andamento por data → abertas por prioridade → concluídas (mais recente primeiro) */
-export function ordenarDemandas<T extends { status: string; prioridade: string; data_criacao: string; data_agendamento?: string; periodo_agendamento?: string; data_conclusao?: string }>(lista: T[], hoje: string): T[] {
-  const grupo = (d: T) => (diasAtraso(d, hoje) > 0 ? 0 : d.status === "agendada" || d.status === "em_andamento" ? 1 : d.status === "aberta" ? 2 : 3);
+/** Prontas para conferir → atrasadas → agendadas/em andamento por data → abertas por prioridade → concluídas (mais recente primeiro) */
+export function ordenarDemandas<T extends { status: string; prioridade: string; data_criacao: string; data_agendamento?: string; periodo_agendamento?: string; data_conclusao?: string; pronto_em?: string }>(lista: T[], hoje: string): T[] {
+  const grupo = (d: T) => (aguardandoConferencia(d) ? -1 : diasAtraso(d, hoje) > 0 ? 0 : d.status === "agendada" || d.status === "em_andamento" ? 1 : d.status === "aberta" ? 2 : 3);
   return [...lista].sort((a, b) => {
     const ga = grupo(a), gb = grupo(b);
     if (ga !== gb) return ga - gb;
+    if (ga === -1) return (a.pronto_em ?? "").localeCompare(b.pronto_em ?? "");
     if (ga <= 1) return (a.data_agendamento ?? "").localeCompare(b.data_agendamento ?? "") || PESO_PERIODO(a.periodo_agendamento) - PESO_PERIODO(b.periodo_agendamento);
     if (ga === 2) return (PESO_PRIORIDADE[a.prioridade] ?? 9) - (PESO_PRIORIDADE[b.prioridade] ?? 9) || a.data_criacao.localeCompare(b.data_criacao);
     return (b.data_conclusao ?? "").localeCompare(a.data_conclusao ?? "");
