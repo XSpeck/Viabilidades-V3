@@ -46,8 +46,14 @@ function dividir(pts: Ponto[], p: Ponto): [Ponto[], Ponto[]] {
   return [[...pts.slice(0, melhor + 1), p], [p, ...pts.slice(melhor + 1)]];
 }
 
-function Clique({ onClique }: { onClique: (p: Ponto) => void }) {
-  useMapEvents({ click: (e) => onClique({ lat: e.latlng.lat, lon: e.latlng.lng }) });
+/** Clique no mapa e o alcance dele em metros: 12 px na tela (com o mapa longe, 40 m não dão 1 px), no mínimo 40 m */
+function Clique({ onClique }: { onClique: (p: Ponto, alcance: number) => void }) {
+  const map = useMapEvents({
+    click: (e) => {
+      const lado = map.containerPointToLatLng(e.containerPoint.add([12, 0]));
+      onClique({ lat: e.latlng.lat, lon: e.latlng.lng }, Math.max(40, map.distance(e.latlng, lado)));
+    },
+  });
   return null;
 }
 
@@ -113,9 +119,9 @@ export default function RompimentoMapa({ rotas, caixas, clientes = [], onAbrirRo
     return out;
   }, [res, corte]);
 
-  function clicar(p: Ponto) {
-    const r = trechoNoClique(rede, p, 40);
-    if (!r) { setAviso("Clique em cima de um cabo (até 40 m dele)."); return; }
+  function clicar(p: Ponto, alcance: number) {
+    const r = trechoNoClique(rede, p, alcance);
+    if (!r) { setAviso("Clique em cima de um cabo."); return; }
     setAviso(null);
     setCorte({ trecho: r.trecho, ponto: r.ponto });
   }
