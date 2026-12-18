@@ -104,7 +104,7 @@ export default function RotaOpticaPage() {
   /** Janela do prédio (blocos, andares e CDOIs) */
   const [predioAberto, setPredioAberto] = useState<{ chave: string; x: number; y: number; editar: boolean } | null>(null);
   const abrirPredio = (chave: string, editar = true) => setPredioAberto({ chave, editar, x: Math.max(8, (window.innerWidth - 720) / 2), y: 60 });
-  /** O prédio aberto acompanha o Ver / Editar do mapa; o que foi digitado e não gravado continua na janela */
+  /** O prédio aberto acompanha o Ver / Editar do mapa */
   const modoDoPredio = (editar: boolean) => setPredioAberto((p) => p && { ...p, editar });
   /** Janela "Verificar dados" (só leitura) */
   const [historico, setHistorico] = useState<{ x: number; y: number } | null>(null);

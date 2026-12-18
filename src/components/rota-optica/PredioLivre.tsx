@@ -5,7 +5,7 @@
 // Diagrama dele). Aqui ficam os blocos e andares e as CDOIs de cada andar: cada CDOI é um elemento com um
 // cabo interno saindo do prédio até ela. O sinal de cada CDOI vem sozinho, pelas ligações.
 // =====================
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Network, Plus, Trash2 } from "lucide-react";
 import { chaveCabo, comCodigo, excluirCabo, proximoCodigoCabo, salvarCabo, type CaboRede, type TrechoCaboRede } from "@/lib/cabosRede";
 import { excluirCaixa, idCaixa, portasFinais, portasPara, salvarCaixa, type CaixaRede } from "@/lib/caixasRede";
@@ -50,11 +50,28 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   /** CDOI escolhida no desenho (clicar num andar ajusta até onde ela atende) */
   const [selCdoi, setSelCdoi] = useState<string | null>(null);
 
+  /** O prédio como está na tela agora (as gravações saem daqui, uma de cada vez) */
+  const atual = useRef<PredioRede | null>(null);
+  /** O último que foi para o banco: sem mudança, não grava de novo */
+  const salvo = useRef("");
+  const fila = useRef<Promise<void>>(Promise.resolve());
+  const [estado, setEstado] = useState<"" | "salvando" | "salvo" | "falhou">("");
+  const [semCarregar, setSemCarregar] = useState(false);
+
   useEffect(() => {
     let vivo = true;
+    // o elemento mudou (nome, lugar) com a janela aberta: o que está na tela continua
+    if (atual.current) return;
     listarPredios(true)
-      .then((l) => { if (vivo) setDados(l.find((x) => x.id === idCaixa(predio.chave)) ?? vazio(predio)); })
-      .catch(() => vivo && setDados(vazio(predio)));
+      .then((l) => {
+        if (!vivo) return;
+        const d = { ...(l.find((x) => x.id === idCaixa(predio.chave)) ?? vazio(predio)), nome: predio.nome };
+        atual.current = d;
+        salvo.current = JSON.stringify(d);
+        setDados(d);
+      })
+      // sem ler o que existe não dá para editar: salvar por cima apagaria os blocos e as CDOIs
+      .catch(() => vivo && setSemCarregar(true));
     return () => { vivo = false; };
   }, [predio]);
 
@@ -66,22 +83,51 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   /** Fibras já usadas por splitters das CDOIs num cabo interno */
   const usadasNo = (c: CaboRede) => new Set(cdois.flatMap((x) => (x.splitters ?? []).map((sp) => sp.entrada.fibra).filter((f) => f && chaveCabo(f.cabo) === chaveCabo(c.nome)).map((f) => f!.fibra)));
   const livreNo = (c: CaboRede) => { const u = usadasNo(c); for (let f = 1; f <= (c.capacidade ?? 1); f++) if (!u.has(f)) return f; return 0; };
+  if (semCarregar) return <p className="m-3 rounded-lg bg-red-50 px-2 py-1 text-xs text-red-700">Não foi possível ler este prédio agora. Confira a internet, feche e abra a janela de novo.</p>;
   if (!dados) return <div className="flex justify-center p-6"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>;
   const blocoNovo = nova.bloco || dados.blocos[0]?.id || "";
 
-  async function gravar(p: PredioRede) {
-    setGravando(true);
-    try {
-      setDados(await salvarPredio({ ...p, id: idCaixa(predio.chave), chaves: p.pontos.map((o) => o.chave) }, usuario));
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível gravar o prédio.");
-    } finally {
-      setGravando(false);
-    }
+  /** Muda na tela; vai para o banco no salvar() */
+  function mudar(f: (d: PredioRede) => PredioRede) {
+    if (!atual.current) return;
+    atual.current = f(atual.current);
+    setDados(atual.current);
   }
 
+  /** Salva sozinho: ao sair de um campo e a cada escolha. Sem mudança, não grava nada */
+  function salvar(): Promise<void> {
+    fila.current = fila.current.then(async () => {
+      const p = atual.current;
+      const texto = JSON.stringify(p);
+      if (!p || texto === salvo.current) return;
+      setEstado("salvando");
+      try {
+        await salvarPredio({ ...p, id: idCaixa(predio.chave), chaves: p.pontos.map((o) => o.chave) }, usuario);
+        salvo.current = texto;
+        setEstado("salvo");
+      } catch {
+        setEstado("falhou");
+      }
+    });
+    return fila.current;
+  }
+  function mudarESalvar(f: (d: PredioRede) => PredioRede) { mudar(f); return salvar(); }
+
   function mudarBloco(id: string, m: Partial<BlocoPredio>) {
-    setDados((d) => d && { ...d, blocos: d.blocos.map((b) => (b.id === id ? { ...b, ...m } : b)) });
+    mudar((d) => ({ ...d, blocos: d.blocos.map((b) => (b.id === id ? { ...b, ...m } : b)) }));
+  }
+
+  /** O nome é do elemento do mapa: troca nele e na ficha do prédio */
+  async function renomearPredio(texto: string) {
+    const nome = texto.trim();
+    if (!nome || nome === predio.nome) return;
+    setErro(null);
+    try {
+      onCaixa(await salvarCaixa({ ...predio, nome, atualizado_por: usuario }));
+      await mudarESalvar((d) => ({ ...d, nome }));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível trocar o nome do prédio.");
+    }
   }
 
   /** CDOI nova no andar: o elemento, o cabo interno do prédio até ela e o splitter já recebendo a fibra 1 */
@@ -110,7 +156,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
       });
       onCaixa(cx);
       const b = dados.blocos.find((x) => x.id === blocoNovo)!;
-      await gravar({ ...dados, pontos: [...dados.pontos, { id: novoId(), chave, nome, bloco: b.id, andar: nova.andar, atende_de: nova.andar, atende_ate: nova.andar }] });
+      await mudarESalvar((d) => ({ ...d, pontos: [...d.pontos, { id: novoId(), chave, nome, bloco: b.id, andar: nova.andar, atende_de: nova.andar, atende_ate: nova.andar }] }));
       setNova({ ...nova, nome: "" });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível criar a CDOI.");
@@ -151,7 +197,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
       });
       onCaixa(cx);
       const b = dados.blocos.find((x) => x.id === blocoNovo)!;
-      await gravar({ ...dados, pontos: [...dados.pontos, { id: novoId(), chave, nome, bloco: b.id, andar: nova.andar, atende_de: nova.andar, atende_ate: nova.andar }] });
+      await mudarESalvar((d) => ({ ...d, pontos: [...d.pontos, { id: novoId(), chave, nome, bloco: b.id, andar: nova.andar, atende_de: nova.andar, atende_ate: nova.andar }] }));
       setNova({ ...nova, nome: "", fibra: 0 });
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível criar a CDOI.");
@@ -189,7 +235,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
       }
       await excluirCaixa(idCaixa(chave));
       onCaixaFora(chave);
-      await gravar({ ...dados, pontos: dados.pontos.filter((o) => o.chave !== chave) });
+      await mudarESalvar((d) => ({ ...d, pontos: d.pontos.filter((o) => o.chave !== chave) }));
     } finally {
       setGravando(false);
     }
@@ -198,7 +244,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   /** Nome que vale: o da caixa, o mesmo do Diagrama e das buscas (o do prédio é só cópia) */
   const nomeDa = (o: PontoPredio) => cdois.find((c) => c.chave === o.chave)?.nome ?? o.nome;
 
-  /** Só o nome muda: código, splitters, clientes, cabos e fusões continuam. O resto da janela segue esperando o Gravar */
+  /** Só o nome muda: código, splitters, clientes, cabos e fusões continuam. */
   async function renomearCdoi(o: PontoPredio, texto: string) {
     const cx = cdois.find((c) => c.chave === o.chave);
     const nome = texto.trim();
@@ -207,7 +253,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
     setGravando(true);
     try {
       onCaixa(await salvarCaixa({ ...cx, nome, atualizado_por: usuario }));
-      setDados((d) => d && { ...d, pontos: d.pontos.map((x) => (x.id === o.id ? { ...x, nome } : x)) });
+      await mudarESalvar((d) => ({ ...d, pontos: d.pontos.map((x) => (x.id === o.id ? { ...x, nome } : x)) }));
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível trocar o nome da CDOI.");
     } finally {
@@ -228,14 +274,14 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
   };
   /** Clicou num andar com a CDOI escolhida: ela passa a atender até ali */
   function ajustarAtende(bloco: string, andar: number) {
-    if (!dados || !selCdoi) return;
-    setDados({
-      ...dados,
-      pontos: dados.pontos.map((o) => {
+    if (!selCdoi) return;
+    void mudarESalvar((d) => ({
+      ...d,
+      pontos: d.pontos.map((o) => {
         if (o.id !== selCdoi || o.bloco !== bloco) return o;
         return andar >= o.andar ? { ...o, atende_ate: andar, atende_de: Math.min(o.atende_de, o.andar) } : { ...o, atende_de: andar, atende_ate: Math.max(o.atende_ate, o.andar) };
       }),
-    });
+    }));
   }
 
   /** Fibras do cabo da rua que chegam no prédio: as que têm sinal (ou, sem nenhuma acesa, as que alimentam as CDOIs) */
@@ -268,14 +314,24 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
     <div className="space-y-3 p-3 text-xs text-slate-700">
       {erro && <p className="rounded-lg bg-red-50 px-2 py-1 text-red-700">{erro}</p>}
       {somenteVer && <p className="rounded-lg bg-slate-100 px-2 py-1 text-slate-600">Modo Ver: nada muda aqui. Para alterar o prédio, escolha Editar no mapa.</p>}
-      <fieldset disabled={somenteVer} className="flex flex-wrap items-center gap-2">
-        <input value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })} className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold" placeholder="Nome do prédio" />
-        <input value={dados.endereco ?? ""} onChange={(e) => setDados({ ...dados, endereco: e.target.value })} className="min-w-0 flex-1 rounded border px-2 py-1" placeholder="Endereço" />
-        {!somenteVer && <button type="button" disabled={gravando} onClick={() => void gravar(dados)} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white disabled:opacity-60">Gravar</button>}
-      </fieldset>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          key={predio.nome}
+          defaultValue={predio.nome}
+          disabled={somenteVer}
+          aria-label="Nome do prédio"
+          placeholder="Nome do prédio"
+          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          onBlur={(e) => { if (!e.target.value.trim()) e.target.value = predio.nome; void renomearPredio(e.target.value); }}
+          className="min-w-0 flex-1 rounded border px-2 py-1 font-semibold"
+        />
+        {!somenteVer && (estado === "falhou"
+          ? <button type="button" onClick={() => void salvar()} className="rounded-lg bg-red-600 px-2 py-1 font-semibold text-white">Não salvou. Tentar de novo</button>
+          : <span role="status" className={estado === "salvo" ? "font-semibold text-emerald-700" : "text-slate-500"}>{estado === "salvando" ? "Salvando…" : estado === "salvo" ? "✓ Salvo" : "Salva sozinho"}</span>)}
+      </div>
 
       {/* blocos */}
-      <fieldset disabled={somenteVer} className="space-y-1">
+      <fieldset disabled={somenteVer} onBlur={() => void salvar()} onKeyDown={(e) => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.target.blur(); }} className="space-y-1">
         {dados.blocos.map((b) => (
           <div key={b.id} className="flex flex-wrap items-center gap-1.5">
             <input value={b.nome} onChange={(e) => mudarBloco(b.id, { nome: e.target.value })} className="w-24 rounded border px-1.5 py-1" />
@@ -283,11 +339,11 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
             <label>subsolos <input type="number" min={0} value={b.subsolos} onChange={(e) => mudarBloco(b.id, { subsolos: Math.max(0, +e.target.value) })} className="w-12 rounded border px-1 py-1" /></label>
             <label>aptos/andar <input type="number" min={0} value={b.aptos} onChange={(e) => mudarBloco(b.id, { aptos: Math.max(0, +e.target.value) })} className="w-12 rounded border px-1 py-1" /></label>
             {!somenteVer && dados.blocos.length > 1 && !dados.pontos.some((o) => o.bloco === b.id) && (
-              <button type="button" onClick={() => setDados({ ...dados, blocos: dados.blocos.filter((x) => x.id !== b.id) })} className="text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={() => void mudarESalvar((d) => ({ ...d, blocos: d.blocos.filter((x) => x.id !== b.id) }))} className="text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
             )}
           </div>
         ))}
-        {!somenteVer && <button type="button" onClick={() => setDados({ ...dados, blocos: [...dados.blocos, { id: novoId(), nome: `Bloco ${String.fromCharCode(65 + dados.blocos.length)}`, andares: 10, subsolos: 0, aptos: 4 }] })} className="flex items-center gap-1 text-indigo-700"><Plus className="h-3.5 w-3.5" /> bloco</button>}
+        {!somenteVer && <button type="button" onClick={() => void mudarESalvar((d) => ({ ...d, blocos: [...d.blocos, { id: novoId(), nome: `Bloco ${String.fromCharCode(65 + d.blocos.length)}`, andares: 10, subsolos: 0, aptos: 4 }] }))} className="flex items-center gap-1 text-indigo-700"><Plus className="h-3.5 w-3.5" /> bloco</button>}
       </fieldset>
 
       {/* desenho do prédio: cabo da rua, DG, prumadas e os andares que cada CDOI atende */}
@@ -304,7 +360,7 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
         />
       </div>
       <div className="flex justify-end"><SeletorAnimacao /></div>
-      {selCdoi && !somenteVer && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.filter((o) => o.id === selCdoi).map(nomeDa)} atender até ali (acima ou abaixo dela). Depois, Gravar.</p>}
+      {selCdoi && !somenteVer && <p className="rounded-lg bg-sky-50 px-2 py-1 text-sky-800">Clique num andar do mesmo bloco para a {dados.pontos.filter((o) => o.id === selCdoi).map(nomeDa)} atender até ali (acima ou abaixo dela). Salva na hora.</p>}
 
       {/* CDOIs: onde ficam, até onde atendem, sinal e cobertura */}
       {dados.pontos.length > 0 && (
@@ -342,11 +398,11 @@ export default function PredioLivre({ predio, caixas, cabos, catalogo, sinal, us
                   <p className="text-[11px] text-slate-500">{b?.nome} · {rotuloAndar(o.andar)}</p>
                 </div>
                 {somenteVer ? <span>atende {rotuloAndarCurto(de)} ao {rotuloAndarCurto(ate)}</span> : <label className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>atende
-                  <select value={de} onChange={(e) => setDados({ ...dados, pontos: dados.pontos.map((x) => (x.id === o.id ? { ...x, atende_de: +e.target.value, atende_ate: Math.max(+e.target.value, ate) } : x)) })} className="rounded border px-1 py-0.5">
+                  <select value={de} onChange={(e) => { const v = +e.target.value; void mudarESalvar((d) => ({ ...d, pontos: d.pontos.map((x) => (x.id === o.id ? { ...x, atende_de: v, atende_ate: Math.max(v, ate) } : x)) })); }} className="rounded border px-1 py-0.5">
                     {b && andaresDoBloco(b).map((a) => <option key={a} value={a}>{rotuloAndarCurto(a)}</option>)}
                   </select>
                   ao
-                  <select value={ate} onChange={(e) => setDados({ ...dados, pontos: dados.pontos.map((x) => (x.id === o.id ? { ...x, atende_ate: +e.target.value, atende_de: Math.min(+e.target.value, de) } : x)) })} className="rounded border px-1 py-0.5">
+                  <select value={ate} onChange={(e) => { const v = +e.target.value; void mudarESalvar((d) => ({ ...d, pontos: d.pontos.map((x) => (x.id === o.id ? { ...x, atende_ate: v, atende_de: Math.min(v, de) } : x)) })); }} className="rounded border px-1 py-0.5">
                     {b && andaresDoBloco(b).map((a) => <option key={a} value={a}>{rotuloAndarCurto(a)}</option>)}
                   </select>
                 </label>}
